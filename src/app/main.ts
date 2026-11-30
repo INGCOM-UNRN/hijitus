@@ -19,7 +19,7 @@ import { redo, undo } from '@codemirror/commands';
 import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
 
-import { defineBlocks, onShapeChange, setNameServices, toolbox } from '../blocks/defs.js';
+import { defineBlocks, onShapeChange, setBreakpointServices, setNameServices, toolbox } from '../blocks/defs.js';
 import { MANUALLY_DISABLED, moduleRuns, setInteriorFn, stackBody, type BState, type RunKind } from '../blocks/convert.js';
 import { IncrementalRenderer } from '../blocks/render.js';
 import type { Module, Range, Stmt } from '../sync/model.js';
@@ -28,7 +28,7 @@ import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { Storage } from './storage.js';
-import { breakpointGutter, readOnlyExtension, runMarks } from './debugui.js';
+import { breakpointGutter, breakpointLines, changesBreakpoints, readOnlyExtension, runMarks, setBreakpoint } from './debugui.js';
 import { Runner, type RunState } from './run.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
@@ -122,6 +122,7 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
     textTimer = setTimeout(syncTextToBlocks, DEBOUNCE_MS);
   }
   if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
+  if (u.transactions.some(changesBreakpoints)) queueMicrotask(refreshBreakpointMarks);
 });
 
 const view = new EditorView({
@@ -257,6 +258,7 @@ function render() {
       stacks.map((s) => s.block),
     );
     applyWarnings();
+    refreshBreakpointMarks();
   } finally {
     Blockly.Events.enable();
     rendering = false;
@@ -382,6 +384,36 @@ setNameServices({
     const scope = (at && bindingScope(info, at, from)) ?? MODULE_SCOPE;
     renameInScope(wsModel, info, scope, from, to);
     syncBlocksToText(wsModel);
+  },
+});
+
+// ------------------------------------------------------------------ breakpoints desde los bloques (SPEC §4.4)
+
+/** Línea (1-based) donde empieza la sentencia del bloque, si se conoce. */
+function blockLine(b: Blockly.Block): number | null {
+  const s = parsed.get(b.id);
+  if (!s?.range) return null;
+  return view.state.doc.lineAt(Math.min(s.range.from, view.state.doc.length)).number;
+}
+
+/** Un breakpoint se ve en ambas vistas: en el margen del texto y como contorno del bloque. */
+function refreshBreakpointMarks() {
+  const lines = new Set(breakpointLines(view.state));
+  for (const b of ws.getAllBlocks(false)) {
+    if (!b.previousConnection) continue;
+    const l = blockLine(b);
+    b.getSvgRoot().classList.toggle('hijitus-breakpoint', l !== null && lines.has(l));
+  }
+}
+
+setBreakpointServices({
+  has(b) {
+    const l = blockLine(b);
+    return l === null ? null : breakpointLines(view.state).includes(l);
+  },
+  toggle(b) {
+    const l = blockLine(b);
+    if (l !== null) setBreakpoint(view, l, !breakpointLines(view.state).includes(l));
   },
 });
 

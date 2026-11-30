@@ -49,6 +49,16 @@ export function setNameServices(n: NameServices) {
   names = n;
 }
 
+/** Breakpoints desde el menú contextual del bloque (§4.4): los provee quien conoce el texto. */
+export interface BreakpointServices {
+  has(b: Blockly.Block): boolean | null;
+  toggle(b: Blockly.Block): void;
+}
+let bps: BreakpointServices = { has: () => null, toggle: () => {} };
+export function setBreakpointServices(s: BreakpointServices) {
+  bps = s;
+}
+
 const OTHER_NAME = '\u0000otro';
 const IDENT = /^[A-Za-z_\u00C0-\uFFFF][\w\u00C0-\uFFFF]*$/;
 
@@ -146,8 +156,12 @@ function define(type: string, spec: Spec) {
       }
     },
     customContextMenu(this: ShapedBlock, options: any[]) {
-      if (!spec.menu || this.isInFlyout) return;
-      for (const o of spec.menu(this)) options.push(o);
+      if (this.isInFlyout) return;
+      if (spec.kind === 'stmt') {
+        const has = bps.has(this);
+        if (has !== null) options.push({ text: has ? 'Quitar breakpoint' : 'Agregar breakpoint', enabled: true, callback: () => bps.toggle(this) });
+      }
+      if (spec.menu) for (const o of spec.menu(this)) options.push(o);
     },
   };
 }

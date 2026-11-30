@@ -60,6 +60,11 @@ export const breakpointGutter: Extension = [
   }),
 ];
 
+/** ¿La transacción agrega o quita breakpoints? */
+export function changesBreakpoints(tr: { effects: readonly StateEffect<unknown>[] }): boolean {
+  return tr.effects.some((e) => e.is(toggleBreakpoint));
+}
+
 /** Líneas (1-based) con breakpoint. */
 export function breakpointLines(state: EditorState): number[] {
   const out: number[] = [];

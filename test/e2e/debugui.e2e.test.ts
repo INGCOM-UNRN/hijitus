@@ -102,6 +102,47 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('.cm-breakpoint >> visible=true').count()).toBe(0);
   });
 
+  it('breakpoint desde el menú contextual del bloque: se ve en el margen y en el bloque', async () => {
+    await setText('a = 1\nb = a + 1\nprint(b)\n');
+    await page.waitForTimeout(400);
+    const toggleOn = (type: string) =>
+      page.evaluate((t) => {
+        const ws = (window as any).__hijitus.ws;
+        const b = ws.getAllBlocks(true).find((x: any) => x.type === t);
+        const opts: any[] = [];
+        b.customContextMenu(opts);
+        const o = opts.find((x) => x.text.endsWith('breakpoint'));
+        o.callback();
+        return o.text;
+      }, type);
+    expect(await toggleOn('py_expr')).toBe('Agregar breakpoint');
+    await page.waitForTimeout(50);
+    expect(await page.locator('.cm-breakpoint >> visible=true').count()).toBe(1);
+    expect(await page.locator('#blocks .hijitus-breakpoint').count()).toBe(1);
+    await page.click('#btn-run');
+    await paused();
+    expect(await activeText()).toEqual(['print(b)']);
+    await page.click('#btn-run');
+    await idle();
+    expect(await toggleOn('py_expr')).toBe('Quitar breakpoint');
+    await page.waitForTimeout(50);
+    expect(await page.locator('#blocks .hijitus-breakpoint').count()).toBe(0);
+  });
+
+  it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
+    await setText('notas = []\nprint(sum(notas) / len(notas))\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    await page.keyboard.press('F5');
+    await paused();
+    expect(await page.locator('#vars').innerText()).toContain('ZeroDivisionError: division by zero');
+    expect(await page.locator('#console-out').innerText()).toContain('Se intentó dividir por cero');
+    await page.keyboard.press('F5');
+    await idle();
+    expect(await page.locator('#console-out').innerText()).toContain('ZeroDivisionError');
+  });
+
   it('un error resalta la subexpresión y explica en español, con el mensaje original debajo', async () => {
     await setText('notas = [7, 8]\nprint(notas[0] + notas[2])\n');
     await page.waitForTimeout(400);
