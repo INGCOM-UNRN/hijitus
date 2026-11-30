@@ -90,4 +90,8 @@ Sigue pendiente:
 
 - **Medición en el equipo de referencia** de §6 y en Firefox y Safari.
 - **CORS para el `iframe` aislado en hostings estáticos:** el Worker y Pyodide tienen que servirse con `Access-Control-Allow-Origin`. Si el hosting no lo envía, la UI pide confirmación antes de ejecutar sin aislamiento.
-- **Pausa ante excepciones** (evento `RAISE`) y **breakpoints desde los bloques** (§4.4).
+
+También quedaron hechos, después de F0:
+
+- la pausa ante excepciones sin atrapar y los breakpoints desde los bloques;
+- de F3: el formateador, la vista de memoria y el módulo `lienzo`.

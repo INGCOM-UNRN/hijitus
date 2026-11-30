@@ -30,6 +30,10 @@ Ya funciona:
 - **Abrir y descargar `.py`** desde la cabecera.
 - **Accesibilidad (§6.2):** tema claro y tema oscuro, ambos con contraste WCAG AA (lo verifica axe-core), y navegación por teclado en el lienzo.
 - **Programas grandes:** con más de 1000 líneas, los bloques se sincronizan a mano.
+- **Bloques opacos:** muestran su código coloreado y se editan en un mini editor con Python (§1.3).
+- **Formatear:** aplica `ruff format` (WASM, se carga solo a pedido) y se puede deshacer.
+- **Vista de memoria** estilo Python Tutor: variables a la izquierda, objetos a la derecha y flechas que muestran el aliasing.
+- **Módulo `lienzo`** para dibujar: `linea`, `rect`, `circulo`, `texto`, `limpiar` y `esperar(segundos)`. Tiene su categoría de bloques y una pestaña "Lienzo" que se actualiza en cada paso del depurador.
 - **Ejecutar y depurar** en Pyodide, dentro de un Worker:
   - consola con `input()` interactivo;
   - Paso, Entrar y Salir (F10, F11, Shift+F11), con una pausa extra al retornar de una función que muestra el valor devuelto;
