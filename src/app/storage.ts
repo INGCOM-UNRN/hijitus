@@ -47,15 +47,20 @@ export class Storage {
   }
 
   async loadText(project: string): Promise<string | null> {
+    return (await this.loadProject(project))?.text ?? null;
+  }
+
+  /** Texto y marca de "archivo externo" (de terceros: se ejecuta aislado, §5). */
+  async loadProject(project: string): Promise<{ text: string; external: boolean } | null> {
     const tx = this.db.transaction('projects');
-    const v = (await req(tx.objectStore('projects').get(project))) as { text: string } | undefined;
-    return v?.text ?? null;
+    const v = (await req(tx.objectStore('projects').get(project))) as { text: string; external?: boolean } | undefined;
+    return v ? { text: v.text, external: v.external === true } : null;
   }
 
   /** Guarda el texto y, si cambió respecto de la última versión, agrega una al historial. */
-  async saveText(project: string, text: string): Promise<void> {
+  async saveText(project: string, text: string, external = false): Promise<void> {
     const tx = this.db.transaction(['projects', 'versions'], 'readwrite');
-    tx.objectStore('projects').put({ text, savedAt: Date.now() }, project);
+    tx.objectStore('projects').put({ text, external, savedAt: Date.now() }, project);
     const versions = tx.objectStore('versions');
     const keys = (await req(versions.index('project').getAllKeys(project))) as number[];
     const last = keys.length ? ((await req(versions.get(keys[keys.length - 1]!))) as { text: string }) : null;

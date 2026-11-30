@@ -431,7 +431,7 @@ function scheduleSave() {
   saveTimer = setTimeout(() => {
     const text = view.state.doc.toString();
     storage!
-      .saveText(PROJECT, text)
+      .saveText(PROJECT, text, external)
       .then(() => (saveState = 'guardado'))
       .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
   }, AUTOSAVE_MS);
@@ -606,8 +606,46 @@ document.getElementById('open')!.addEventListener('change', async (e) => {
   const text = (await file.text()).replace(/\r\n?/g, '\n');
   // Es una edición más: Ctrl+Z vuelve al programa anterior.
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+  // Un archivo de afuera puede ser de un tercero: se ejecuta aislado (§5).
+  await setExternal(true);
   view.focus();
 });
+
+// ------------------------------------------------------------------ archivos externos (SPEC §5)
+
+let external = false;
+let sandboxRuntime: Runtime | null = null;
+const externalBadge = document.getElementById('external')!;
+
+/**
+ * Marca el programa como externo (de terceros) o propio. Un programa externo
+ * se ejecuta en un iframe con origen opaco, sin acceso a los proyectos
+ * guardados. Si no se puede crear ese entorno, se avisa antes de ejecutar
+ * sin aislamiento.
+ */
+async function setExternal(on: boolean) {
+  external = on;
+  externalBadge.hidden = !on;
+  scheduleSave();
+  if (!on) {
+    const rt = await runtimePromise;
+    if (rt) r.attach(rt);
+    return;
+  }
+  sandboxRuntime ??= new Runtime('/pyodide/', { reserve: true, sandbox: true });
+  const sb = sandboxRuntime;
+  r.attach(sb);
+  sb.ready.catch(async () => {
+    if (!external) return;
+    const ok = window.confirm(
+      'No se pudo crear el entorno aislado para este archivo externo. Si lo ejecutás sin aislamiento, ' +
+        'su código podría leer o borrar tus proyectos guardados en este navegador. ¿Ejecutarlo igual, sin aislamiento?',
+    );
+    if (ok) await setExternal(false);
+  });
+}
+
+document.getElementById('trust')!.addEventListener('click', () => void setExternal(false));
 
 // ------------------------------------------------------------------ arranque
 
@@ -617,7 +655,9 @@ async function start() {
   } catch {
     storage = null; // Sin IndexedDB (p. ej. navegación privada estricta): sin persistencia.
   }
-  const saved = await storage?.loadText(PROJECT).catch(() => null);
+  const project = await storage?.loadProject(PROJECT).catch(() => null);
+  const saved = project?.text;
+  if (project?.external) void setExternal(true);
   if (saved !== null && saved !== undefined && saved !== view.state.doc.toString()) {
     // El texto guardado no entra al historial de deshacer.
     view.dispatch({
@@ -655,6 +695,7 @@ if (import.meta.env.DEV) {
     snapshot: () => ({ blocks: JSON.stringify(strip(workspaceModel())), text: JSON.stringify(strip(model)) }),
     stats: () => renderer.lastStats(),
     versions: () => storage?.versions(PROJECT) ?? Promise.resolve([]),
+    isExternal: () => external,
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
     detectEnv,

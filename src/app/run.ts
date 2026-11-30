@@ -77,19 +77,34 @@ export class Runner {
         this.set('unavailable');
         return;
       }
-      this.rt = rt;
-      // Modo C: la entrada se escribe antes de ejecutar (§3.2).
-      document.getElementById('preload-row')!.hidden = rt.env !== 'C';
-      rt.on((e) => this.onEvent(e));
-      rt.ready.then(
-        () => this.set('idle'),
+      this.attach(rt);
+    });
+  }
+
+  /** Cambia el runtime (p. ej. al pasar a uno aislado para un archivo externo). */
+  attach(rt: Runtime) {
+    if (this.rt === rt) return;
+    this.detach?.();
+    this.rt = rt;
+    this.set('loading');
+    this.detach = rt.on((e) => this.onEvent(e));
+    rt.ready.then(
+        () => {
+          if (this.rt !== rt) return;
+          // Modo C: la entrada se escribe antes de ejecutar (§3.2). En un iframe
+          // aislado el modo se conoce recién ahora.
+          document.getElementById('preload-row')!.hidden = rt.env !== 'C';
+          this.set('idle');
+        },
         (err: unknown) => {
+          if (this.rt !== rt) return;
           this.print(`No se pudo cargar Python: ${String(err)}\n`, 'err');
           this.set('unavailable');
         },
       );
-    });
   }
+
+  private detach: (() => void) | undefined;
 
   /** Modo del entorno, si ya se conoce. */
   get env() {
