@@ -57,8 +57,37 @@ export class Storage {
     return v ? { text: v.text, external: v.external === true } : null;
   }
 
-  /** Guarda el texto y, si cambió respecto de la última versión, agrega una al historial. */
-  async saveText(project: string, text: string, external = false): Promise<void> {
+  /**
+   * Guarda el texto. Si se alcanza la cuota de IndexedDB, poda el historial
+   * más viejo (LRU) y reintenta (§6.2); devuelve cuántas versiones se podaron.
+   */
+  async saveText(project: string, text: string, external = false): Promise<number> {
+    for (let pruned = 0; ; ) {
+      try {
+        await this.saveOnce(project, text, external);
+        return pruned;
+      } catch (e) {
+        if ((e as DOMException | null)?.name !== 'QuotaExceededError') throw e;
+        const n = await this.pruneOldest(project, 10);
+        if (n === 0) throw e;
+        pruned += n;
+      }
+    }
+  }
+
+  /** Borra las `count` versiones más viejas del historial; devuelve cuántas borró. */
+  async pruneOldest(project: string, count: number): Promise<number> {
+    const tx = this.db.transaction('versions', 'readwrite');
+    const versions = tx.objectStore('versions');
+    const keys = (await req(versions.index('project').getAllKeys(project))) as number[];
+    // Siempre se conserva al menos la última versión.
+    const victims = keys.slice(0, Math.max(0, Math.min(count, keys.length - 1)));
+    for (const k of victims) versions.delete(k);
+    await done(tx);
+    return victims.length;
+  }
+
+  private async saveOnce(project: string, text: string, external: boolean): Promise<void> {
     const tx = this.db.transaction(['projects', 'versions'], 'readwrite');
     tx.objectStore('projects').put({ text, external, savedAt: Date.now() }, project);
     const versions = tx.objectStore('versions');
