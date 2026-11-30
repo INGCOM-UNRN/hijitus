@@ -304,6 +304,31 @@ describe('IDE en el navegador', () => {
     expect(await text()).toBe('nombre = "Ana"\nprint(f"Chau {nombre}!")\n');
   });
 
+  it('bloque opaco: código coloreado, editor CodeMirror y conversión al subconjunto (§1.3)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'x: int = 3  # anotación\nprint(x)\n' } });
+    });
+    await settle();
+    expect(await blockTypes()).toContain('py_opaque_stmt');
+    // El comentario final va como ícono del bloque; en el código, int es builtin y 3 número.
+    expect(await page.locator('#blocks .hijitus-code .hz-fn').first().textContent()).toBe('int');
+    expect(await page.locator('#blocks .hijitus-code .hz-num').first().textContent()).toBe('3');
+    // Clic en el campo: se abre el mini editor.
+    await page.locator('#blocks .hijitus-code').first().click();
+    const editor = page.locator('.hijitus-code-editor .cm-content');
+    await editor.waitFor({ state: 'visible' });
+    expect(await page.locator('.hijitus-code-editor .ͼ1, .hijitus-code-editor .cm-line').count()).toBeGreaterThan(0);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('x = 4');
+    await page.keyboard.press('Control+Enter');
+    await settle();
+    // El texto editado entra en el subconjunto: pasa a ser un bloque de asignación.
+    expect(await text()).toBe('x = 4  # anotación\nprint(x)\n');
+    expect(await blockTypes()).not.toContain('py_opaque_stmt');
+    expect(await blockTypes()).toContain('py_assign');
+  });
+
   it('abrir y descargar un .py', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });

@@ -9,6 +9,7 @@
 import * as Blockly from 'blockly/core';
 import { FieldMultilineInput, registerFieldMultilineInput } from '@blockly/field-multilineinput';
 import { GREY, HSV_SATURATION, HSV_VALUE, HUE as PALETTE_HUE } from './palette.js';
+import { FieldCode } from './fieldcode.js';
 
 const HUE = { ...PALETTE_HUE, opaque: GREY.opaque, comment: GREY.comment };
 
@@ -312,7 +313,7 @@ export function defineBlocks() {
     kind: 'stmt',
     colour: HUE.opaque,
     tooltip: 'Código fuera del subconjunto de bloques: se conserva tal cual (editable como texto).',
-    build: (b) => void b.appendDummyInput().appendField(new FieldMultilineInput(''), 'TEXT'),
+    build: (b) => void b.appendDummyInput().appendField(new FieldCode('') as unknown as Blockly.Field, 'TEXT'),
   });
 
   // ------------------------------------------------------------ expresiones
@@ -536,7 +537,7 @@ export function defineBlocks() {
     kind: 'expr',
     colour: HUE.opaque,
     tooltip: 'Expresión fuera del subconjunto de bloques: se conserva tal cual.',
-    build: (b) => void b.appendDummyInput().appendField(new FieldMultilineInput(''), 'TEXT'),
+    build: (b) => void b.appendDummyInput().appendField(new FieldCode('') as unknown as Blockly.Field, 'TEXT'),
   });
 }
 
