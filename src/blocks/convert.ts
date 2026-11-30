@@ -1,0 +1,439 @@
+/**
+ * Modelo de bloques ⇄ JSON de serialización de Blockly.
+ *
+ * Es puro (no importa Blockly en tiempo de ejecución) para poder probarlo en
+ * Node. Lo que Blockly no muestra (comentarios internos, líneas en blanco,
+ * comentarios de `elif`/`else`) viaja en `extraState.meta`. El comentario
+ * final de una sentencia se muestra como el ícono de comentario del bloque.
+ */
+import type { CmpOp, Expr, Kwarg, Module, Stmt, Target } from '../sync/model.js';
+
+/** Subconjunto de `Blockly.serialization.blocks.State` que usamos. */
+export interface BState {
+  type: string;
+  id?: string;
+  x?: number;
+  y?: number;
+  extraState?: any;
+  icons?: { comment?: { text: string; pinned?: boolean } };
+  fields?: Record<string, any>;
+  inputs?: Record<string, { block?: BState }>;
+  next?: { block?: BState };
+}
+
+// ---------------------------------------------------------------- modelo → JSON
+
+function exprState(e: Expr, id: string): BState | undefined {
+  const sub = (x: Expr | null, k: string) => (x ? exprState(x, `${id}.${k}`) : undefined);
+  const inputs = (pairs: [string, Expr | null][]) => {
+    const out: Record<string, { block?: BState }> = {};
+    for (const [k, v] of pairs) {
+      const b = sub(v, k);
+      if (b) out[k] = { block: b };
+    }
+    return out;
+  };
+  switch (e.kind) {
+    case 'hole':
+      return undefined;
+    case 'number':
+      return { type: 'py_number', id, fields: { RAW: e.raw } };
+    case 'string':
+      return { type: 'py_string', id, fields: { RAW: e.raw } };
+    case 'const':
+      return { type: 'py_const', id, fields: { VALUE: e.value } };
+    case 'name':
+      return { type: 'py_name', id, fields: { NAME: e.id } };
+    case 'binop':
+      return { type: 'py_binop', id, fields: { OP: e.op }, inputs: inputs([['A', e.left], ['B', e.right]]) };
+    case 'unary':
+      return { type: 'py_unary', id, fields: { OP: e.op }, inputs: inputs([['X', e.operand]]) };
+    case 'not':
+      return { type: 'py_not', id, inputs: inputs([['X', e.operand]]) };
+    case 'boolop':
+      return {
+        type: 'py_boolop',
+        id,
+        extraState: { n: e.values.length },
+        fields: { OP: e.op },
+        inputs: inputs(e.values.map((v, i) => [`V${i}`, v])),
+      };
+    case 'compare':
+      return {
+        type: 'py_compare',
+        id,
+        extraState: { n: e.ops.length },
+        fields: Object.fromEntries(e.ops.map((o, i) => [`OP${i}`, o])),
+        inputs: inputs([['L', e.left], ...e.rest.map((r, i): [string, Expr] => [`R${i}`, r])]),
+      };
+    case 'call':
+      return {
+        type: 'py_call',
+        id,
+        extraState: { n: e.args.length, kw: e.kwargs.map((k) => k.name) },
+        fields: { CALLEE: e.callee },
+        inputs: inputs([
+          ...e.args.map((a, i): [string, Expr] => [`A${i}`, a]),
+          ...e.kwargs.map((k): [string, Expr] => [`KW_${k.name}`, k.value]),
+        ]),
+      };
+    case 'method':
+      return {
+        type: 'py_method',
+        id,
+        extraState: { n: e.args.length },
+        fields: { METHOD: e.method },
+        inputs: inputs([['OBJ', e.object], ...e.args.map((a, i): [string, Expr] => [`A${i}`, a])]),
+      };
+    case 'attribute':
+      return { type: 'py_attribute', id, fields: { MODULE: e.module, ATTR: e.attr } };
+    case 'subscript':
+      return { type: 'py_subscript', id, inputs: inputs([['VALUE', e.value], ['INDEX', e.index]]) };
+    case 'slice':
+      return {
+        type: 'py_slice',
+        id,
+        inputs: inputs([['VALUE', e.value], ['LO', e.lower], ['HI', e.upper]]),
+      };
+    case 'list':
+    case 'tuple':
+      return {
+        type: e.kind === 'list' ? 'py_list' : 'py_tuple',
+        id,
+        extraState: { n: e.items.length },
+        inputs: inputs(e.items.map((x, i) => [`I${i}`, x])),
+      };
+    case 'dict':
+      return {
+        type: 'py_dict',
+        id,
+        extraState: { n: e.entries.length },
+        inputs: inputs(e.entries.flatMap((x, i): [string, Expr][] => [[`K${i}`, x.key], [`V${i}`, x.value]])),
+      };
+    case 'opaque':
+      return { type: 'py_opaque_expr', id, fields: { TEXT: e.text } };
+  }
+}
+
+function targetExpr(t: Target): Expr {
+  if (t.kind === 'name') return t.id === '___' ? { kind: 'hole' } : t;
+  return t;
+}
+
+function chain(body: Stmt[]): { block?: BState } | undefined {
+  let next: { block?: BState } | undefined;
+  for (let i = body.length - 1; i >= 0; i--) {
+    const b = stmtState(body[i]!);
+    if (next) b.next = next;
+    next = { block: b };
+  }
+  return next;
+}
+
+export function stmtState(s: Stmt): BState {
+  const meta: Record<string, unknown> = {};
+  if (s.inner) meta.inner = s.inner;
+  if (s.blankBefore) meta.blankBefore = s.blankBefore;
+  const st: BState = { type: '', id: s.id };
+  const inputs: Record<string, { block?: BState }> = {};
+  const fields: Record<string, any> = {};
+  let extra: Record<string, unknown> = {};
+  const put = (k: string, e: Expr | null) => {
+    const b = e ? exprState(e, `${s.id}~${k}`) : undefined;
+    if (b) inputs[k] = { block: b };
+  };
+  const body = (k: string, b: Stmt[]) => {
+    const c = chain(b);
+    if (c) inputs[k] = c;
+  };
+  switch (s.kind) {
+    case 'expr':
+      st.type = 'py_expr';
+      put('VALUE', s.value);
+      break;
+    case 'assign':
+      st.type = 'py_assign';
+      extra = { n: s.targets.length };
+      s.targets.forEach((t, i) => put(`T${i}`, targetExpr(t)));
+      put('VALUE', s.value);
+      break;
+    case 'aug_assign':
+      st.type = 'py_aug_assign';
+      fields.OP = s.op;
+      put('TARGET', targetExpr(s.target));
+      put('VALUE', s.value);
+      break;
+    case 'if':
+      st.type = 'py_if';
+      extra = { elifs: s.clauses.length - 1, else: s.orelse !== null };
+      s.clauses.forEach((c, i) => {
+        put(`IF${i}`, c.test);
+        body(`DO${i}`, c.body);
+      });
+      if (s.orelse) body('ELSE', s.orelse);
+      {
+        const hc = s.clauses.map((c) => c.headerComment ?? null);
+        if (hc.some((x) => x !== null)) meta.headerComments = hc;
+        if (s.elseComment !== undefined) meta.elseComment = s.elseComment;
+      }
+      break;
+    case 'while':
+      st.type = 'py_while';
+      put('COND', s.test);
+      body('DO', s.body);
+      break;
+    case 'for':
+      st.type = 'py_for';
+      extra = { n: s.targets.length };
+      s.targets.forEach((t, i) => (fields[`T${i}`] = t));
+      put('ITER', s.iter);
+      body('DO', s.body);
+      break;
+    case 'def':
+      st.type = 'py_def';
+      extra = { n: s.params.length, doc: s.doc !== null };
+      fields.NAME = s.name;
+      s.params.forEach((p, i) => (fields[`P${i}`] = p));
+      if (s.doc !== null) fields.DOC = s.doc;
+      body('DO', s.body);
+      break;
+    case 'return':
+      st.type = 'py_return';
+      extra = { value: s.value !== null };
+      put('VALUE', s.value);
+      break;
+    case 'break':
+    case 'continue':
+    case 'pass':
+      st.type = `py_${s.kind}`;
+      break;
+    case 'import':
+      st.type = 'py_import';
+      fields.MODULE = s.module;
+      break;
+    case 'comment':
+      st.type = 'py_comment';
+      fields.TEXT = s.text;
+      break;
+    case 'opaque':
+      st.type = 'py_opaque_stmt';
+      fields.TEXT = s.lines.join('\n');
+      extra = { verbatim: s.verbatim };
+      break;
+  }
+  if (Object.keys(meta).length) extra.meta = meta;
+  if (Object.keys(extra).length) st.extraState = extra;
+  if (Object.keys(fields).length) st.fields = fields;
+  if (Object.keys(inputs).length) st.inputs = inputs;
+  if (s.trailing !== undefined) st.icons = { comment: { text: s.trailing, pinned: false } };
+  return st;
+}
+
+/** Una pila por `def` y una por cada tramo de código de módulo (SPEC §2.6). */
+export function moduleStacks(m: Module): { kind: 'def' | 'code'; first: Stmt; state: BState }[] {
+  const out: { kind: 'def' | 'code'; first: Stmt; state: BState }[] = [];
+  let run: Stmt[] = [];
+  const flush = () => {
+    if (run.length) out.push({ kind: 'code', first: run[0]!, state: chain(run)!.block! });
+    run = [];
+  };
+  for (const s of m.body) {
+    if (s.kind === 'def') {
+      flush();
+      out.push({ kind: 'def', first: s, state: stmtState(s) });
+    } else run.push(s);
+  }
+  flush();
+  return out;
+}
+
+// ---------------------------------------------------------------- JSON → modelo
+
+const HOLE: Expr = { kind: 'hole' };
+
+function inp(b: BState, k: string): BState | undefined {
+  return b.inputs?.[k]?.block;
+}
+
+export function stateExpr(b: BState | undefined): Expr {
+  if (!b) return HOLE;
+  const f = b.fields ?? {};
+  const n = (b.extraState?.n as number | undefined) ?? 0;
+  const at = (k: string) => stateExpr(inp(b, k));
+  const range = (pre: string) => Array.from({ length: n }, (_, i) => at(`${pre}${i}`));
+  switch (b.type) {
+    case 'py_number':
+      return { kind: 'number', raw: String(f.RAW) };
+    case 'py_string':
+      return { kind: 'string', raw: String(f.RAW) };
+    case 'py_const':
+      return { kind: 'const', value: f.VALUE };
+    case 'py_name':
+      return f.NAME === '___' ? HOLE : { kind: 'name', id: String(f.NAME) };
+    case 'py_binop':
+      return { kind: 'binop', op: f.OP, left: at('A'), right: at('B') };
+    case 'py_unary':
+      return { kind: 'unary', op: f.OP, operand: at('X') };
+    case 'py_not':
+      return { kind: 'not', operand: at('X') };
+    case 'py_boolop':
+      return { kind: 'boolop', op: f.OP, values: range('V') };
+    case 'py_compare':
+      return {
+        kind: 'compare',
+        left: at('L'),
+        ops: Array.from({ length: n }, (_, i) => f[`OP${i}`] as CmpOp),
+        rest: range('R'),
+      };
+    case 'py_call': {
+      const kw = (b.extraState?.kw as Kwarg['name'][] | undefined) ?? [];
+      return {
+        kind: 'call',
+        callee: String(f.CALLEE),
+        args: range('A'),
+        kwargs: kw.map((name) => ({ name, value: at(`KW_${name}`) })),
+      };
+    }
+    case 'py_method':
+      return { kind: 'method', object: at('OBJ'), method: f.METHOD, args: range('A') };
+    case 'py_attribute':
+      return { kind: 'attribute', module: f.MODULE, attr: String(f.ATTR) };
+    case 'py_subscript':
+      return { kind: 'subscript', value: at('VALUE'), index: at('INDEX') };
+    case 'py_slice': {
+      const lo = inp(b, 'LO');
+      const hi = inp(b, 'HI');
+      return { kind: 'slice', value: at('VALUE'), lower: lo ? stateExpr(lo) : null, upper: hi ? stateExpr(hi) : null };
+    }
+    case 'py_list':
+      return { kind: 'list', items: range('I') };
+    case 'py_tuple':
+      return { kind: 'tuple', items: range('I') };
+    case 'py_dict':
+      return {
+        kind: 'dict',
+        entries: Array.from({ length: n }, (_, i) => ({ key: at(`K${i}`), value: at(`V${i}`) })),
+      };
+    case 'py_opaque_expr':
+      return { kind: 'opaque', text: String(f.TEXT) };
+    default:
+      // Un bloque de sentencia no puede estar en un hueco de valor.
+      return { kind: 'opaque', text: '___' };
+  }
+}
+
+function stateTarget(b: BState | undefined): Target {
+  const e = stateExpr(b);
+  if (e.kind === 'name' || e.kind === 'subscript') return e;
+  return { kind: 'name', id: '___' };
+}
+
+export function stateBody(first: BState | undefined): Stmt[] {
+  const out: Stmt[] = [];
+  for (let b = first; b; b = b.next?.block) out.push(stateStmt(b));
+  return out;
+}
+
+/** Recalcula qué líneas de un opaco son contenido de strings multilínea. */
+export type InteriorFn = (text: string) => boolean[];
+
+let interior: InteriorFn = () => [];
+export function setInteriorFn(f: InteriorFn) {
+  interior = f;
+}
+
+export function stateStmt(b: BState): Stmt {
+  const f = b.fields ?? {};
+  const x = b.extraState ?? {};
+  const meta = (x.meta ?? {}) as { inner?: string[]; blankBefore?: number; headerComments?: (string | null)[]; elseComment?: string };
+  const n = (x.n as number | undefined) ?? 0;
+  const at = (k: string) => stateExpr(inp(b, k));
+  const body = (k: string) => stateBody(inp(b, k));
+  let s: Stmt;
+  const id = b.id ?? '';
+  switch (b.type) {
+    case 'py_expr':
+      s = { kind: 'expr', id, value: at('VALUE') };
+      break;
+    case 'py_assign':
+      s = {
+        kind: 'assign',
+        id,
+        targets: Array.from({ length: Math.max(n, 1) }, (_, i) => stateTarget(inp(b, `T${i}`))),
+        value: at('VALUE'),
+      };
+      break;
+    case 'py_aug_assign':
+      s = { kind: 'aug_assign', id, target: stateTarget(inp(b, 'TARGET')), op: f.OP, value: at('VALUE') };
+      break;
+    case 'py_if': {
+      const k = 1 + ((x.elifs as number | undefined) ?? 0);
+      const hc = meta.headerComments ?? [];
+      s = {
+        kind: 'if',
+        id,
+        clauses: Array.from({ length: k }, (_, i) => {
+          const c: { test: Expr; body: Stmt[]; headerComment?: string } = { test: at(`IF${i}`), body: body(`DO${i}`) };
+          const h = hc[i];
+          if (i > 0 && h) c.headerComment = h;
+          return c;
+        }),
+        orelse: x.else ? body('ELSE') : null,
+      };
+      if (meta.elseComment !== undefined && x.else) s.elseComment = meta.elseComment;
+      break;
+    }
+    case 'py_while':
+      s = { kind: 'while', id, test: at('COND'), body: body('DO') };
+      break;
+    case 'py_for':
+      s = {
+        kind: 'for',
+        id,
+        targets: Array.from({ length: Math.max(n, 1) }, (_, i) => String(f[`T${i}`] ?? '___')),
+        iter: at('ITER'),
+        body: body('DO'),
+      };
+      break;
+    case 'py_def':
+      s = {
+        kind: 'def',
+        id,
+        name: String(f.NAME),
+        params: Array.from({ length: n }, (_, i) => String(f[`P${i}`])),
+        doc: x.doc ? String(f.DOC) : null,
+        body: body('DO'),
+      };
+      break;
+    case 'py_return':
+      s = { kind: 'return', id, value: x.value ? at('VALUE') : null };
+      break;
+    case 'py_break':
+    case 'py_continue':
+    case 'py_pass':
+      s = { kind: b.type.slice(3) as 'break' | 'continue' | 'pass', id };
+      break;
+    case 'py_import':
+      s = { kind: 'import', id, module: f.MODULE };
+      break;
+    case 'py_comment':
+      s = { kind: 'comment', id, text: String(f.TEXT) };
+      break;
+    case 'py_opaque_stmt': {
+      const lines = String(f.TEXT).split('\n');
+      const v = x.verbatim as boolean[] | undefined;
+      const verbatim =
+        v && v.length === lines.length ? v : interior(lines.join('\n')).map((on, i) => on && lines[i]!.trim() !== '');
+      s = { kind: 'opaque', id, lines, verbatim: lines.map((_, i) => verbatim[i] ?? false) };
+      break;
+    }
+    default:
+      // Un bloque de valor suelto en la pila: borrador (SPEC §2.5, pendiente).
+      s = { kind: 'expr', id, value: stateExpr(b) };
+  }
+  const t = b.icons?.comment?.text;
+  if (t !== undefined && t.trim() !== '') s.trailing = t.trimStart().startsWith('#') ? t.trim() : `# ${t.trim()}`;
+  if (meta.inner) s.inner = meta.inner;
+  if (meta.blankBefore) s.blankBefore = meta.blankBefore;
+  return s;
+}

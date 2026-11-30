@@ -1,0 +1,492 @@
+/**
+ * Set de bloques propio (SPEC §1.4). Las etiquetas muestran sintaxis Python
+ * (§0); no se usa ningún bloque ni generador estándar de Blockly.
+ *
+ * Los bloques de forma variable guardan su forma en `extraState` (que además
+ * transporta `meta`, ver `convert.ts`) y se reconstruyen con `rebuild()`,
+ * conservando valores de campos y conexiones por nombre de input.
+ */
+import * as Blockly from 'blockly/core';
+import { FieldMultilineInput, registerFieldMultilineInput } from '@blockly/field-multilineinput';
+
+const HUE = {
+  control: 210,
+  fn: 290,
+  vars: 330,
+  data: 260,
+  math: 230,
+  logic: 190,
+  text: 160,
+  io: 30,
+  opaque: '#777777',
+  comment: '#9e9e9e',
+};
+
+type St = Record<string, any>;
+
+/**
+ * La forma de un bloque vive en `extraState`, que Blockly no reporta como
+ * evento: quien sincroniza se registra acá para enterarse.
+ */
+let shapeListener: (b: Blockly.BlockSvg) => void = () => {};
+export function onShapeChange(f: (b: Blockly.BlockSvg) => void) {
+  shapeListener = f;
+}
+function shapeChanged(b: Blockly.BlockSvg) {
+  shapeListener(b);
+}
+
+interface ShapedBlock extends Blockly.BlockSvg {
+  st: St;
+  rebuild(): void;
+}
+
+interface Spec {
+  kind: 'stmt' | 'expr';
+  colour: number | string;
+  tooltip?: string;
+  /** Estado inicial (bloque recién sacado de la caja de herramientas). */
+  init?: St;
+  /** Agrega inputs y campos según `b.st`. */
+  build(b: ShapedBlock): void;
+  /** Opciones extra del menú contextual (agregar/quitar huecos). */
+  menu?(b: ShapedBlock): { text: string; enabled: boolean; callback: () => void }[];
+}
+
+const dd = (opts: readonly string[]) => new Blockly.FieldDropdown(opts.map((o) => [o, o] as [string, string]));
+const txt = (v: string) => new Blockly.FieldTextInput(v);
+
+function define(type: string, spec: Spec) {
+  Blockly.Blocks[type] = {
+    init(this: ShapedBlock) {
+      this.st = structuredClone(spec.init ?? {});
+      if (spec.kind === 'expr') this.setOutput(true);
+      else {
+        this.setPreviousStatement(true);
+        this.setNextStatement(true);
+      }
+      this.setColour(spec.colour);
+      this.setInputsInline(true);
+      if (spec.tooltip) this.setTooltip(spec.tooltip);
+      this.rebuild();
+    },
+    saveExtraState(this: ShapedBlock) {
+      return Object.keys(this.st).length ? this.st : null;
+    },
+    loadExtraState(this: ShapedBlock, st: St) {
+      this.st = st ?? {};
+      this.rebuild();
+    },
+    rebuild(this: ShapedBlock) {
+      const fields = new Map<string, unknown>();
+      const conns = new Map<string, Blockly.Connection>();
+      for (const input of [...this.inputList]) {
+        for (const f of input.fieldRow) if (f.name) fields.set(f.name, f.getValue());
+        const target = input.connection?.targetConnection;
+        if (target) conns.set(input.name, target);
+        this.removeInput(input.name, true);
+      }
+      spec.build(this);
+      for (const [name, value] of fields) {
+        const f = this.getField(name);
+        if (f) f.setValue(value);
+      }
+      for (const [name, target] of conns) {
+        const c = this.getInput(name)?.connection;
+        if (c && !target.isConnected()) c.connect(target);
+      }
+    },
+    customContextMenu(this: ShapedBlock, options: any[]) {
+      if (!spec.menu || this.isInFlyout) return;
+      for (const o of spec.menu(this)) options.push(o);
+    },
+  };
+}
+
+/** Opciones ＋/− para un contador `key` del estado. */
+function counter(b: ShapedBlock, key: string, what: string, min: number) {
+  const n = (b.st[key] as number | undefined) ?? min;
+  const set = (v: number) => {
+    b.st[key] = v;
+    b.rebuild();
+    shapeChanged(b);
+  };
+  return [
+    { text: `＋ ${what}`, enabled: true, callback: () => set(n + 1) },
+    { text: `− ${what}`, enabled: n > min, callback: () => set(n - 1) },
+  ];
+}
+
+function toggle(b: ShapedBlock, key: string, on: string, off: string) {
+  return {
+    text: b.st[key] ? off : on,
+    enabled: true,
+    callback: () => {
+      b.st[key] = !b.st[key];
+      b.rebuild();
+      shapeChanged(b);
+    },
+  };
+}
+
+/** Lista de valores `PRE0, PRE1, …` separados por `sep`. */
+function valueList(b: ShapedBlock, pre: string, n: number, sep = ', ') {
+  for (let i = 0; i < n; i++) b.appendValueInput(`${pre}${i}`).appendField(i === 0 ? '' : sep);
+}
+
+export function defineBlocks() {
+  registerFieldMultilineInput();
+
+  // ------------------------------------------------------------ sentencias
+  define('py_expr', {
+    kind: 'stmt',
+    colour: HUE.io,
+    tooltip: 'Expresión usada como sentencia (por ejemplo, una llamada a función).',
+    build: (b) => void b.appendValueInput('VALUE'),
+  });
+
+  define('py_assign', {
+    kind: 'stmt',
+    colour: HUE.vars,
+    init: { n: 1 },
+    tooltip: 'Asignación. Con varios destinos: a, b = b, a',
+    build(b) {
+      valueList(b, 'T', b.st.n ?? 1);
+      b.appendValueInput('VALUE').appendField('=');
+    },
+    menu: (b) => counter(b, 'n', 'destino', 1),
+  });
+
+  define('py_aug_assign', {
+    kind: 'stmt',
+    colour: HUE.vars,
+    build(b) {
+      b.appendValueInput('TARGET');
+      b.appendValueInput('VALUE').appendField(dd(['+=', '-=', '*=', '/=', '//=', '%=', '**=']), 'OP');
+    },
+  });
+
+  define('py_if', {
+    kind: 'stmt',
+    colour: HUE.control,
+    init: { elifs: 0, else: false },
+    build(b) {
+      const k = 1 + (b.st.elifs ?? 0);
+      for (let i = 0; i < k; i++) {
+        b.appendValueInput(`IF${i}`).appendField(i === 0 ? 'if' : 'elif');
+        b.appendDummyInput(`COLON${i}`).appendField(':');
+        b.appendStatementInput(`DO${i}`);
+      }
+      if (b.st.else) {
+        b.appendDummyInput('ELSE_LABEL').appendField('else:');
+        b.appendStatementInput('ELSE');
+      }
+    },
+    menu: (b) => [...counter(b, 'elifs', 'elif', 0), toggle(b, 'else', '＋ else', '− else')],
+  });
+
+  define('py_while', {
+    kind: 'stmt',
+    colour: HUE.control,
+    build(b) {
+      b.appendValueInput('COND').appendField('while');
+      b.appendDummyInput().appendField(':');
+      b.appendStatementInput('DO');
+    },
+  });
+
+  define('py_for', {
+    kind: 'stmt',
+    colour: HUE.control,
+    init: { n: 1 },
+    build(b) {
+      const head = b.appendValueInput('ITER').appendField('for');
+      const n = b.st.n ?? 1;
+      for (let i = 0; i < n; i++) head.appendField(i === 0 ? '' : ',').appendField(txt(i === 0 ? 'x' : 'y'), `T${i}`);
+      head.appendField('in');
+      b.appendDummyInput().appendField(':');
+      b.appendStatementInput('DO');
+    },
+    menu: (b) => counter(b, 'n', 'variable', 1),
+  });
+
+  define('py_def', {
+    kind: 'stmt',
+    colour: HUE.fn,
+    init: { n: 0, doc: false },
+    build(b) {
+      const head = b.appendEndRowInput('HEAD').appendField('def').appendField(txt('f'), 'NAME').appendField('(');
+      const n = b.st.n ?? 0;
+      for (let i = 0; i < n; i++) head.appendField(i === 0 ? '' : ',').appendField(txt(`p${i}`), `P${i}`);
+      head.appendField('):');
+      if (b.st.doc) b.appendDummyInput('DOC_ROW').appendField(new FieldMultilineInput('"""Descripción."""'), 'DOC');
+      b.appendStatementInput('DO');
+    },
+    menu: (b) => [...counter(b, 'n', 'parámetro', 0), toggle(b, 'doc', '＋ docstring', '− docstring')],
+  });
+
+  define('py_return', {
+    kind: 'stmt',
+    colour: HUE.fn,
+    init: { value: true },
+    build(b) {
+      if (b.st.value) b.appendValueInput('VALUE').appendField('return');
+      else b.appendDummyInput().appendField('return');
+    },
+    menu: (b) => [toggle(b, 'value', '＋ valor', '− valor')],
+  });
+
+  for (const k of ['break', 'continue', 'pass'] as const) {
+    define(`py_${k}`, { kind: 'stmt', colour: HUE.control, build: (b) => void b.appendDummyInput().appendField(k) });
+  }
+
+  define('py_import', {
+    kind: 'stmt',
+    colour: HUE.io,
+    build: (b) => void b.appendDummyInput().appendField('import').appendField(dd(['math', 'random']), 'MODULE'),
+  });
+
+  define('py_comment', {
+    kind: 'stmt',
+    colour: HUE.comment,
+    build: (b) => void b.appendDummyInput().appendField(txt('# comentario'), 'TEXT'),
+  });
+
+  define('py_opaque_stmt', {
+    kind: 'stmt',
+    colour: HUE.opaque,
+    tooltip: 'Código fuera del subconjunto de bloques: se conserva tal cual (editable como texto).',
+    build: (b) => void b.appendDummyInput().appendField(new FieldMultilineInput(''), 'TEXT'),
+  });
+
+  // ------------------------------------------------------------ expresiones
+  define('py_number', {
+    kind: 'expr',
+    colour: HUE.math,
+    build: (b) =>
+      void b.appendDummyInput().appendField(
+        txt('0'),
+        'RAW',
+      ),
+  });
+  define('py_string', { kind: 'expr', colour: HUE.text, build: (b) => void b.appendDummyInput().appendField(txt('""'), 'RAW') });
+  define('py_const', {
+    kind: 'expr',
+    colour: HUE.logic,
+    build: (b) => void b.appendDummyInput().appendField(dd(['True', 'False', 'None']), 'VALUE'),
+  });
+  define('py_name', { kind: 'expr', colour: HUE.vars, build: (b) => void b.appendDummyInput().appendField(txt('x'), 'NAME') });
+
+  define('py_binop', {
+    kind: 'expr',
+    colour: HUE.math,
+    build(b) {
+      b.appendValueInput('A');
+      b.appendValueInput('B').appendField(dd(['+', '-', '*', '/', '//', '%', '**']), 'OP');
+    },
+  });
+  define('py_unary', {
+    kind: 'expr',
+    colour: HUE.math,
+    build: (b) => void b.appendValueInput('X').appendField(dd(['-', '+']), 'OP'),
+  });
+  define('py_not', { kind: 'expr', colour: HUE.logic, build: (b) => void b.appendValueInput('X').appendField('not') });
+
+  define('py_boolop', {
+    kind: 'expr',
+    colour: HUE.logic,
+    init: { n: 2 },
+    build(b) {
+      const n = b.st.n ?? 2;
+      b.appendValueInput('V0');
+      b.appendValueInput('V1').appendField(dd(['and', 'or']), 'OP');
+      for (let i = 2; i < n; i++) b.appendValueInput(`V${i}`).appendField(new Blockly.FieldLabel('…'), undefined);
+      // Los operadores siguientes repiten el del primer hueco.
+      const sync = () => {
+        const op = String(b.getFieldValue('OP') ?? 'and');
+        for (let i = 2; i < n; i++) (b.getInput(`V${i}`)!.fieldRow[0] as Blockly.FieldLabel).setValue(op);
+      };
+      sync();
+      b.getField('OP')!.setValidator((v: string) => {
+        setTimeout(sync);
+        return v;
+      });
+    },
+    menu: (b) => counter(b, 'n', 'operando', 2),
+  });
+
+  define('py_compare', {
+    kind: 'expr',
+    colour: HUE.logic,
+    init: { n: 1 },
+    build(b) {
+      b.appendValueInput('L');
+      const n = b.st.n ?? 1;
+      for (let i = 0; i < n; i++)
+        b.appendValueInput(`R${i}`).appendField(dd(['==', '!=', '<', '<=', '>', '>=', 'in', 'not in', 'is', 'is not']), `OP${i}`);
+    },
+    menu: (b) => counter(b, 'n', 'comparación', 1),
+  });
+
+  define('py_call', {
+    kind: 'expr',
+    colour: HUE.io,
+    init: { n: 1, kw: [] },
+    build(b) {
+      const head = b.appendDummyInput('HEAD').appendField(txt('print'), 'CALLEE').appendField('(');
+      void head;
+      valueList(b, 'A', b.st.n ?? 0);
+      for (const [i, k] of ((b.st.kw ?? []) as string[]).entries())
+        b.appendValueInput(`KW_${k}`).appendField((b.st.n ?? 0) + i > 0 ? `, ${k}=` : `${k}=`);
+      b.appendDummyInput('CLOSE').appendField(')');
+    },
+    menu(b) {
+      const kw = (b.st.kw ?? []) as string[];
+      const opts = counter(b, 'n', 'argumento', 0);
+      if (b.getFieldValue('CALLEE') === 'print') {
+        for (const k of ['sep', 'end']) {
+          opts.push({
+            text: kw.includes(k) ? `− ${k}=` : `＋ ${k}=`,
+            enabled: true,
+            callback: () => {
+              b.st.kw = kw.includes(k) ? kw.filter((x) => x !== k) : [...kw, k];
+              b.rebuild();
+              shapeChanged(b);
+            },
+          });
+        }
+      }
+      return opts;
+    },
+  });
+
+  define('py_method', {
+    kind: 'expr',
+    colour: HUE.data,
+    init: { n: 1 },
+    build(b) {
+      b.appendValueInput('OBJ');
+      b.appendDummyInput('M').appendField('.').appendField(dd(['append', 'pop', 'insert', 'keys', 'values', 'items']), 'METHOD').appendField('(');
+      valueList(b, 'A', b.st.n ?? 0);
+      b.appendDummyInput('CLOSE').appendField(')');
+    },
+    menu: (b) => counter(b, 'n', 'argumento', 0),
+  });
+
+  define('py_attribute', {
+    kind: 'expr',
+    colour: HUE.math,
+    build: (b) =>
+      void b.appendDummyInput().appendField(dd(['math', 'random']), 'MODULE').appendField('.').appendField(txt('pi'), 'ATTR'),
+  });
+
+  define('py_subscript', {
+    kind: 'expr',
+    colour: HUE.data,
+    build(b) {
+      b.appendValueInput('VALUE');
+      b.appendValueInput('INDEX').appendField('[');
+      b.appendDummyInput().appendField(']');
+    },
+  });
+  define('py_slice', {
+    kind: 'expr',
+    colour: HUE.data,
+    build(b) {
+      b.appendValueInput('VALUE');
+      b.appendValueInput('LO').appendField('[');
+      b.appendValueInput('HI').appendField(':');
+      b.appendDummyInput().appendField(']');
+    },
+  });
+
+  for (const [type, open, close] of [
+    ['py_list', '[', ']'],
+    ['py_tuple', '', ''],
+  ] as const) {
+    define(type, {
+      kind: 'expr',
+      colour: HUE.data,
+      init: { n: 2 },
+      build(b) {
+        if (open) b.appendDummyInput('OPEN').appendField(open);
+        valueList(b, 'I', b.st.n ?? 0);
+        if (close) b.appendDummyInput('CLOSE').appendField(close);
+      },
+      menu: (b) => counter(b, 'n', 'elemento', type === 'py_tuple' ? 2 : 0),
+    });
+  }
+
+  define('py_dict', {
+    kind: 'expr',
+    colour: HUE.data,
+    init: { n: 1 },
+    build(b) {
+      b.appendDummyInput('OPEN').appendField('{');
+      for (let i = 0; i < (b.st.n ?? 0); i++) {
+        b.appendValueInput(`K${i}`).appendField(i === 0 ? '' : ',');
+        b.appendValueInput(`V${i}`).appendField(':');
+      }
+      b.appendDummyInput('CLOSE').appendField('}');
+    },
+    menu: (b) => counter(b, 'n', 'par clave: valor', 0),
+  });
+
+  define('py_opaque_expr', {
+    kind: 'expr',
+    colour: HUE.opaque,
+    tooltip: 'Expresión fuera del subconjunto de bloques: se conserva tal cual.',
+    build: (b) => void b.appendDummyInput().appendField(new FieldMultilineInput(''), 'TEXT'),
+  });
+}
+
+/** Caja de herramientas: un bloque de cada tipo, en categorías. */
+export const toolbox = {
+  kind: 'categoryToolbox',
+  contents: [
+    {
+      kind: 'category',
+      name: 'Control',
+      colour: String(HUE.control),
+      contents: ['py_if', 'py_while', 'py_for', 'py_break', 'py_continue', 'py_pass'].map((type) => ({ kind: 'block', type })),
+    },
+    {
+      kind: 'category',
+      name: 'Variables',
+      colour: String(HUE.vars),
+      contents: ['py_assign', 'py_aug_assign', 'py_name'].map((type) => ({ kind: 'block', type })),
+    },
+    {
+      kind: 'category',
+      name: 'Valores',
+      colour: String(HUE.math),
+      contents: ['py_number', 'py_string', 'py_const', 'py_binop', 'py_unary', 'py_compare', 'py_boolop', 'py_not', 'py_attribute'].map(
+        (type) => ({ kind: 'block', type }),
+      ),
+    },
+    {
+      kind: 'category',
+      name: 'Datos',
+      colour: String(HUE.data),
+      contents: ['py_list', 'py_dict', 'py_subscript', 'py_slice', 'py_method', 'py_tuple'].map((type) => ({ kind: 'block', type })),
+    },
+    {
+      kind: 'category',
+      name: 'Funciones',
+      colour: String(HUE.fn),
+      contents: [
+        { kind: 'block', type: 'py_expr', inputs: { VALUE: { block: { type: 'py_call' } } } },
+        { kind: 'block', type: 'py_call' },
+        { kind: 'block', type: 'py_def' },
+        { kind: 'block', type: 'py_return' },
+        { kind: 'block', type: 'py_import' },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Otros',
+      colour: HUE.comment,
+      contents: ['py_comment', 'py_opaque_stmt', 'py_opaque_expr'].map((type) => ({ kind: 'block', type })),
+    },
+  ],
+};
