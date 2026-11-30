@@ -43,7 +43,14 @@ El IDE elige el mejor modo de §3.2 según el entorno:
 - **Modo B:** sin memoria compartida, con un Service Worker.
 - **Modo C:** mínimo. La entrada se precarga y no hay paso a paso.
 
-La variante JSPI se prueba con `?jspi=1`. Falta el aislamiento de entregas de terceros (§5).
+La variante JSPI se prueba con `?jspi=1`.
+
+En un hosting estático que no envía COOP/COEP, el Service Worker agrega esos headers y la página queda en Modo A tras una recarga. Además, el Service Worker cachea Pyodide.
+
+**Seguridad (§5):**
+- **Archivos externos:** un `.py` abierto con "Abrir .py" se considera externo y se ejecuta en un `iframe` con `sandbox` y origen opaco, sin acceso a los proyectos guardados ni a la red fuera del origen del IDE. Para eso, el hosting tiene que servir el Worker y Pyodide con CORS (`Access-Control-Allow-Origin`).
+- **Gancho de importación:** bloquea `js`, `pyodide` y `micropip`. Es solo defensa en profundidad.
+- **Watchdog:** corta `RUN` después de 10 s de CPU continua.
 
 ## Requisitos
 

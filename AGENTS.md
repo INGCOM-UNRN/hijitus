@@ -47,6 +47,12 @@ Los nombres siguen el contrato de SPEC §1.2:
   - `host.ts` implementa `Stop` en tres escalones (canal de control, interrupt buffer y `terminate()` a 1 s) y mantiene un Worker de reserva que se precarga en segundo plano.
 - `src/runtime/positions.ts`: columnas en bytes UTF-8 → UTF-16, y de ahí a la sentencia más interna del modelo, congelado al empezar la sesión.
 - `src/app/run.ts` y `debugui.ts`: botones y atajos, consola (nunca como HTML), inspector, margen de breakpoints, solo lectura y resaltado. Para seleccionar un bloque usá `Blockly.common.setSelected`, no `block.select()`, que deja marcado el anterior.
+- `src/sync/lint.ts`: errores que tree-sitter-python acepta pero CPython rechaza, sobre todo de sangría. Replica el tokenizador de CPython. Lo prueba `test/conformance.test.ts`, que es donde se agregan los casos nuevos.
+- `src/runtime/sandbox.ts` (§5): `SandboxSlot` corre el Worker en un `iframe` con `sandbox="allow-scripts"`, origen opaco y CSP propia; el padre solo acepta mensajes de ese `iframe`. Trampas:
+  - En Chrome, un Worker **de módulo** desde `blob:` falla en un origen opaco. Por eso es clásico y carga el módulo con `import()` dinámico, acumulando los mensajes que llegan antes.
+  - El script puente es una template literal: cualquier barra invertida, incluso dentro de un comentario, se interpreta al generar el script.
+  - Necesita CORS en el Worker y en Pyodide. El Service Worker no controla orígenes opacos, así que no puede agregarlo.
+- `public/hijitus-sw.js`: agrega COOP/COEP a las respuestas del mismo origen (salvo con `?coi=0`), cachea los recursos pesados y atiende el canal del Modo B. La página se recarga una sola vez (marca en `sessionStorage`) para quedar aislada.
 - `vite.config.ts`: headers COOP/COEP, y Pyodide y los medios de Blockly servidos desde el mismo origen. Con COEP, cualquier recurso de otro origen se bloquea, y las pruebas e2e fallan por errores de consola.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
 - `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.
@@ -74,6 +80,7 @@ La spec, la UI, las ayudas y el catálogo de errores van en español. Las palabr
 - **Runtime:** Pyodide (Python >= 3.12) en un Web Worker, con un Worker de reserva para promover tras `terminate()`. Tres modos según el entorno (§3.2): A (`SharedArrayBuffer` + `Atomics`), B (XHR síncrono vía Service Worker), C (entrada precargada, sin paso a paso).
 - **Depuración** con `sys.monitoring` (sin respaldo `settrace`); RUN y DEBUG activan eventos distintos. Código del alumno compilado con nombre de archivo `<alumno>`; todo filtro de frames usa ese nombre. El mapa de posiciones se indexa por rango (no por línea), y las columnas UTF-8 de CPython se convierten a UTF-16 antes de consultarlo.
 - **Persistencia:** IndexedDB (proyectos, layout del lienzo, historial). El layout nunca va en el `.py`.
+- **Gancho de pruebas:** `window.__hijitus` existe solo con `import.meta.env.DEV`, escrito sin `?.`, porque si no Vite no lo reemplaza y el gancho queda en el build. Vitest define `NODE_ENV=test`, así que un `build()` hecho desde una prueba necesita `NODE_ENV=production`.
 - **Seguridad (§5):** el código del alumno es no confiable. Los `.py` de terceros corren en un `iframe` `sandbox` sin `allow-same-origin`; el gancho de importación que bloquea `js`/`pyodide`/`micropip` es solo defensa en profundidad. La UI valida el esquema de cada mensaje del Worker y nunca interpreta `stdout` como HTML.
 
 ## Invariantes que no se rompen

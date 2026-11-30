@@ -80,9 +80,14 @@ Si esas verificaciones dan bien, J podría reemplazar a B y eliminaría el Servi
 
 ## Pendiente para F1 y F2
 
+Hecho después de F0:
+
+- **Inyección de COOP/COEP desde el Service Worker y caché PWA.** En un servidor estático sin esos headers, la página llega al Modo A tras una recarga. Con caché, "Ejecutar" queda habilitado en ~3,0 s (objetivo: < 4 s); en la primera visita, Python estuvo listo en 3,3–5,7 s después de la recarga (`test/e2e/static.e2e.test.ts`).
+- **`iframe` `sandbox` con origen opaco para entregas de terceros, en Modo A.** Una ruta indirecta (`importlib`) llega a `js`, pero IndexedDB y la red hacia afuera quedan bloqueadas (`test/e2e/security.e2e.test.ts`). También están el gancho de importación y el watchdog de 10 s.
+- **Prueba de conformidad Tree-sitter vs. CPython.** Encontró que Tree-sitter acepta errores de sangría, `print "x"` y `012`; ahora los detecta `src/sync/lint.ts`.
+
+Sigue pendiente:
+
 - **Medición en el equipo de referencia** de §6 y en Firefox y Safari.
-- **Inyección de COOP/COEP desde el Service Worker** (técnica de `coi-serviceworker`), para llegar al Modo A en hostings que no envían los headers. Hoy solo se obtiene con un servidor que los envía.
-- **Caché PWA** de Pyodide y Tree-sitter en el Service Worker.
-- **`iframe` `sandbox` con origen opaco** para abrir entregas de terceros, gancho de importación, CSP y watchdog de 10 s de CPU en `RUN` (§5).
+- **CORS para el `iframe` aislado en hostings estáticos:** el Worker y Pyodide tienen que servirse con `Access-Control-Allow-Origin`. Si el hosting no lo envía, la UI pide confirmación antes de ejecutar sin aislamiento.
 - **Pausa ante excepciones** (evento `RAISE`) y **breakpoints desde los bloques** (§4.4).
-- **Prueba de conformidad Tree-sitter vs. CPython** sobre todo el corpus (§2.1, §6.3).
