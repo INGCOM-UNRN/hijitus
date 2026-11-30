@@ -8,19 +8,9 @@
  */
 import * as Blockly from 'blockly/core';
 import { FieldMultilineInput, registerFieldMultilineInput } from '@blockly/field-multilineinput';
+import { GREY, HSV_SATURATION, HSV_VALUE, HUE as PALETTE_HUE } from './palette.js';
 
-const HUE = {
-  control: 210,
-  fn: 290,
-  vars: 330,
-  data: 260,
-  math: 230,
-  logic: 190,
-  text: 160,
-  io: 30,
-  opaque: '#777777',
-  comment: '#9e9e9e',
-};
+const HUE = { ...PALETTE_HUE, opaque: GREY.opaque, comment: GREY.comment };
 
 type St = Record<string, any>;
 
@@ -199,6 +189,9 @@ function valueList(b: ShapedBlock, pre: string, n: number, sep = ', ') {
 
 export function defineBlocks() {
   registerFieldMultilineInput();
+  // Colores con contraste AA para el texto blanco de los bloques (palette.ts).
+  Blockly.utils.colour.setHsvSaturation(HSV_SATURATION);
+  Blockly.utils.colour.setHsvValue(HSV_VALUE);
 
   // ------------------------------------------------------------ sentencias
   define('py_expr', {
