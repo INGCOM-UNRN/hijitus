@@ -18,7 +18,9 @@ Ya funciona:
 - **Variables por ámbito**: el bloque de variable ofrece solo los nombres visibles en su posición, se puede renombrar en su ámbito, y una asignación dentro de una función que tapa una global muestra un aviso.
 - **Borradores**: un bloque de valor suelto o una pila deshabilitada van al texto como líneas `# [borrador] …`. Así todo estado del lienzo tiene un `.py` válido.
 
-Todavía no hay ejecución (Pyodide), depuración, persistencia ni modos de aislamiento: corresponden a las fases F1 y F2.
+- **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
+
+Todavía no hay ejecución (Pyodide), depuración, carga y descarga de `.py` ni modos de aislamiento: corresponden a las fases F1 y F2.
 
 ## Requisitos
 

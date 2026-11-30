@@ -4,7 +4,7 @@ This file provides guidance to Programming Agents when working with code in this
 
 ## Estado del repositorio
 
-Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya hay núcleo de sincronización (`src/sync/`), set de bloques (`src/blocks/`) y una página prototipo con CodeMirror + Blockly (`src/app/`). Todavía no hay runtime (Pyodide), persistencia ni linter.
+Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya hay núcleo de sincronización (`src/sync/`), set de bloques (`src/blocks/`) y una página prototipo con CodeMirror + Blockly (`src/app/`). Todavía no hay runtime (Pyodide) ni linter.
 
 El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un programa de 300 líneas recrea un solo bloque. El total texto → bloques es de ~20 ms en un equipo de escritorio, todavía sin medir en el equipo de referencia de §6.1.
 
@@ -39,6 +39,7 @@ Los nombres siguen el contrato de SPEC §1.2:
 - `src/blocks/convert.ts`: modelo ⇄ JSON de serialización de Blockly. Es puro y se prueba en Node. Lo que Blockly no muestra viaja en `extraState.meta`, y el comentario final se muestra como ícono de comentario. Los IDs de las expresiones derivan del de su sentencia (`<id>~<input>`).
 - `src/blocks/defs.ts`: el set de bloques `py_*`. Los bloques de forma variable guardan la forma en `extraState`, se reconstruyen con `rebuild()` y avisan con `onShapeChange`, porque Blockly no emite un evento para eso.
 - `src/app/main.ts`: une las piezas. Texto → bloques con debounce de 300 ms y ventana de error de 600 ms. Bloques → texto con `printModule`, un re-parseo inmediato y redibujo solo si el texto normalizó algo. Ctrl+Z en Blockly usa el historial de CodeMirror.
+- `src/app/storage.ts`: IndexedDB con tres almacenes: `projects` (texto), `versions` (historial con poda a 50) y `layouts`. Las posiciones de las pilas se asocian por clave estable (`stackKeys` en `main.ts`: tipo + hash de la cabecera + número de aparición), porque los IDs de bloque son de sesión.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
 - `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.
 
