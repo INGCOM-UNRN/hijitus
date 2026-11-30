@@ -12,9 +12,12 @@ import {
   INPUT_BYTES,
   validate,
   type CmdCode,
+  type EnvMode,
   type FromWorker,
+  type InitMsg,
   type Limits,
   type RunMode,
+  type SyncReply,
 } from './protocol.js';
 
 export type RuntimeEvent = FromWorker | { type: 'loading' } | { type: 'restarted'; reason: string };
@@ -24,21 +27,42 @@ export function modeAAvailable(): boolean {
   return typeof SharedArrayBuffer !== 'undefined' && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
 }
 
+/** El mejor modo disponible (§3.2): A con aislamiento, B con Service Worker activo, si no C. */
+export function detectEnv(): EnvMode {
+  if (modeAAvailable()) return 'A';
+  if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) return 'B';
+  return 'C';
+}
+
+export interface RuntimeOptions {
+  reserve: boolean;
+  env?: EnvMode;
+  /** Modo B: duración de cada tramo de espera (solo para pruebas). */
+  segmentMs?: number;
+}
+
 const STOP_GRACE_MS = 1000;
 
 class Slot {
   readonly worker: Worker;
-  readonly ctrlBuf = new SharedArrayBuffer(CTRL.SIZE * 4);
-  readonly ctrl = new Int32Array(this.ctrlBuf);
-  readonly inputBuf = new SharedArrayBuffer(INPUT_BYTES);
-  readonly interruptBuf = new SharedArrayBuffer(1);
-  readonly interrupt = new Uint8Array(this.interruptBuf);
   readonly ready: Promise<{ python: string; ms: number }>;
   state: 'loading' | 'ready' | 'failed' = 'loading';
   error: string | null = null;
   onEvent: (e: FromWorker) => void = () => {};
+  /** Número de la espera en curso del Worker (pausa o `input()`), o null si corre. */
+  waiting: number | null = null;
+  // Modo A
+  readonly ctrl: Int32Array<ArrayBufferLike> = new Int32Array(0);
+  readonly inputBuf: SharedArrayBuffer | null = null;
+  readonly interrupt: Uint8Array<ArrayBufferLike> = new Uint8Array(1);
+  // Modo B
+  readonly channel: string = '';
 
-  constructor(indexURL: string) {
+  constructor(
+    indexURL: string,
+    readonly env: EnvMode,
+    segmentMs?: number,
+  ) {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     let resolve!: (v: { python: string; ms: number }) => void;
     let reject!: (e: Error) => void;
@@ -57,6 +81,8 @@ class Slot {
         this.error = m.message;
         reject(new Error(m.message));
       }
+      if (m.type === 'paused' || m.type === 'input_request') this.waiting = m.seq;
+      if (m.type === 'finished' || m.type === 'fatal') this.waiting = null;
       this.onEvent(m);
     };
     this.worker.onerror = (e) => {
@@ -64,13 +90,45 @@ class Slot {
       this.error = e.message;
       reject(new Error(e.message));
     };
-    this.worker.postMessage({
-      type: 'init',
-      indexURL,
-      ctrl: this.ctrlBuf,
-      input: this.inputBuf,
-      interrupt: this.interruptBuf,
-    });
+    let init: InitMsg;
+    if (env === 'A') {
+      const ctrlBuf = new SharedArrayBuffer(CTRL.SIZE * 4);
+      const inputBuf = new SharedArrayBuffer(INPUT_BYTES);
+      const interruptBuf = new SharedArrayBuffer(1);
+      this.ctrl = new Int32Array(ctrlBuf);
+      this.inputBuf = inputBuf;
+      this.interrupt = new Uint8Array(interruptBuf);
+      init = { type: 'init', indexURL, env, ctrl: ctrlBuf, input: inputBuf, interrupt: interruptBuf };
+    } else if (env === 'B') {
+      this.channel = crypto.randomUUID();
+      init = { type: 'init', indexURL, env, channel: this.channel, ...(segmentMs ? { segmentMs } : {}) };
+    } else {
+      init = { type: 'init', indexURL, env };
+    }
+    this.worker.postMessage(init);
+  }
+
+  /** Respuesta a la espera en curso, por el canal del modo. */
+  reply(r: SyncReply) {
+    if (this.env === 'A') {
+      if (r.text !== undefined) {
+        const bytes = new TextEncoder().encode(r.text).slice(0, INPUT_BYTES);
+        new Uint8Array(this.inputBuf!).set(bytes);
+        Atomics.store(this.ctrl, CTRL.INPUT_LEN, bytes.length);
+      }
+      Atomics.store(this.ctrl, CTRL.CMD, r.cmd);
+      Atomics.store(this.ctrl, CTRL.FLAG, 1);
+      Atomics.notify(this.ctrl, CTRL.FLAG);
+    } else if (this.env === 'B') {
+      if (this.waiting === null) return;
+      navigator.serviceWorker.controller?.postMessage({
+        type: 'hijitus-reply',
+        ch: this.channel,
+        seq: this.waiting,
+        body: JSON.stringify(r),
+      });
+    }
+    this.waiting = null;
   }
 }
 
@@ -81,10 +139,13 @@ export class Runtime {
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
   private listeners = new Set<(e: RuntimeEvent) => void>();
 
+  readonly env: EnvMode;
+
   constructor(
     private readonly indexURL: string,
-    private readonly opts: { reserve: boolean } = { reserve: true },
+    private readonly opts: RuntimeOptions = { reserve: true },
   ) {
+    this.env = opts.env ?? detectEnv();
     this.active = this.spawn();
     if (opts.reserve) void this.active.ready.then(() => this.preloadReserve()).catch(() => {});
   }
@@ -116,7 +177,7 @@ export class Runtime {
   }
 
   private spawn(): Slot {
-    const s = new Slot(this.indexURL);
+    const s = new Slot(this.indexURL, this.env, this.opts.segmentMs);
     s.onEvent = (e) => {
       if (s !== this.active) return;
       if (e.type === 'finished' || e.type === 'fatal') {
@@ -143,39 +204,46 @@ export class Runtime {
     this.reserve = r;
   }
 
-  start(code: string, mode: RunMode, breakpoints: number[] = [], limits: Limits = DEFAULT_LIMITS) {
+  start(code: string, mode: RunMode, breakpoints: number[] = [], limits: Limits = DEFAULT_LIMITS, inputs?: string[]) {
     if (this.running) throw new Error('Ya hay una ejecución en curso');
     this.running = true;
-    Atomics.store(this.active.ctrl, CTRL.FLAG, 0);
-    this.active.interrupt[0] = 0;
-    this.active.worker.postMessage({ type: 'start', code, mode, breakpoints, limits });
+    const a = this.active;
+    if (a.env === 'A') {
+      Atomics.store(a.ctrl, CTRL.FLAG, 0);
+      a.interrupt[0] = 0;
+    }
+    // Modo C: sin paso a paso (§3.2).
+    const m = a.env === 'C' ? 'run' : mode;
+    a.worker.postMessage({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}) });
   }
 
-  /** Comando de control por memoria compartida (§4.5). */
+  /** Comando de control (§4.5): memoria compartida (A) o Service Worker (B). */
   command(cmd: CmdCode) {
-    const c = this.active.ctrl;
-    Atomics.store(c, CTRL.CMD, cmd);
-    Atomics.store(c, CTRL.FLAG, 1);
-    Atomics.notify(c, CTRL.FLAG);
+    this.active.reply({ cmd });
   }
 
   /** Respuesta a un `input_request`. */
   provideInput(text: string) {
-    const bytes = new TextEncoder().encode(text).slice(0, INPUT_BYTES);
-    new Uint8Array(this.active.inputBuf).set(bytes);
-    Atomics.store(this.active.ctrl, CTRL.INPUT_LEN, bytes.length);
-    this.command(Cmd.INPUT);
+    this.active.reply({ cmd: Cmd.INPUT, text });
   }
 
   /**
-   * Detener (§4.6): en pausa o esperando `input()`, por el canal de control;
-   * corriendo, con el interrupt buffer (`KeyboardInterrupt`). Si en 1 s no
-   * terminó, `terminate()` y se promueve el Worker de reserva.
+   * Detener (§4.6, tabla de §3.2):
+   * - Modo A: en pausa o en `input()`, por el canal de control; corriendo,
+   *   con el interrupt buffer (`KeyboardInterrupt`).
+   * - Modos B y C: en pausa o en `input()`, por el canal de control;
+   *   corriendo, `terminate()` directo (no hay interrupt buffer).
+   * Si en 1 s no terminó, `terminate()` y se promueve el Worker de reserva.
    */
   stop() {
     if (!this.running) return;
-    this.active.interrupt[0] = 2; // SIGINT
-    this.command(Cmd.STOP);
+    const a = this.active;
+    if (a.env !== 'A' && a.waiting === null) {
+      this.hardRestart('detenido mientras corría');
+      return;
+    }
+    if (a.env === 'A') a.interrupt[0] = 2; // SIGINT
+    a.reply({ cmd: Cmd.STOP });
     clearTimeout(this.stopTimer);
     this.stopTimer = setTimeout(() => this.hardRestart('no terminó en 1 s'), STOP_GRACE_MS);
   }

@@ -27,6 +27,7 @@ E = mon.events
 
 # Comandos (ver protocol.ts)
 STEP_INTO, STEP_OVER, STEP_OUT, CONTINUE, STOP = 1, 2, 3, 4, 5
+EOF_MARK = "\x00EOF"
 
 
 class Detenido(BaseException):
@@ -240,6 +241,10 @@ def _input(prompt=""):
     text = host.read_input(prompt)
     if text is None:
         raise Detenido()
+    if text == EOF_MARK:
+        # Modo C: se agotaron las líneas precargadas (§3.2).
+        sys.stdout.write("\n")
+        raise EOFError("no quedan líneas de entrada precargadas (en este modo, la entrada se escribe antes de ejecutar)")
     return text
 
 

@@ -5,7 +5,7 @@
  * compartida; `Stop` corriendo, con el interrupt buffer de Pyodide.
  */
 import harnessSource from './harness.py?raw';
-import { Cmd, CTRL, type FromWorker, type ToWorker } from './protocol.js';
+import { Cmd, CTRL, EOF_MARK, SYNC_PREFIX, type EnvMode, type FromWorker, type SyncReply, type ToWorker } from './protocol.js';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -20,9 +20,16 @@ interface Pyodide {
 }
 
 let py: Pyodide | null = null;
+let env: EnvMode = 'A';
 let ctrl: Int32Array;
 let inputBuf: Uint8Array;
-let interrupt: Uint8Array;
+let interrupt: Uint8Array = new Uint8Array(1);
+/** Modo B: canal propio en el Service Worker y número de espera. */
+let channel = '';
+let segmentMs: number | undefined;
+let waitSeq = 0;
+/** Modo C: entrada precargada. */
+let preloaded: string[] = [];
 
 const post = (m: FromWorker) => self.postMessage(m);
 
@@ -55,27 +62,60 @@ function writer(kind: 'out' | 'err') {
 
 // ------------------------------------------------------------------ espera de comandos
 
-/** Bloquea hasta que la UI escriba un comando; devuelve su código. */
-function waitCommand(): number {
+/** Modo A: bloquea en `Atomics.wait` hasta que la UI escriba un comando. */
+function waitAtomics(): SyncReply {
   for (;;) {
     Atomics.wait(ctrl, CTRL.FLAG, 0);
     if (Atomics.load(ctrl, CTRL.FLAG) === 1) break;
   }
   const cmd = Atomics.load(ctrl, CTRL.CMD);
   Atomics.store(ctrl, CTRL.FLAG, 0);
-  return cmd;
+  if (cmd !== Cmd.INPUT) return { cmd };
+  const len = Atomics.load(ctrl, CTRL.INPUT_LEN);
+  return { cmd, text: new TextDecoder().decode(inputBuf.slice(0, len)) };
+}
+
+/**
+ * Modo B: XHR síncrono que retiene el Service Worker hasta que la UI
+ * responde. Si el tramo vence (204), se vuelve a preguntar (§3.2).
+ */
+function waitSync(seq: number): SyncReply {
+  for (;;) {
+    const xhr = new XMLHttpRequest();
+    const t = segmentMs ? `&t=${segmentMs}` : '';
+    xhr.open('GET', `${SYNC_PREFIX}wait?ch=${encodeURIComponent(channel)}&seq=${seq}${t}`, false);
+    xhr.send();
+    if (xhr.status === 200) return JSON.parse(xhr.responseText) as SyncReply;
+    if (xhr.status !== 204) throw new Error(`Canal síncrono: estado ${xhr.status} (¿está activo el Service Worker?)`);
+  }
+}
+
+/** Espera la respuesta de la UI a la espera número `seq`. */
+function waitReply(seq: number): SyncReply {
+  if (env === 'A') {
+    Atomics.store(ctrl, CTRL.SEQ, seq);
+    return waitAtomics();
+  }
+  return waitSync(seq);
+}
+
+function nextSeq(): number {
+  return ++waitSeq;
 }
 
 const hostModule = {
   /** Pausa del depurador: publica el estado y espera el comando siguiente. */
-  pause(json: string, seq: number): number {
+  pause(json: string, _seq: number): number {
     flush();
     // Un Stop pedido mientras corría (interrupt buffer) gana sobre la pausa.
     if (interrupt[0] === 2) return Cmd.STOP;
-    Atomics.store(ctrl, CTRL.FLAG, 0);
-    Atomics.store(ctrl, CTRL.SEQ, seq);
-    self.postMessage(JSON.parse(json));
-    return waitCommand();
+    if (env === 'C') return Cmd.CONTINUE; // sin paso a paso
+    if (env === 'A') Atomics.store(ctrl, CTRL.FLAG, 0);
+    const seq = nextSeq();
+    const msg = JSON.parse(json) as Record<string, unknown>;
+    msg.seq = seq;
+    self.postMessage(msg);
+    return waitReply(seq).cmd;
   },
   /**
    * `input()` síncrono; `undefined` (→ `None` en Python) si la UI pidió
@@ -84,13 +124,12 @@ const hostModule = {
   read_input(prompt: string): string | undefined {
     flush();
     if (interrupt[0] === 2) return undefined;
-    Atomics.store(ctrl, CTRL.FLAG, 0);
-    const seq = Atomics.add(ctrl, CTRL.SEQ, 1) + 1;
+    if (env === 'C') return preloaded.length ? preloaded.shift()! : EOF_MARK;
+    if (env === 'A') Atomics.store(ctrl, CTRL.FLAG, 0);
+    const seq = nextSeq();
     post({ type: 'input_request', seq, prompt });
-    const cmd = waitCommand();
-    if (cmd !== Cmd.INPUT) return undefined;
-    const len = Atomics.load(ctrl, CTRL.INPUT_LEN);
-    return new TextDecoder().decode(inputBuf.slice(0, len));
+    const r = waitReply(seq);
+    return r.cmd === Cmd.INPUT ? (r.text ?? '') : undefined;
   },
 };
 
@@ -101,16 +140,23 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
   try {
     if (m.type === 'init') {
       const t0 = performance.now();
-      ctrl = new Int32Array(m.ctrl);
-      inputBuf = new Uint8Array(m.input);
-      interrupt = new Uint8Array(m.interrupt);
+      env = m.env;
+      if (m.env === 'A') {
+        ctrl = new Int32Array(m.ctrl);
+        inputBuf = new Uint8Array(m.input);
+        interrupt = new Uint8Array(m.interrupt);
+      } else if (m.env === 'B') {
+        channel = m.channel;
+        segmentMs = m.segmentMs;
+      }
       const { loadPyodide } = (await import(/* @vite-ignore */ `${m.indexURL}pyodide.mjs`)) as {
         loadPyodide(o: { indexURL: string }): Promise<Pyodide>;
       };
       py = await loadPyodide({ indexURL: m.indexURL });
       py.setStdout(writer('out'));
       py.setStderr(writer('err'));
-      py.setInterruptBuffer(interrupt);
+      // Sin memoria compartida (B, C) no hay interrupt buffer: Stop corriendo es terminate().
+      if (env === 'A') py.setInterruptBuffer(interrupt);
       py.registerJsModule('_hijitus_js', hostModule);
       py.runPython(
         `import sys, types\nsys.setrecursionlimit(${RECURSION_LIMIT})\n` +
@@ -122,6 +168,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
     if (m.type === 'start') {
       if (!py) throw new Error('Pyodide no está listo');
       interrupt[0] = 0;
+      preloaded = [...(m.inputs ?? [])];
       const harness = py.pyimport('_hijitus');
       const result = JSON.parse(
         harness.run(m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits)),

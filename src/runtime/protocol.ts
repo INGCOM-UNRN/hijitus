@@ -8,6 +8,25 @@
 
 export type RunMode = 'run' | 'debug';
 
+/**
+ * Modo de ejecución según el entorno (SPEC §3.2):
+ * A completo (memoria compartida), B sin memoria compartida (Service Worker),
+ * C mínimo (entrada precargada, sin paso a paso).
+ */
+export type EnvMode = 'A' | 'B' | 'C';
+
+/** Prefijo del canal síncrono del Modo B (lo atiende `public/hijitus-sw.js`). */
+export const SYNC_PREFIX = '/__hijitus/sync/';
+
+/** Respuesta a una espera del Worker (Modo B), serializada como JSON. */
+export interface SyncReply {
+  cmd: number;
+  text?: string;
+}
+
+/** Marca de fin de la entrada precargada del Modo C. */
+export const EOF_MARK = '\u0000EOF';
+
 /** Comandos de control (UI → Worker por memoria compartida). */
 export const Cmd = {
   NONE: 0,
@@ -73,15 +92,18 @@ export interface StartMsg {
   /** Líneas con breakpoint (1-based). */
   breakpoints: number[];
   limits: Limits;
+  /** Modo C: líneas de entrada precargadas para `input()`. */
+  inputs?: string[];
 }
 
-export interface InitMsg {
+export type InitMsg = {
   type: 'init';
   indexURL: string;
-  ctrl: SharedArrayBuffer;
-  input: SharedArrayBuffer;
-  interrupt: SharedArrayBuffer;
-}
+} & (
+  | { env: 'A'; ctrl: SharedArrayBuffer; input: SharedArrayBuffer; interrupt: SharedArrayBuffer }
+  | { env: 'B'; channel: string; segmentMs?: number }
+  | { env: 'C' }
+);
 
 export type ToWorker = InitMsg | StartMsg;
 
