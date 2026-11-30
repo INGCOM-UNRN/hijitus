@@ -4,7 +4,7 @@
  * Semilla: PBT_SEED.
  */
 import { describe, expect, it } from 'vitest';
-import { generate } from '../src/sync/generate.js';
+import { generate, genExpr, genStmtLines } from '../src/sync/generate.js';
 import type { CmpOp, Expr, Module, Stmt, StmtBody, Target } from '../src/sync/model.js';
 import { blocksOf, judge, structure } from './helpers.js';
 
@@ -21,6 +21,12 @@ function rng(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+interface Ctx {
+  inLoop: boolean;
+  inDef: boolean;
+  atModule?: boolean;
 }
 
 class Gen {
@@ -118,9 +124,9 @@ class Gen {
     return this.pick(['# nota', '# ñ 🐍', '#sin espacio', '# TODO: revisar']);
   }
 
-  stmt(d: number, ctx: { inLoop: boolean; inDef: boolean }): Stmt {
+  stmt(d: number, ctx: Ctx): Stmt {
     const e = (k = 2) => this.expr(k);
-    const body = (c = ctx) => this.body(d - 1, c);
+    const body = (c = ctx) => this.body(d - 1, { ...c, atModule: false });
     const simple: (() => StmtBody)[] = [
       () => ({ kind: 'expr', value: this.stmtExpr(2) }),
       () => ({ kind: 'assign', targets: [this.target()], value: e() }),
@@ -167,24 +173,46 @@ class Gen {
         body: body({ inLoop: false, inDef: true }),
       }),
     ];
+    if (this.chance(0.06)) return this.draft(d, ctx);
     const isCompound = d > 0 && this.chance(0.45);
     const b = this.pick(isCompound ? compound : simple)();
     const s: Stmt = { ...b, id: this.id() };
     const multiLineOpaque = s.kind === 'opaque' && s.lines.length > 1;
-    if (s.kind !== 'comment' && !multiLineOpaque && this.chance(0.2)) s.trailing = this.comment();
+    if (s.kind !== 'comment' && s.kind !== 'draft' && !multiLineOpaque && this.chance(0.2)) s.trailing = this.comment();
     return s;
   }
 
-  body(d: number, ctx: { inLoop: boolean; inDef: boolean }, min = 0, spread = 4): Stmt[] {
-    const out = Array.from({ length: min + this.int(spread) }, () => this.stmt(d, ctx));
+  body(d: number, ctx: Ctx, min = 0, spread = 4): Stmt[] {
+    const inner = { ...ctx, atModule: false };
+    const out = Array.from({ length: min + this.int(spread) }, () => this.stmt(d, ctx.atModule ? ctx : inner));
     out.forEach((s, i) => {
       if (i > 0 && this.chance(0.15)) s.blankBefore = 1 + this.int(2);
+      // Dos borradores pegados serían un solo tramo en el texto.
+      if (i > 0 && s.kind === 'draft' && out[i - 1]!.kind === 'draft') s.blankBefore ??= 1;
     });
     return out;
   }
 
+  /** Borrador (SPEC §2.5): de valor a nivel de módulo, o de sentencias. */
+  draft(d: number, ctx: Ctx): Stmt {
+    if (ctx.atModule && this.chance(0.4)) {
+      for (;;) {
+        const value = this.expr(2);
+        if (value.kind === 'call' || value.kind === 'method' || value.kind === 'hole' || value.kind === 'string') continue;
+        return { kind: 'draft', id: this.id(), lines: genExpr(value).split('\n'), body: [], value };
+      }
+    }
+    for (;;) {
+      const s = this.stmt(Math.max(0, d - 1), { ...ctx, atModule: false });
+      // Un `expr` suelto a nivel de módulo se leería como borrador de valor.
+      if (s.kind === 'draft' || s.kind === 'comment' || (s.kind === 'expr' && ctx.atModule)) continue;
+      delete s.blankBefore;
+      return { kind: 'draft', id: this.id(), lines: genStmtLines(s, '', { noLeadingBlank: true }), body: [s], value: null };
+    }
+  }
+
   module(): Module {
-    return { body: this.body(3, { inLoop: false, inDef: false }, 3, 10) };
+    return { body: this.body(3, { inLoop: false, inDef: false, atModule: true }, 3, 10) };
   }
 }
 

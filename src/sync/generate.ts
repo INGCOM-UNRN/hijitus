@@ -6,6 +6,7 @@
  * de modo que `P(G(w))` tenga exactamente el árbol de `w`.
  */
 import type { Expr, Module, Stmt, Target } from './model.js';
+import { draftSeparator, isCode } from './model.js';
 import { HOLE } from './toBlocks.js';
 
 export const INDENT = '    ';
@@ -214,7 +215,6 @@ function topValue(e: Expr, paren = false): string {
   return genExpr(e, CTX_TOP);
 }
 
-function withComment(line: string, c: string | undefined): string {
 /**
  * Riesgo de la divergencia de tree-sitter-python (ver `hasBareNewline` y
  * bugs/tree_sitter.md): una asignación con tupla sin paréntesis seguida, en
@@ -242,11 +242,12 @@ export function firstCodeLine(s: Stmt): string {
   return genStmtLines(s, '', { noLeadingBlank: true }).find((l) => !l.trimStart().startsWith('#')) ?? '';
 }
 
+function withComment(line: string, c: string | undefined): string {
   return c === undefined ? line : `${line}  ${c}`;
 }
 
 /** Cabecera de una sentencia compuesta o línea de una simple, sin sangría ni comentario. */
-export function genHeader(s: Stmt): string {
+export function genHeader(s: Stmt, opts: GenOptions = {}): string {
   switch (s.kind) {
     case 'expr': {
       // Una sentencia que empieza con `[` va entre paréntesis: tree-sitter-python
@@ -278,12 +279,28 @@ export function genHeader(s: Stmt): string {
       return s.text;
     case 'opaque':
       return s.lines[0]!;
+    case 'draft':
+      return s.lines.map(draftLine).join('\n');
   }
+}
+
+/** Prefijo de las líneas de borrador (SPEC §2.5). */
+export const DRAFT_PREFIX = '# [borrador]';
+
+export function draftLine(code: string): string {
+  return code === '' ? DRAFT_PREFIX : `${DRAFT_PREFIX} ${code}`;
 }
 
 export interface GenOptions {
   /** Omitir las líneas en blanco previas (para parches de una sentencia). */
   noLeadingBlank?: boolean;
+  /** Tupla del lado derecho entre paréntesis (ver `needsTupleParens`). */
+  parenTuple?: boolean;
+}
+
+/** Opciones de cada sentencia de un cuerpo, según su vecina siguiente. */
+export function bodyOpts(body: Stmt[], i: number, base: GenOptions = {}): GenOptions {
+  return needsTupleParens(body, i, firstCodeLine) ? { ...base, parenTuple: true } : base;
 }
 
 /** Líneas de una sentencia con la sangría `indent`. */
@@ -294,13 +311,6 @@ export function genStmtLines(s: Stmt, indent: string, opts: GenOptions = {}): st
   // de la sentencia, para conservar el orden de la lista de comentarios.
   for (const c of s.inner ?? []) out.push(indent + c);
   const inner = indent + INDENT;
-  /** Tupla del lado derecho entre paréntesis (ver `needsTupleParens`). */
-  parenTuple?: boolean;
-}
-
-/** Opciones de cada sentencia de un cuerpo, según su vecina siguiente. */
-export function bodyOpts(body: Stmt[], i: number, base: GenOptions = {}): GenOptions {
-  return needsTupleParens(body, i, firstCodeLine) ? { ...base, parenTuple: true } : base;
   const body = (b: Stmt[], needsStmt = true) => {
     if (needsStmt && !b.some(isCode)) out.push(inner + '...');
     b.forEach((x, i) => {
@@ -329,6 +339,9 @@ export function bodyOpts(body: Stmt[], i: number, base: GenOptions = {}): GenOpt
       out.push(withComment(indent + genHeader(s), s.trailing));
       if (s.doc !== null) out.push(inner + s.doc);
       body(s.body, s.doc === null);
+      break;
+    case 'draft':
+      for (const l of s.lines) out.push(indent + draftLine(l));
       break;
     case 'opaque':
       s.lines.forEach((l, i) => {

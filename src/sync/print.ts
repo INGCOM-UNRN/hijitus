@@ -10,7 +10,7 @@
  */
 import { genHeader, genExpr, genStmtLines, INDENT, needsTupleParens, firstCodeLine } from './generate.js';
 import type { Module, Stmt } from './model.js';
-import { childBodies } from './model.js';
+import { childBodies, draftSeparator, isCode } from './model.js';
 import type { TextChange } from './patch.js';
 import { indentAt } from './patch.js';
 
@@ -114,37 +114,37 @@ class Printer {
     const sameIndent = s.kind === 'comment' || indentAt(this.src, s.range?.from ?? 0) === indent;
     if (prev?.range && s.range && prev.range.to < s.range.from && sameIndent) {
       const g = this.src.slice(prev.range.to, s.range.from);
-      if (SAME_LINE_GAP.test(g) || LINE_GAP.test(g)) return { text: g, indented: true };
+      const separated = !draftSeparator(prev, s) || /\n[ \t]*\r?\n/.test(g);
+      if (separated && (SAME_LINE_GAP.test(g) || LINE_GAP.test(g))) return { text: g, indented: true };
     }
     if (first && !prev) return { text: '', indented: false };
-    const blanks = first ? 0 : (s.blankBefore ?? 0);
+    const blanks = first ? 0 : Math.max(s.blankBefore ?? 0, draftSeparator(prev, s) ? 1 : 0);
     return { text: '\n' + '\n'.repeat(blanks), indented: false };
   }
 
   body(stmts: Stmt[], indent: string, atModule: boolean) {
     let prev: Stmt | null = null;
-    if (!stmts.some((s) => s.kind !== 'comment')) {
+    if (!stmts.some(isCode)) {
       // Cuerpo sin sentencias: `...` (SPEC §2.5).
       if (!atModule) this.out += '\n' + indent + '...';
     }
     stmts.forEach((s, i) => {
       const g = this.gap(prev, s, indent, i === 0);
-      if (i === 0 && atModule) {
       const paren = this.parenTuple(stmts, i);
+      if (i === 0 && atModule) {
         // Prefijo del módulo (líneas en blanco iniciales) si s era la primera.
         if (s.range && /^\s*$/.test(this.src.slice(0, s.range.from)) && indentAt(this.src, s.range.from) === '') {
           this.out += this.src.slice(0, s.range.from);
         }
-        this.stmt(s, indent, true);
+        this.stmt(s, indent, true, paren);
       } else {
         this.out += g.text;
-        this.stmt(s, indent, g.indented);
+        this.stmt(s, indent, g.indented, paren);
       }
       prev = s;
     });
   }
 
-  /** Emite `s`; `indented` indica si la sangría ya está escrita. */
   /** ¿La tupla de `stmts[i]` necesita paréntesis por su vecina siguiente? */
   private parenTuple(stmts: Stmt[], i: number): boolean {
     const s = stmts[i]!;
@@ -161,6 +161,7 @@ class Printer {
     return true;
   }
 
+  /** Emite `s`; `indented` indica si la sangría ya está escrita. */
   private stmt(s: Stmt, indent: string, indented: boolean, parenTuple = false) {
     let lead = indented ? '' : indent;
     // Con paréntesis forzados, el texto original no sirve si no los tenía.
@@ -212,7 +213,7 @@ class Printer {
 
   /** Cuerpo que empieza en una línea nueva ya abierta (después de `\n`). */
   private bodyAfterHeader(b: Stmt[], indent: string, hasDoc = false) {
-    if (!b.some((s) => s.kind !== 'comment') && !hasDoc) {
+    if (!b.some(isCode) && !hasDoc) {
       this.out += indent + '...';
       if (b.length) this.out += '\n';
       b.forEach((s, i) => {
@@ -228,7 +229,7 @@ class Printer {
       else {
         const g = this.gap(prev, s, indent, false);
         this.out += g.text;
-        this.stmt(s, indent, g.indented);
+        this.stmt(s, indent, g.indented, paren);
       }
       prev = s;
     });

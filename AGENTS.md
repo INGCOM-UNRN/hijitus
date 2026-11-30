@@ -26,6 +26,12 @@ Los nombres siguen el contrato de SPEC §1.2:
 - `src/sync/model.ts`: el modelo de bloques puro (`Stmt`/`Expr`). Es la representación intermedia; la vista de Blockly se construye a partir de él.
 - `src/sync/toBlocks.ts` (`B`): CST → modelo. Lo que no entra en el subconjunto lanza `Unsupported` y queda opaco en el nodo más chico que sea una expresión o una sentencia válida (`NON_EXPR` fuerza a que el opaco sea el padre). Además ubica los comentarios: línea propia, final de sentencia (que baja hasta la última sentencia anidada), cabecera e internos.
 - `src/sync/generate.ts` (`G`): modelo → texto canónico. Los paréntesis se reconstruyen por precedencia: `B` descarta los `parenthesized_expression`, salvo los que cambian el AST (un `boolop` anidado del mismo operador, comparaciones anidadas).
+- **Borradores** (`kind: 'draft'`, §2.5):
+  - En el texto son líneas `# [borrador] <código>` consecutivas, en la misma columna. `B` las agrupa y sub-parsea el código con el `SnippetParser` que recibe `toBlocks`.
+  - En Blockly son bloques deshabilitados. A nivel de módulo, una expresión que no es una llamada se dibuja como un bloque de valor suelto.
+  - Los IDs internos se derivan del ID del borrador (`deriveDraftIds`).
+  - Dos borradores contiguos se separan con una línea en blanco (`draftSeparator`); si no, se fundirían en un solo tramo.
+  - Desvío consciente de la spec: un bloque de valor suelto nuevo se ubica en el texto según su posición vertical, como las pilas, en vez de ir siempre al final. Así su posición en el texto coincide con la del lienzo.
 - `src/sync/reconcile.ts`: LCS sobre `tipo:hash(cabecera canónica)` y emparejamiento por tipo dentro de cada hueco.
 - `src/sync/patch.ts`: parche de una sentencia, con la forma `{from, to, insert}` de una transacción de CodeMirror.
 - `src/sync/print.ts`: imprime un workspace reutilizando el texto original de toda sentencia que no cambió (re-sangrada si cambió de nivel), y `minimalChange` reduce eso a una sola transacción. Es lo que usa la edición desde bloques para todo: campos, mover, borrar y crear. Invariante: `printModule(B(P(s)), s) === s`.

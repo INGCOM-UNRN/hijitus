@@ -6,8 +6,16 @@
  * sus cuerpos se vuelven a enganchar si no cambiaron.
  */
 import * as Blockly from 'blockly/core';
+import { genStmtLines } from '../sync/generate.js';
 import type { Module, Stmt } from '../sync/model.js';
-import { bodyInputs, moduleRuns, stmtState } from './convert.js';
+import { bodyInputs, expandDraft, MANUALLY_DISABLED, moduleRuns, stmtState, valueDraftState, type RunKind } from './convert.js';
+
+function stmtStateData(d: Stmt & { kind: 'draft' }, stmts: Stmt[]): string {
+  return JSON.stringify({
+    lines: d.lines,
+    canon: stmts.flatMap((s) => genStmtLines(s, '', { noLeadingBlank: true })).join('\n'),
+  });
+}
 
 /** Copia de `s` con los cuerpos vacíos: el "encabezado" del bloque. */
 function shallow(s: Stmt): Stmt {
@@ -54,12 +62,13 @@ export class IncrementalRenderer {
   }
 
   /** Dibuja `m`; devuelve los primeros bloques de cada pila y su tipo. */
-  render(m: Module): { kind: 'def' | 'code'; block: Blockly.BlockSvg }[] {
+  render(m: Module): { kind: RunKind; block: Blockly.BlockSvg }[] {
     const t0 = performance.now();
     this.next = new Map();
     this.stats = { reused: 0, created: 0, ms: 0 };
     const stacks = moduleRuns(m).map((r) => {
-      const first = this.chain(r.stmts)[0]!;
+      const d = r.stmts[0]!;
+      const first = r.kind === 'value' && d.kind === 'draft' ? this.obtainValue(d) : this.chain(r.stmts)[0]!;
       if (first.getParent()) first.unplug(false);
       return { kind: r.kind, block: first };
     });
@@ -80,7 +89,8 @@ export class IncrementalRenderer {
    * cambian: una pila reutilizada tal cual no se desengancha ni se re-renderiza.
    */
   private chain(stmts: Stmt[]): Blockly.BlockSvg[] {
-    const blocks = stmts.map((s) => this.obtain(s));
+    // Un borrador se dibuja como sus sentencias, deshabilitadas (SPEC §2.5).
+    const blocks = stmts.flatMap((s) => (s.kind === 'draft' ? this.obtainDraft(s) : [this.obtain(s)]));
     for (let i = 1; i < blocks.length; i++) {
       const prev = blocks[i - 1]!;
       const cur = blocks[i]!;
@@ -94,9 +104,37 @@ export class IncrementalRenderer {
     return blocks;
   }
 
-  private obtain(s: Stmt): Blockly.BlockSvg {
+  private obtainDraft(d: Stmt & { kind: 'draft' }): Blockly.BlockSvg[] {
+    const stmts = expandDraft(d);
+    const meta = JSON.stringify(d.lines);
+    return stmts.map((s, i) => this.obtain(s, (st) => {
+      st.disabledReasons = [MANUALLY_DISABLED];
+      if (i === 0) st.data = stmtStateData(d, stmts);
+    }, meta));
+  }
+
+  private obtainValue(d: Stmt & { kind: 'draft' }): Blockly.BlockSvg {
+    const st = valueDraftState(d);
+    const key = JSON.stringify(st);
+    this.next.set(d.id, key);
+    let b = this.ws.getBlockById(d.id) as Blockly.BlockSvg | null;
+    if (b && this.keys.get(d.id) === key && !b.getParent()) {
+      this.stats.reused++;
+      return b;
+    }
+    if (b) {
+      if (b.previousConnection) b.getNextBlock()?.unplug(false);
+      b.dispose(false);
+    }
+    b = Blockly.serialization.blocks.append(st as never, this.ws, { recordUndo: false }) as Blockly.BlockSvg;
+    this.stats.created++;
+    return b;
+  }
+
+  private obtain(s: Stmt, decorate?: (st: ReturnType<typeof stmtState>) => void, salt = ''): Blockly.BlockSvg {
     const old = this.keys.get(s.id);
-    const key = this.key(s);
+    const key = this.key(s) + salt + (decorate ? '|draft' : '');
+    this.next.set(s.id, key);
     let b = this.ws.getBlockById(s.id) as Blockly.BlockSvg | null;
     if (b && old === key) {
       this.stats.reused++;
@@ -113,7 +151,9 @@ export class IncrementalRenderer {
       b.dispose(false);
     }
     const bodies = bodyInputs(s).map(([name, body]) => [name, this.chain(body)] as const);
-    b = Blockly.serialization.blocks.append(stmtState(shallow(s)) as never, this.ws, { recordUndo: false }) as Blockly.BlockSvg;
+    const st = stmtState(shallow(s));
+    decorate?.(st);
+    b = Blockly.serialization.blocks.append(st as never, this.ws, { recordUndo: false }) as Blockly.BlockSvg;
     for (const [name, chain] of bodies) {
       const first = chain[0];
       if (!first) continue;

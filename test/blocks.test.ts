@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moduleStacks, setInteriorFn, stateBody } from '../src/blocks/convert.js';
+import { moduleStacks, setInteriorFn, stackBody } from '../src/blocks/convert.js';
 import type { Module } from '../src/sync/model.js';
 import { attachRanges, indexParsed, printModule, stringInteriorLines } from '../src/sync/print.js';
 import { blocksOf, loadCorpus, structure } from './helpers.js';
@@ -12,7 +12,7 @@ describe('modelo ⇄ JSON de Blockly', () => {
       const m = await blocksOf(src);
       const stacks = moduleStacks(m);
       const json = JSON.parse(JSON.stringify(stacks.map((s) => s.state)));
-      const back: Module = { body: json.flatMap(stateBody) };
+      const back: Module = { body: json.flatMap(stackBody) };
       expect(structure(back)).toEqual(structure(m));
       const idx = indexParsed(m);
       expect(printModule(attachRanges(back, idx), src, idx)).toBe(src);

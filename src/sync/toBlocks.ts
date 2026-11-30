@@ -19,7 +19,7 @@ import type {
   StmtBody,
   Target,
 } from './model.js';
-import { childBodies } from './model.js';
+import { childBodies, isCode } from './model.js';
 
 export const HOLE = '___';
 
@@ -35,6 +35,27 @@ export interface ToBlocksResult {
 }
 
 export type IdGen = () => string;
+
+/** Parser para el código de los borradores (sin él, quedan como un bloque opaco). */
+export type SnippetParser = (code: string) => Tree;
+
+const DRAFT_RE = /^# \[borrador\](?: |$)/;
+
+function isDraftLine(text: string): boolean {
+  return DRAFT_RE.test(text.trimEnd());
+}
+
+function draftCode(text: string): string {
+  return text.replace(DRAFT_RE, '');
+}
+
+/** Los rangos de un borrador son del sub-texto, no del archivo. */
+function stripRanges(body: Stmt[]) {
+  for (const s of body) {
+    delete s.range;
+    childBodies(s).forEach(stripRanges);
+  }
+}
 
 export function defaultIdGen(prefix = 'b'): IdGen {
   let n = 0;
@@ -123,6 +144,7 @@ class Converter {
   constructor(
     private readonly text: string,
     private readonly newId: IdGen,
+    private readonly snippet?: SnippetParser,
   ) {}
 
   // ---------- Contenedores de sentencias ----------
@@ -131,14 +153,39 @@ class Converter {
    * Convierte los hijos de `module` o de un `block`, junto con comentarios
    * extra que Tree-sitter dejó fuera del bloque (`pre`, `post`).
    */
-  body(nodes: Node[], pre: Node[] = [], post: Node[] = []): Stmt[] {
+  body(nodes: Node[], pre: Node[] = [], post: Node[] = [], atModule = false): Stmt[] {
     const out: Stmt[] = [];
     let prevNode: Node | null = null;
     let prevStmt: Stmt | null = null;
-    for (const n of [...pre, ...nodes, ...post]) {
+    const all = [...pre, ...nodes, ...post];
+    for (let i = 0; i < all.length; i++) {
+      const n = all[i]!;
       if (n.type === 'comment') {
         if (prevStmt && prevNode && n.startPosition.row === prevNode.endPosition.row) {
           this.attachTrailing(prevStmt, n);
+          continue;
+        }
+        if (isDraftLine(n.text)) {
+          // Tramo de líneas `# [borrador]` consecutivas, en la misma columna.
+          const group = [n];
+          for (let j = i + 1; j < all.length; j++) {
+            const c = all[j]!;
+            const last = group[group.length - 1]!;
+            if (
+              c.type !== 'comment' ||
+              !isDraftLine(c.text) ||
+              c.startPosition.row !== last.startPosition.row + 1 ||
+              c.startPosition.column !== n.startPosition.column
+            )
+              break;
+            group.push(c);
+          }
+          i += group.length - 1;
+          const d = this.draft(group, atModule);
+          this.setBlank(d, prevNode, n);
+          out.push(d);
+          prevNode = group[group.length - 1]!;
+          prevStmt = d;
           continue;
         }
         const c: Stmt = { kind: 'comment', text: n.text.trimEnd(), id: this.newId(), range: rangeOf(n) };
@@ -155,6 +202,35 @@ class Converter {
       prevStmt = s;
     }
     return out;
+  }
+
+  /** Borrador (SPEC §2.5): el código detrás del prefijo, interpretado como bloques. */
+  private draft(group: Node[], atModule: boolean): Stmt {
+    const lines = group.map((c) => draftCode(c.text.trimEnd()));
+    const range = { from: group[0]!.startIndex, to: group[group.length - 1]!.endIndex };
+    const code = lines.join('\n') + '\n';
+    let body: Stmt[];
+    if (this.snippet) {
+      const tree = this.snippet(code);
+      const sub = new Converter(code, this.newId, this.snippet);
+      body = sub.body(tree.rootNode.namedChildren);
+    } else {
+      body = [{ kind: 'opaque', lines, verbatim: lines.map(() => false), id: this.newId() }];
+    }
+    stripRanges(body);
+    const only = body[0];
+    if (
+      atModule &&
+      body.length === 1 &&
+      only!.kind === 'expr' &&
+      only!.trailing === undefined &&
+      only!.inner === undefined &&
+      only!.value.kind !== 'call' &&
+      only!.value.kind !== 'method'
+    ) {
+      return { kind: 'draft', lines, body: [], value: only!.value, id: this.newId(), range };
+    }
+    return { kind: 'draft', lines, body, value: null, id: this.newId(), range };
   }
 
   private setBlank(s: Stmt, prev: Node | null, cur: Node) {
@@ -622,7 +698,7 @@ class Converter {
  * (SPEC §2.5). `G` lo vuelve a emitir para cualquier cuerpo sin sentencias.
  */
 function dropLoneEllipsis(body: Stmt[]) {
-  const real = body.filter((s) => s.kind !== 'comment');
+  const real = body.filter(isCode);
   const e = real[0];
   if (
     real.length === 1 &&
@@ -648,8 +724,8 @@ function withHeader(b: StmtBody, header: string | undefined): StmtBody {
   return header === undefined ? b : Object.assign(b, { trailing: header });
 }
 
-export function toBlocks(tree: Tree, text: string, newId: IdGen = defaultIdGen()): ToBlocksResult {
-  const conv = new Converter(text, newId);
-  const body = conv.body(tree.rootNode.namedChildren);
+export function toBlocks(tree: Tree, text: string, newId: IdGen = defaultIdGen(), snippet?: SnippetParser): ToBlocksResult {
+  const conv = new Converter(text, newId, snippet);
+  const body = conv.body(tree.rootNode.namedChildren, [], [], true);
   return { module: { body }, errors: conv.errors, divergences: conv.divergences };
 }

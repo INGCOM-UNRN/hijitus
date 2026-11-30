@@ -13,7 +13,7 @@
  */
 import { genHeader } from './generate.js';
 import type { Module, Stmt } from './model.js';
-import { walkStmts } from './model.js';
+import { deriveDraftIds, walkStmts } from './model.js';
 
 /** FNV-1a de 32 bits; suficiente para claves de comparación. */
 function hash(s: string): string {
@@ -111,5 +111,6 @@ export function reconcile(prev: Module, next: Module): Set<string> {
     if (i !== undefined) s.id = a[i]!.id;
     if (dirty.has(j)) changed.add(s.id);
   });
+  for (const s of b) if (s.kind === 'draft') deriveDraftIds(s);
   return changed;
 }

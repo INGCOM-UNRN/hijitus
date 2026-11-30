@@ -6,7 +6,9 @@
  * comentarios de `elif`/`else`) viaja en `extraState.meta`. El comentario
  * final de una sentencia se muestra como el ícono de comentario del bloque.
  */
+import { genExpr, genStmtLines } from '../sync/generate.js';
 import type { CmpOp, Expr, Kwarg, Module, Stmt, Target } from '../sync/model.js';
+import { deriveDraftIds } from '../sync/model.js';
 
 /** Subconjunto de `Blockly.serialization.blocks.State` que usamos. */
 export interface BState {
@@ -15,6 +17,11 @@ export interface BState {
   x?: number;
   y?: number;
   extraState?: any;
+  /** Motivos de deshabilitado (un bloque deshabilitado es un borrador, SPEC §2.5). */
+  disabledReasons?: string[];
+  enabled?: boolean;
+  /** Metadatos del borrador, en el primer bloque del tramo. */
+  data?: string;
   icons?: { comment?: { text: string; pinned?: boolean } };
   fields?: Record<string, any>;
   inputs?: Record<string, { block?: BState }>;
@@ -120,14 +127,97 @@ function targetExpr(t: Target): Expr {
   return t;
 }
 
+export const MANUALLY_DISABLED = 'MANUALLY_DISABLED';
+
+interface DraftData {
+  /** Líneas originales del texto. */
+  lines: string[];
+  /** Forma canónica de esas líneas: si el bloque no cambió, se reemiten las originales. */
+  canon: string;
+}
+
+function draftCanon(stmts: Stmt[]): string[] {
+  return stmts.flatMap((s) => genStmtLines(s, '', { noLeadingBlank: true }));
+}
+
+/**
+ * Sentencias de un borrador, con IDs derivados del suyo (el primer bloque
+ * lleva el ID del borrador). Un borrador vacío es un bloque opaco.
+ */
+export function expandDraft(d: Stmt & { kind: 'draft' }): Stmt[] {
+  const body: Stmt[] = d.body.length
+    ? structuredClone(d.body)
+    : [{ kind: 'opaque', id: '', lines: d.lines, verbatim: d.lines.map(() => false) }];
+  deriveDraftIds(d, body);
+  // Las líneas en blanco antes del borrador viajan en su primer bloque.
+  if (d.blankBefore) body[0]!.blankBefore = d.blankBefore;
+  else delete body[0]!.blankBefore;
+  return body;
+}
+
+/** Bloques de una cadena; los borradores se expanden en bloques deshabilitados. */
+function chainStates(body: Stmt[]): BState[] {
+  const out: BState[] = [];
+  for (const s of body) {
+    if (s.kind !== 'draft') {
+      out.push(stmtState(s));
+      continue;
+    }
+    const stmts = expandDraft(s);
+    stmts.forEach((x, i) => {
+      const st = stmtState(x);
+      st.disabledReasons = [MANUALLY_DISABLED];
+      if (i === 0) st.data = JSON.stringify({ lines: s.lines, canon: draftCanon(stmts).join('\n') } satisfies DraftData);
+      out.push(st);
+    });
+  }
+  return out;
+}
+
 function chain(body: Stmt[]): { block?: BState } | undefined {
   let next: { block?: BState } | undefined;
-  for (let i = body.length - 1; i >= 0; i--) {
-    const b = stmtState(body[i]!);
+  const states = chainStates(body);
+  for (let i = states.length - 1; i >= 0; i--) {
+    const b = states[i]!;
     if (next) b.next = next;
     next = { block: b };
   }
   return next;
+}
+
+/** Bloque de valor suelto de un borrador de valor. */
+export function valueDraftState(d: Stmt & { kind: 'draft' }): BState {
+  const st = exprState(d.value!, d.id) ?? { type: 'py_opaque_expr', id: d.id, fields: { TEXT: '___' } };
+  st.disabledReasons = [MANUALLY_DISABLED];
+  st.data = JSON.stringify({ lines: d.lines, canon: genExpr(d.value!) } satisfies DraftData);
+  if (d.blankBefore) st.extraState = { ...(st.extraState ?? {}), meta: { blankBefore: d.blankBefore } };
+  return st;
+}
+
+/** Bloque de valor suelto → borrador de valor. */
+export function stateValueDraft(b: BState): Stmt {
+  const value = stateExpr(b);
+  const canon = genExpr(value);
+  const data = parseData(b);
+  const lines = data && data.canon === canon ? data.lines : canon.split('\n');
+  const d: Stmt = { kind: 'draft', id: b.id ?? '', lines, body: [], value };
+  const blank = (b.extraState?.meta?.blankBefore as number | undefined) ?? 0;
+  if (blank) d.blankBefore = blank;
+  return d;
+}
+
+function parseData(b: BState): DraftData | null {
+  if (!b.data) return null;
+  try {
+    const d = JSON.parse(b.data) as DraftData;
+    return Array.isArray(d.lines) && typeof d.canon === 'string' ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+function isDisabled(b: BState): boolean {
+  return (b.disabledReasons?.length ?? 0) > 0 || b.enabled === false;
 }
 
 export function stmtState(s: Stmt): BState {
@@ -243,9 +333,14 @@ export function bodyInputs(s: Stmt): [string, Stmt[]][] {
   }
 }
 
-/** Tramos del módulo: un `def` por pila, y el código de módulo agrupado (SPEC §2.6). */
-export function moduleRuns(m: Module): { kind: 'def' | 'code'; stmts: Stmt[] }[] {
-  const out: { kind: 'def' | 'code'; stmts: Stmt[] }[] = [];
+export type RunKind = 'def' | 'code' | 'value';
+
+/**
+ * Tramos del módulo: un `def` por pila, el código de módulo agrupado y cada
+ * borrador de valor como bloque suelto (SPEC §2.5, §2.6).
+ */
+export function moduleRuns(m: Module): { kind: RunKind; stmts: Stmt[] }[] {
+  const out: { kind: RunKind; stmts: Stmt[] }[] = [];
   let run: Stmt[] = [];
   const flush = () => {
     if (run.length) out.push({ kind: 'code', stmts: run });
@@ -255,6 +350,9 @@ export function moduleRuns(m: Module): { kind: 'def' | 'code'; stmts: Stmt[] }[]
     if (s.kind === 'def') {
       flush();
       out.push({ kind: 'def', stmts: [s] });
+    } else if (s.kind === 'draft' && s.value) {
+      flush();
+      out.push({ kind: 'value', stmts: [s] });
     } else run.push(s);
   }
   flush();
@@ -262,8 +360,41 @@ export function moduleRuns(m: Module): { kind: 'def' | 'code'; stmts: Stmt[] }[]
 }
 
 /** Una pila por `def` y una por cada tramo de código de módulo (SPEC §2.6). */
-export function moduleStacks(m: Module): { kind: 'def' | 'code'; first: Stmt; state: BState }[] {
-  return moduleRuns(m).map((r) => ({ kind: r.kind, first: r.stmts[0]!, state: chain(r.stmts)!.block! }));
+export function moduleStacks(m: Module): { kind: RunKind; first: Stmt; state: BState }[] {
+  return moduleRuns(m).map((r) => {
+    const first = r.stmts[0]!;
+    const state = r.kind === 'value' && first.kind === 'draft' ? valueDraftState(first) : chain(r.stmts)!.block!;
+    return { kind: r.kind, first, state };
+  });
+}
+
+/** Pila suelta del workspace → sentencias (un bloque de valor suelto es un borrador). */
+export function stackBody(b: BState): Stmt[] {
+  return b.type === 'py_expr' || !isExprType(b.type) ? stateBody(b) : [stateValueDraft(b)];
+}
+
+const EXPR_TYPES = new Set([
+  'py_number',
+  'py_string',
+  'py_const',
+  'py_name',
+  'py_binop',
+  'py_unary',
+  'py_not',
+  'py_boolop',
+  'py_compare',
+  'py_call',
+  'py_method',
+  'py_attribute',
+  'py_subscript',
+  'py_slice',
+  'py_list',
+  'py_tuple',
+  'py_dict',
+  'py_opaque_expr',
+]);
+export function isExprType(type: string): boolean {
+  return EXPR_TYPES.has(type);
 }
 
 // ---------------------------------------------------------------- JSON → modelo
@@ -349,7 +480,31 @@ function stateTarget(b: BState | undefined): Target {
 
 export function stateBody(first: BState | undefined): Stmt[] {
   const out: Stmt[] = [];
-  for (let b = first; b; b = b.next?.block) out.push(stateStmt(b));
+  for (let b = first; b; ) {
+    if (!isDisabled(b)) {
+      out.push(stateStmt(b));
+      b = b.next?.block;
+      continue;
+    }
+    // Tramo de bloques deshabilitados consecutivos → un borrador.
+    const group: BState[] = [];
+    while (b && isDisabled(b)) {
+      group.push(b);
+      b = b.next?.block;
+    }
+    const stmts = group.map(stateStmt);
+    const blankBefore = stmts[0]!.blankBefore;
+    delete stmts[0]!.blankBefore;
+    const canon = draftCanon(stmts);
+    const data = parseData(group[0]!);
+    const lines = data && data.canon === canon.join('\n') ? data.lines : canon;
+    // Un borrador de solo líneas en blanco se dibuja como un opaco vacío.
+    const only = stmts[0]!;
+    const blank = stmts.length === 1 && only.kind === 'opaque' && only.lines.every((l) => l.trim() === '');
+    const d: Stmt = { kind: 'draft', id: group[0]!.id ?? '', lines, body: blank ? [] : stmts, value: null };
+    if (blankBefore) d.blankBefore = blankBefore;
+    out.push(d);
+  }
   return out;
 }
 

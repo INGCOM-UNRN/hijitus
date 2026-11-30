@@ -74,7 +74,15 @@ export type StmtBody =
    * salvo las marcadas en `verbatim` (contenido de strings multilínea), que se
    * reemiten tal cual.
    */
-  | { kind: 'opaque'; lines: string[]; verbatim: boolean[] };
+  | { kind: 'opaque'; lines: string[]; verbatim: boolean[] }
+  /**
+   * Borrador (SPEC §2.5): código que existe en el lienzo pero no se ejecuta.
+   * En el texto es un tramo de líneas `# [borrador] <código>`; `lines` es el
+   * código sin el prefijo, con su sangría relativa. `body` es ese código
+   * interpretado como sentencias (bloques deshabilitados) y `value`, si no es
+   * nulo, es un bloque de valor suelto en el lienzo (solo a nivel de módulo).
+   */
+  | { kind: 'draft'; lines: string[]; body: Stmt[]; value: Expr | null };
 
 export type Stmt = StmtBody & {
   /** ID estable de bloque (SPEC §2.4). */
@@ -97,6 +105,11 @@ export interface Module {
   body: Stmt[];
 }
 
+/** ¿Es código para Python? (comentarios y borradores no lo son). */
+export function isCode(s: Stmt): boolean {
+  return s.kind !== 'comment' && s.kind !== 'draft';
+}
+
 /** Cuerpos anidados de una sentencia compuesta, en orden de texto. */
 export function childBodies(s: Stmt): Stmt[][] {
   switch (s.kind) {
@@ -117,4 +130,24 @@ export function* walkStmts(body: Stmt[], depth = 0): Generator<{ stmt: Stmt; dep
     yield { stmt: s, depth };
     for (const b of childBodies(s)) yield* walkStmts(b, depth + 1);
   }
+}
+
+/**
+ * IDs de las sentencias de un borrador, derivados del suyo: la primera lleva
+ * el ID del borrador y las demás `<id>^<n>` en preorden. Así los bloques
+ * deshabilitados conservan su ID entre parseos.
+ */
+export function deriveDraftIds(d: Stmt & { kind: 'draft' }, body: Stmt[] = d.body) {
+  let k = 0;
+  const visit = (b: Stmt[]) =>
+    b.forEach((s) => {
+      s.id = k++ === 0 ? d.id : `${d.id}^${k}`;
+      childBodies(s).forEach(visit);
+    });
+  visit(body);
+}
+
+/** ¿Hace falta una línea en blanco entre `prev` y `s` para que no se fundan en un borrador? */
+export function draftSeparator(prev: Stmt | null | undefined, s: Stmt): boolean {
+  return prev?.kind === 'draft' && s.kind === 'draft' && !s.blankBefore;
 }

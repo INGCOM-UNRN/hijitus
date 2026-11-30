@@ -42,7 +42,7 @@ export function loadCorpus(): { name: string; src: string }[] {
 
 export async function blocksOf(src: string): Promise<Module> {
   const p = await getParser();
-  return toBlocks(p.parse(src), src).module;
+  return toBlocks(p.parse(src), src, undefined, (code) => p.parse(code)).module;
 }
 
 /** Estructura del modelo sin IDs ni rangos (contrato 2 de SPEC §1.2). */
