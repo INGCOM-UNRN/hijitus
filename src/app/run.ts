@@ -221,21 +221,52 @@ export class Runner {
 
   private showPosition(p: PyPos) {
     const { stmt, range } = this.stmtFor(p);
-    this.highlighted?.setHighlighted(false);
-    this.highlighted = null;
+    this.unhighlightBlock();
     markActive(this.d.view, stmt?.range ? highlightRange(this.frozenText, stmt) : range);
     const b = stmt ? (this.d.ws.getBlockById(stmt.id) as Blockly.BlockSvg | null) : null;
     if (b) {
-      b.setHighlighted(true);
-      this.highlighted = b;
+      this.highlightBlock(b);
       this.d.ws.centerOnBlock(b.id);
     }
   }
 
-  private clearHighlight() {
-    markActive(this.d.view, null);
+  /**
+   * Resalta la sentencia activa en el lienzo. En una sentencia compuesta
+   * (bucle, if, def) solo la cabecera, con un estilo propio, no el contorno
+   * completo (SPEC §4.2): si no, en cada iteración se resaltaría todo el cuerpo.
+   */
+  private highlightBlock(b: Blockly.BlockSvg) {
+    const body = b.inputList.find((i) => i.connection?.type === Blockly.NEXT_STATEMENT);
+    if (!body?.connection) {
+      b.setHighlighted(true);
+      this.highlighted = b;
+      return;
+    }
+    const height = (body.connection as Blockly.RenderedConnection).getOffsetInBlock().y;
+    const { width } = b.getHeightWidth();
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('class', 'hijitus-active-header');
+    rect.setAttribute('x', '0');
+    rect.setAttribute('y', '0');
+    rect.setAttribute('width', String(Math.max(width, 40)));
+    rect.setAttribute('height', String(Math.max(height, 16)));
+    rect.setAttribute('rx', '6');
+    b.getSvgRoot().appendChild(rect);
+    this.headerMark = rect;
+  }
+
+  private unhighlightBlock() {
     this.highlighted?.setHighlighted(false);
     this.highlighted = null;
+    this.headerMark?.remove();
+    this.headerMark = null;
+  }
+
+  private headerMark: SVGRectElement | null = null;
+
+  private clearHighlight() {
+    markActive(this.d.view, null);
+    this.unhighlightBlock();
   }
 
   private showError(err: { type: string; message: string; pos: PyPos | null; traceback: string }) {

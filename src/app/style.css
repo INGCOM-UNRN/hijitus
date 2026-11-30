@@ -286,3 +286,11 @@ footer .warn {
 :root[data-theme='dark'] .blocklyTreeLabel {
   color: #e6e9ee !important;
 }
+
+/* Cabecera activa de una sentencia compuesta (§4.2): solo la cabecera. */
+.hijitus-active-header {
+  fill: none;
+  stroke: #ffd54f;
+  stroke-width: 4px;
+  pointer-events: none;
+}

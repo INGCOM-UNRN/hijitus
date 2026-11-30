@@ -77,6 +77,34 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
   });
 
+  it('en una cabecera de bucle se resalta solo la cabecera del bloque (§4.2)', async () => {
+    await setText('for i in range(2):\n    print(i)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    expect(await activeText()).toEqual(['for i in range(2):']);
+    // Estilo propio en la cabecera, no el contorno completo del bloque.
+    expect(await page.locator('#blocks .hijitus-active-header').count()).toBe(1);
+    expect(await page.locator('#blocks .blocklyHighlighted').count()).toBe(0);
+    const h = await page.evaluate(() => {
+      const r = document.querySelector('#blocks .hijitus-active-header') as SVGRectElement;
+      const block = r.parentNode as SVGGElement;
+      return [r.getBBox().height, block.getBBox().height];
+    });
+    expect(h[0]!).toBeLessThan(h[1]! / 2);
+    await page.keyboard.press('F10'); // print(i)
+    await paused();
+    expect(await page.locator('#blocks .hijitus-active-header').count()).toBe(0);
+    expect(await page.locator('#blocks .blocklyHighlighted').count()).toBe(1);
+    await page.keyboard.press('F10'); // de vuelta en la cabecera
+    await paused();
+    expect(await activeText()).toEqual(['for i in range(2):']);
+    expect(await page.locator('#blocks .hijitus-active-header').count()).toBe(1);
+    await page.click('#btn-stop');
+    await idle();
+    expect(await page.locator('#blocks .hijitus-active-header').count()).toBe(0);
+  });
+
   it('un breakpoint en el margen pausa la ejecución normal', async () => {
     await setText('total = 0\nfor i in range(5):\n    total += i\nprint(total)\n');
     await page.waitForTimeout(400);
