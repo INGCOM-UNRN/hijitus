@@ -1,0 +1,655 @@
+/**
+ * `B`: árbol de Tree-sitter → modelo de bloques (SPEC §1.2).
+ *
+ * Todo lo que cae fuera del subconjunto de SPEC §1.1 se envuelve en el nodo
+ * más chico posible como bloque opaco (SPEC §1.3); nunca se pierde código.
+ */
+import type { Node, Tree } from 'web-tree-sitter';
+import type {
+  AllowedModule,
+  AugOp,
+  BinOp,
+  CmpOp,
+  Expr,
+  Kwarg,
+  ListDictMethod,
+  Module,
+  Range,
+  Stmt,
+  StmtBody,
+  Target,
+} from './model.js';
+import { childBodies } from './model.js';
+
+export const HOLE = '___';
+
+export interface ToBlocksResult {
+  module: Module;
+  /** Rangos con errores de sintaxis (nodos ERROR o MISSING de Tree-sitter). */
+  errors: Range[];
+  /**
+   * Sentencias que Tree-sitter agrupó distinto que CPython (ver
+   * `hasBareNewline`). Quedan opacas y la UI debe avisar (SPEC §2.1).
+   */
+  divergences: Range[];
+}
+
+export type IdGen = () => string;
+
+export function defaultIdGen(prefix = 'b'): IdGen {
+  let n = 0;
+  return () => `${prefix}${++n}`;
+}
+
+const BIN_OPS = new Set<string>(['+', '-', '*', '/', '//', '%', '**']);
+const CMP_OPS = new Set<string>(['==', '!=', '<', '<=', '>', '>=', 'in', 'not in', 'is', 'is not']);
+const AUG_OPS = new Set<string>(['+=', '-=', '*=', '/=', '//=', '%=', '**=']);
+const MODULES = new Set<string>(['math', 'random']);
+const METHODS = new Set<string>(['append', 'pop', 'insert', 'keys', 'values', 'items']);
+const PRINT_KWARGS = new Set<string>(['sep', 'end']);
+
+/**
+ * Nodos que no son una expresión por sí solos: si aparecen como hijo, el
+ * padre entero pasa a ser opaco (un bloque opaco de expresión tiene que ser
+ * una expresión válida).
+ */
+const NON_EXPR = new Set([
+  'list_splat',
+  'dictionary_splat',
+  'parenthesized_list_splat',
+  'keyword_argument',
+  'pair',
+  'slice',
+  'expression_list',
+  'yield',
+  'comment',
+]);
+
+const COMPOUND = new Set([
+  'if_statement',
+  'while_statement',
+  'for_statement',
+  'function_definition',
+  'class_definition',
+  'try_statement',
+  'with_statement',
+  'decorated_definition',
+  'match_statement',
+]);
+
+class Unsupported extends Error {}
+
+/**
+ * ¿Hay un salto de línea lógico (profundidad 0, fuera de strings y
+ * comentarios, sin `\\` de continuación) dentro del texto de una sentencia
+ * simple? Para CPython eso termina la sentencia; si Tree-sitter armó un solo
+ * nodo, los dos parsers divergen. Caso conocido (tree-sitter-python 0.25):
+ * `t = a, 1` seguido de una línea que empieza con `[` se lee como `1[...]`.
+ */
+export function hasBareNewline(t: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i]!;
+    if (ch === '#') {
+      while (i < t.length && t[i] !== '\n') i++;
+      i--;
+    } else if (ch === '\\') i++;
+    else if (ch === '"' || ch === "'") {
+      const q = t.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
+      i += q.length;
+      while (i < t.length && !t.startsWith(q, i)) {
+        if (t[i] === '\\') i++;
+        else if (q.length === 1 && t[i] === '\n') break;
+        i++;
+      }
+      i += q.length - 1;
+    } else if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) depth = Math.max(0, depth - 1);
+    else if (ch === '\n' && depth === 0) return true;
+  }
+  return false;
+}
+
+function fail(): never {
+  throw new Unsupported();
+}
+
+class Converter {
+  /** Comentarios internos de la sentencia en curso (SPEC §2.3). */
+  private inner: string[] = [];
+  readonly errors: Range[] = [];
+  readonly divergences: Range[] = [];
+
+  constructor(
+    private readonly text: string,
+    private readonly newId: IdGen,
+  ) {}
+
+  // ---------- Contenedores de sentencias ----------
+
+  /**
+   * Convierte los hijos de `module` o de un `block`, junto con comentarios
+   * extra que Tree-sitter dejó fuera del bloque (`pre`, `post`).
+   */
+  body(nodes: Node[], pre: Node[] = [], post: Node[] = []): Stmt[] {
+    const out: Stmt[] = [];
+    let prevNode: Node | null = null;
+    let prevStmt: Stmt | null = null;
+    for (const n of [...pre, ...nodes, ...post]) {
+      if (n.type === 'comment') {
+        if (prevStmt && prevNode && n.startPosition.row === prevNode.endPosition.row) {
+          this.attachTrailing(prevStmt, n);
+          continue;
+        }
+        const c: Stmt = { kind: 'comment', text: n.text.trimEnd(), id: this.newId(), range: rangeOf(n) };
+        this.setBlank(c, prevNode, n);
+        out.push(c);
+        prevNode = n;
+        prevStmt = c;
+        continue;
+      }
+      const s = this.stmt(n);
+      this.setBlank(s, prevNode, n);
+      out.push(s);
+      prevNode = n;
+      prevStmt = s;
+    }
+    return out;
+  }
+
+  private setBlank(s: Stmt, prev: Node | null, cur: Node) {
+    if (!prev) return;
+    let blanks = 0;
+    const lines = this.text.slice(prev.endIndex, cur.startIndex).split('\n');
+    // El primer y el último segmento son restos de las líneas de prev y cur.
+    for (let i = 1; i < lines.length - 1; i++) if (lines[i]!.trim() === '') blanks++;
+    if (blanks > 0) s.blankBefore = Math.min(blanks, 2);
+  }
+
+  /** Comentario al final de la línea de `s`: se baja a la última sentencia anidada. */
+  private attachTrailing(s: Stmt, c: Node) {
+    const path = [s];
+    let target = s;
+    for (;;) {
+      const bodies = childBodies(target);
+      const last = bodies[bodies.length - 1];
+      if (!last || last.length === 0) break;
+      target = last[last.length - 1]!;
+      path.push(target);
+    }
+    const text = c.text.trimEnd();
+    if (target.trailing === undefined && target.kind !== 'comment') target.trailing = text;
+    else (target.inner ??= []).push(text);
+    for (const p of path) if (p.range && p.range.to < c.endIndex) p.range = { from: p.range.from, to: c.endIndex };
+  }
+
+  // ---------- Sentencias ----------
+
+  stmt(n: Node): Stmt {
+    const range = rangeOf(n);
+    if (n.hasError || n.isMissing) this.errors.push(range);
+    const outer = this.inner;
+    this.inner = [];
+    try {
+      let body: StmtBody;
+      try {
+        body = this.stmtBody(n);
+      } catch (e) {
+        if (!(e instanceof Unsupported)) throw e;
+        this.inner = [];
+        body = this.opaqueStmt(n);
+      }
+      const s: Stmt = { ...body, id: this.newId(), range };
+      if (this.inner.length) s.inner = this.inner;
+      return s;
+    } finally {
+      this.inner = outer;
+    }
+  }
+
+  private stmtBody(n: Node): StmtBody {
+    if (n.isError || n.hasError) fail();
+    if (!COMPOUND.has(n.type) && hasBareNewline(n.text)) {
+      this.divergences.push(rangeOf(n));
+      fail();
+    }
+    switch (n.type) {
+      case 'expression_statement':
+        return this.exprStatement(n);
+      case 'if_statement':
+        return this.ifStmt(n);
+      case 'while_statement': {
+        if (n.childForFieldName('alternative')) fail();
+        const test = this.expr(field(n, 'condition'));
+        const { body, header } = this.clauseBody(n, 'body');
+        return withHeader({ kind: 'while', test, body }, header);
+      }
+      case 'for_statement':
+        return this.forStmt(n);
+      case 'function_definition':
+        return this.defStmt(n);
+      case 'return_statement': {
+        const v = this.named(n);
+        if (v.length === 0) return { kind: 'return', value: null };
+        if (v.length > 1) fail();
+        return { kind: 'return', value: this.tupleOrExpr(v[0]!) };
+      }
+      case 'break_statement':
+        return { kind: 'break' };
+      case 'continue_statement':
+        return { kind: 'continue' };
+      case 'pass_statement':
+        return { kind: 'pass' };
+      case 'import_statement': {
+        const names = this.named(n);
+        if (names.length !== 1 || names[0]!.type !== 'dotted_name' || !MODULES.has(names[0]!.text)) fail();
+        return { kind: 'import', module: names[0]!.text as AllowedModule };
+      }
+      default:
+        fail();
+    }
+  }
+
+  private exprStatement(n: Node): StmtBody {
+    const kids = this.named(n);
+    if (kids.length !== 1) fail();
+    const k = kids[0]!;
+    if (k.type === 'assignment') return this.assignment(k);
+    if (k.type === 'augmented_assignment') {
+      const op = field(k, 'operator').type;
+      if (!AUG_OPS.has(op)) fail();
+      this.named(k);
+      return {
+        kind: 'aug_assign',
+        target: this.target(field(k, 'left')),
+        op: op as AugOp,
+        value: this.expr(field(k, 'right')),
+      };
+    }
+    if (NON_EXPR.has(k.type)) fail();
+    return { kind: 'expr', value: this.expr(k) };
+  }
+
+  private assignment(n: Node): StmtBody {
+    if (n.childForFieldName('type')) fail();
+    this.named(n);
+    const left = field(n, 'left');
+    const right = n.childForFieldName('right');
+    if (!right || right.type === 'assignment' || right.type === 'augmented_assignment') fail();
+    let targets: Target[];
+    if (left.type === 'pattern_list' || left.type === 'tuple_pattern') {
+      const names = this.named(left);
+      if (names.length < 2 || names.some((x) => x.type !== 'identifier')) fail();
+      targets = names.map((x) => ({ kind: 'name', id: x.text }));
+    } else {
+      targets = [this.target(left)];
+    }
+    return { kind: 'assign', targets, value: this.tupleOrExpr(right) };
+  }
+
+  private target(n: Node): Target {
+    if (n.type === 'identifier') return { kind: 'name', id: n.text };
+    if (n.type === 'subscript') {
+      const e = this.subscript(n);
+      if (e.kind === 'subscript') return e;
+    }
+    fail();
+  }
+
+  private ifStmt(n: Node): StmtBody {
+    const clauses: { test: Expr; body: Stmt[]; headerComment?: string }[] = [];
+    let orelse: Stmt[] | null = null;
+    let elseComment: string | undefined;
+    const first = this.clauseBody(n, 'consequence');
+    clauses.push({ test: this.expr(field(n, 'condition')), body: first.body });
+    // Comentarios hijos directos del if_statement, entre cláusulas: van al
+    // final del cuerpo anterior.
+    const strays = new Map<number, Node[]>();
+    let idx = 0;
+    for (const c of n.children) {
+      if (c.type === 'elif_clause' || c.type === 'else_clause') idx++;
+      else if (c.type === 'comment' && c.startIndex > field(n, 'consequence').endIndex) {
+        (strays.get(idx) ?? strays.set(idx, []).get(idx)!).push(c);
+      }
+    }
+    const pending: { body: Stmt[]; idx: number }[] = [{ body: first.body, idx: 0 }];
+    let k = 0;
+    for (const alt of n.childrenForFieldName('alternative')) {
+      k++;
+      if (alt.type === 'elif_clause') {
+        const r = this.clauseBody(alt, 'consequence');
+        const cl: { test: Expr; body: Stmt[]; headerComment?: string } = {
+          test: this.expr(field(alt, 'condition')),
+          body: r.body,
+        };
+        if (r.header) cl.headerComment = r.header;
+        clauses.push(cl);
+        pending.push({ body: r.body, idx: k });
+      } else if (alt.type === 'else_clause') {
+        const r = this.clauseBody(alt, 'body');
+        orelse = r.body;
+        elseComment = r.header;
+        pending.push({ body: r.body, idx: k });
+      } else fail();
+    }
+    for (const p of pending) {
+      const extra = strays.get(p.idx);
+      if (extra) p.body.push(...this.body([], [], extra));
+      dropLoneEllipsis(p.body);
+    }
+    const out: StmtBody = { kind: 'if', clauses, orelse };
+    if (elseComment !== undefined) out.elseComment = elseComment;
+    return withHeader(out, first.header);
+  }
+
+  private forStmt(n: Node): StmtBody {
+    if (n.childForFieldName('alternative')) fail();
+    if (n.children.some((c) => c.type === 'async')) fail();
+    const left = field(n, 'left');
+    let targets: string[];
+    if (left.type === 'identifier') targets = [left.text];
+    else if (left.type === 'pattern_list') {
+      const names = this.named(left);
+      if (names.length < 2 || names.some((x) => x.type !== 'identifier')) fail();
+      targets = names.map((x) => x.text);
+    } else fail();
+    const right = field(n, 'right');
+    if (NON_EXPR.has(right.type)) fail();
+    const iter = this.expr(right);
+    const { body, header } = this.clauseBody(n, 'body');
+    return withHeader({ kind: 'for', targets, iter, body }, header);
+  }
+
+  private defStmt(n: Node): StmtBody {
+    if (n.children.some((c) => c.type === 'async')) fail();
+    if (n.childForFieldName('return_type') || n.childForFieldName('type_parameters')) fail();
+    const params = this.named(field(n, 'parameters'));
+    if (params.some((p) => p.type !== 'identifier')) fail();
+    const { body, header } = this.clauseBody(n, 'body');
+    let doc: string | null = null;
+    const d = body[0];
+    if (
+      d &&
+      d.kind === 'expr' &&
+      d.value.kind === 'string' &&
+      d.trailing === undefined &&
+      d.inner === undefined
+    ) {
+      doc = d.value.raw;
+      body.shift();
+    }
+    return withHeader(
+      { kind: 'def', name: field(n, 'name').text, params: params.map((p) => p.text), doc, body },
+      header,
+    );
+  }
+
+  /**
+   * Cuerpo de una cláusula (`block` en el campo `fieldName`), más los
+   * comentarios hijos directos de la cláusula: el de la línea de cabecera y
+   * los que Tree-sitter dejó antes del bloque.
+   */
+  private clauseBody(n: Node, fieldName: string): { body: Stmt[]; header?: string } {
+    const block = field(n, fieldName);
+    if (block.type !== 'block') fail();
+    const colon = n.children.find((c) => c.type === ':' && c.endIndex <= block.startIndex);
+    let header: string | undefined;
+    const pre: Node[] = [];
+    for (const c of n.children) {
+      if (c.type !== 'comment' || c.startIndex > block.startIndex) continue;
+      if (colon && c.startIndex >= colon.endIndex) {
+        if (header === undefined && c.startPosition.row === colon.endPosition.row) header = c.text.trimEnd();
+        else pre.push(c);
+      }
+      // Comentarios antes de los ':' están dentro de la cabecera: internos.
+      else this.inner.push(c.text.trimEnd());
+    }
+    const body = this.body(block.namedChildren, pre);
+    dropLoneEllipsis(body);
+    return header === undefined ? { body } : { body, header };
+  }
+
+  private opaqueStmt(n: Node): StmtBody {
+    const lineStart = this.text.lastIndexOf('\n', n.startIndex - 1) + 1;
+    const lead = this.text.slice(lineStart, n.startIndex);
+    const base = /^[ \t]*$/.test(lead) ? lead : (/^[ \t]*/.exec(lead)?.[0] ?? '');
+    const raw = this.text.slice(n.startIndex, n.endIndex).split('\n');
+    // Filas que caen dentro de strings multilínea: se reemiten tal cual.
+    const verbatimRows = new Set<number>();
+    for (const s of n.descendantsOfType('string')) {
+      for (let r = s.startPosition.row + 1; r <= s.endPosition.row; r++) verbatimRows.add(r);
+    }
+    const lines: string[] = [];
+    const verbatim: boolean[] = [];
+    raw.forEach((line, i) => {
+      if (i === 0) {
+        lines.push(line);
+        verbatim.push(false);
+      } else if (verbatimRows.has(n.startPosition.row + i) || !line.startsWith(base)) {
+        lines.push(line);
+        verbatim.push(line.trim() !== '');
+      } else {
+        lines.push(line.slice(base.length));
+        verbatim.push(false);
+      }
+    });
+    return { kind: 'opaque', lines, verbatim };
+  }
+
+  // ---------- Expresiones ----------
+
+  /** Hijos con nombre; los comentarios se registran como internos. */
+  private named(n: Node): Node[] {
+    const out: Node[] = [];
+    for (const c of n.namedChildren) {
+      if (c.type === 'comment') this.inner.push(c.text.trimEnd());
+      else out.push(c);
+    }
+    return out;
+  }
+
+  /** Expresión; si no entra en el subconjunto, la envuelve como opaca. */
+  expr(n: Node): Expr {
+    if (NON_EXPR.has(n.type)) fail();
+    const mark = this.inner.length;
+    try {
+      return this.exprKnown(n);
+    } catch (e) {
+      if (!(e instanceof Unsupported)) throw e;
+      this.inner.length = mark;
+      if (n.hasError || n.isMissing) this.errors.push(rangeOf(n));
+      return { kind: 'opaque', text: n.text };
+    }
+  }
+
+  private tupleOrExpr(n: Node): Expr {
+    if (n.type === 'expression_list' || n.type === 'tuple') {
+      const items = this.named(n).map((x) => this.expr(x));
+      return { kind: 'tuple', items };
+    }
+    return this.expr(n);
+  }
+
+  private exprKnown(n: Node): Expr {
+    if (n.hasError || n.isMissing) fail();
+    switch (n.type) {
+      case 'integer':
+      case 'float':
+        return { kind: 'number', raw: n.text };
+      case 'string': {
+        const start = n.children[0];
+        if (!start || /[fFtT]/.test(start.text)) fail();
+        return { kind: 'string', raw: n.text };
+      }
+      case 'true':
+        return { kind: 'const', value: 'True' };
+      case 'false':
+        return { kind: 'const', value: 'False' };
+      case 'none':
+        return { kind: 'const', value: 'None' };
+      case 'identifier':
+        return n.text === HOLE ? { kind: 'hole' } : { kind: 'name', id: n.text };
+      case 'parenthesized_expression': {
+        const k = this.named(n);
+        if (k.length !== 1) fail();
+        return this.expr(k[0]!);
+      }
+      case 'binary_operator': {
+        const op = field(n, 'operator').type;
+        if (!BIN_OPS.has(op)) fail();
+        this.named(n);
+        return { kind: 'binop', op: op as BinOp, left: this.expr(field(n, 'left')), right: this.expr(field(n, 'right')) };
+      }
+      case 'unary_operator': {
+        const op = field(n, 'operator').type;
+        if (op !== '-' && op !== '+') fail();
+        this.named(n);
+        return { kind: 'unary', op, operand: this.expr(field(n, 'argument')) };
+      }
+      case 'not_operator':
+        this.named(n);
+        return { kind: 'not', operand: this.expr(field(n, 'argument')) };
+      case 'boolean_operator': {
+        const op = field(n, 'operator').type as 'and' | 'or';
+        return { kind: 'boolop', op, values: this.flattenBool(n, op) };
+      }
+      case 'comparison_operator': {
+        const operands = this.named(n);
+        const ops = n.childrenForFieldName('operators').map((o) => o.text.replace(/\s+/g, ' '));
+        if (operands.length < 2 || ops.length !== operands.length - 1) fail();
+        if (ops.some((o) => !CMP_OPS.has(o))) fail();
+        return {
+          kind: 'compare',
+          left: this.expr(operands[0]!),
+          ops: ops as CmpOp[],
+          rest: operands.slice(1).map((x) => this.expr(x)),
+        };
+      }
+      case 'call':
+        return this.call(n);
+      case 'attribute': {
+        this.named(n);
+        const obj = field(n, 'object');
+        if (obj.type !== 'identifier' || !MODULES.has(obj.text)) fail();
+        return { kind: 'attribute', module: obj.text as AllowedModule, attr: field(n, 'attribute').text };
+      }
+      case 'subscript':
+        return this.subscript(n);
+      case 'list':
+        return { kind: 'list', items: this.named(n).map((x) => this.expr(x)) };
+      case 'dictionary': {
+        const entries = this.named(n).map((p) => {
+          if (p.type !== 'pair') fail();
+          this.named(p);
+          return { key: this.expr(field(p, 'key')), value: this.expr(field(p, 'value')) };
+        });
+        return { kind: 'dict', entries };
+      }
+      default:
+        fail();
+    }
+  }
+
+  private flattenBool(n: Node, op: string): Expr[] {
+    this.named(n);
+    const out: Expr[] = [];
+    for (const side of [field(n, 'left'), field(n, 'right')]) {
+      if (side.type === 'boolean_operator' && field(side, 'operator').type === op) {
+        out.push(...this.flattenBool(side, op));
+      } else out.push(this.expr(side));
+    }
+    return out;
+  }
+
+  private call(n: Node): Expr {
+    this.named(n);
+    const fn = field(n, 'function');
+    const argList = field(n, 'arguments');
+    if (argList.type !== 'argument_list') fail();
+    const args: Expr[] = [];
+    const kwargs: Kwarg[] = [];
+    let callee: string | null = null;
+    if (fn.type === 'identifier') callee = fn.text;
+    else if (fn.type === 'attribute') {
+      const obj = field(fn, 'object');
+      const attr = field(fn, 'attribute').text;
+      if (obj.type === 'identifier' && MODULES.has(obj.text)) callee = `${obj.text}.${attr}`;
+      else if (METHODS.has(attr)) {
+        this.named(fn);
+        const object = this.expr(obj);
+        for (const a of this.named(argList)) args.push(this.expr(a));
+        return { kind: 'method', object, method: attr as ListDictMethod, args };
+      } else fail();
+    } else fail();
+    for (const a of this.named(argList)) {
+      if (a.type === 'keyword_argument') {
+        const name = field(a, 'name').text;
+        if (callee !== 'print' || !PRINT_KWARGS.has(name)) fail();
+        this.named(a);
+        kwargs.push({ name: name as 'sep' | 'end', value: this.expr(field(a, 'value')) });
+      } else {
+        if (kwargs.length) fail();
+        args.push(this.expr(a));
+      }
+    }
+    return { kind: 'call', callee, args, kwargs };
+  }
+
+  private subscript(n: Node): Expr {
+    this.named(n);
+    const subs = n.childrenForFieldName('subscript').filter((c) => c.type !== 'comment');
+    if (subs.length !== 1) fail();
+    const value = this.expr(field(n, 'value'));
+    const s = subs[0]!;
+    if (s.type !== 'slice') return { kind: 'subscript', value, index: this.expr(s) };
+    let lower: Expr | null = null;
+    let upper: Expr | null = null;
+    let colons = 0;
+    for (const c of s.children) {
+      if (c.type === ':') colons++;
+      else if (c.type === 'comment') this.inner.push(c.text.trimEnd());
+      else if (colons === 0) lower = this.expr(c);
+      else if (colons === 1) upper = this.expr(c);
+      else fail();
+    }
+    if (colons !== 1) fail();
+    return { kind: 'slice', value, lower, upper };
+  }
+}
+
+/**
+ * `...` como única sentencia (sin contar comentarios) ≡ cuerpo vacío
+ * (SPEC §2.5). `G` lo vuelve a emitir para cualquier cuerpo sin sentencias.
+ */
+function dropLoneEllipsis(body: Stmt[]) {
+  const real = body.filter((s) => s.kind !== 'comment');
+  const e = real[0];
+  if (
+    real.length === 1 &&
+    e!.kind === 'expr' &&
+    e!.value.kind === 'opaque' &&
+    e!.value.text === '...' &&
+    e!.trailing === undefined &&
+    e!.inner === undefined
+  ) {
+    body.splice(body.indexOf(e!), 1);
+  }
+}
+
+function field(n: Node, name: string): Node {
+  return n.childForFieldName(name) ?? fail();
+}
+
+function rangeOf(n: Node): Range {
+  return { from: n.startIndex, to: n.endIndex };
+}
+
+function withHeader(b: StmtBody, header: string | undefined): StmtBody {
+  return header === undefined ? b : Object.assign(b, { trailing: header });
+}
+
+export function toBlocks(tree: Tree, text: string, newId: IdGen = defaultIdGen()): ToBlocksResult {
+  const conv = new Converter(text, newId);
+  const body = conv.body(tree.rootNode.namedChildren);
+  return { module: { body }, errors: conv.errors, divergences: conv.divergences };
+}

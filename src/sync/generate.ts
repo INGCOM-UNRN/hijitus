@@ -1,0 +1,315 @@
+/**
+ * `G`: modelo de bloques → texto Python en forma canónica (SPEC §1.4, §2.2).
+ *
+ * No emite funciones auxiliares, inicializaciones `x = None` ni imports
+ * implícitos. Los paréntesis se reconstruyen a partir de la precedencia,
+ * de modo que `P(G(w))` tenga exactamente el árbol de `w`.
+ */
+import type { Expr, Module, Stmt, Target } from './model.js';
+import { HOLE } from './toBlocks.js';
+
+export const INDENT = '    ';
+
+// Precedencias (mayor = liga más fuerte), según la gramática de Python.
+const P_NAMED = -1; // walrus: siempre entre paréntesis
+const P_TUPLE = 0;
+const P_LOW = 1; // lambda, ternario y opacos de precedencia desconocida
+const P_OR = 1;
+const P_AND = 2;
+const P_NOT = 3;
+const P_CMP = 4;
+const P_ADD = 9;
+const P_MUL = 10;
+const P_UNARY = 11;
+const P_POW = 12;
+const P_PRIMARY = 14;
+const P_ATOM = 15;
+
+/** Contexto de posición: en la raíz de una sentencia vs. dentro de listas/argumentos. */
+const CTX_TOP = 0;
+const CTX_ITEM = 1;
+
+const BIN_PREC: Record<string, number> = {
+  '+': P_ADD,
+  '-': P_ADD,
+  '*': P_MUL,
+  '/': P_MUL,
+  '//': P_MUL,
+  '%': P_MUL,
+  '**': P_POW,
+};
+
+/** Precedencia de una expresión opaca, inferida de su texto. */
+function opaquePrec(text: string): number {
+  const t = text.trim();
+  if (/^\.\.\.$/.test(t)) return P_ATOM;
+  if (/^(lambda\b)/.test(t)) return P_LOW;
+  if (isBracketed(t)) return P_ATOM;
+  if (/^[A-Za-z_][\w]*$/.test(t) || /^[fFrRbBuU]*['"]/.test(t) && isSingleString(t)) return P_ATOM;
+  if (/:=/.test(t) && !isBracketed(t)) return P_NAMED;
+  return P_LOW;
+}
+
+/** ¿El texto es un único grupo `(...)`, `[...]` o `{...}`? (ignora strings) */
+function isBracketed(t: string): boolean {
+  const open = t[0];
+  const close = open === '(' ? ')' : open === '[' ? ']' : open === '{' ? '}' : null;
+  if (!close || t[t.length - 1] !== close) return false;
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i]!;
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (t.startsWith(quote, i)) {
+        i += quote.length - 1;
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = t.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
+      if (quote.length === 3) i += 2;
+      continue;
+    }
+    if (ch === '#') {
+      const nl = t.indexOf('\n', i);
+      if (nl < 0) return false;
+      i = nl;
+      continue;
+    }
+    if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) {
+      depth--;
+      if (depth === 0 && i !== t.length - 1) return false;
+    }
+  }
+  return depth === 0;
+}
+
+function isSingleString(t: string): boolean {
+  const m = /^[fFrRbBuU]*('''|"""|'|")/.exec(t);
+  if (!m) return false;
+  const q = m[1]!;
+  return t.endsWith(q) && t.indexOf(q, m[0].length) === t.length - q.length;
+}
+
+function prec(e: Expr): number {
+  switch (e.kind) {
+    case 'number':
+    case 'string':
+    case 'const':
+    case 'name':
+    case 'hole':
+    case 'list':
+    case 'dict':
+      return P_ATOM;
+    case 'call':
+    case 'method':
+    case 'attribute':
+    case 'subscript':
+    case 'slice':
+      return P_PRIMARY;
+    case 'binop':
+      return BIN_PREC[e.op]!;
+    case 'unary':
+      return P_UNARY;
+    case 'not':
+      return P_NOT;
+    case 'boolop':
+      return e.op === 'or' ? P_OR : P_AND;
+    case 'compare':
+      return P_CMP;
+    case 'tuple':
+      return e.items.length === 0 ? P_ATOM : P_TUPLE;
+    case 'opaque':
+      return opaquePrec(e.text);
+  }
+}
+
+/** Emite `e` agregando paréntesis si su precedencia es menor que `min`. */
+export function genExpr(e: Expr, min = CTX_TOP): string {
+  const s = genBare(e);
+  return prec(e) < min ? `(${s})` : s;
+}
+
+function items(es: Expr[]): string {
+  return es.map((x) => genExpr(x, CTX_ITEM)).join(', ');
+}
+
+function genBare(e: Expr): string {
+  switch (e.kind) {
+    case 'number':
+    case 'string':
+      return e.raw;
+    case 'const':
+      return e.value;
+    case 'name':
+      return e.id;
+    case 'hole':
+      return HOLE;
+    case 'binop': {
+      const p = BIN_PREC[e.op]!;
+      const rightAssoc = e.op === '**';
+      const l = genExpr(e.left, rightAssoc ? p + 1 : p);
+      const r = genExpr(e.right, rightAssoc ? p : p + 1);
+      return `${l} ${e.op} ${r}`;
+    }
+    case 'unary':
+      return `${e.op}${genExpr(e.operand, P_UNARY)}`;
+    case 'not':
+      return `not ${genExpr(e.operand, P_NOT)}`;
+    case 'boolop': {
+      const p = prec(e);
+      return e.values.map((v) => genExpr(v, p + 1)).join(` ${e.op} `);
+    }
+    case 'compare': {
+      let s = genExpr(e.left, P_CMP + 1);
+      e.ops.forEach((op, i) => {
+        s += ` ${op} ${genExpr(e.rest[i]!, P_CMP + 1)}`;
+      });
+      return s;
+    }
+    case 'call': {
+      const parts = [items(e.args), ...e.kwargs.map((k) => `${k.name}=${genExpr(k.value, CTX_ITEM)}`)];
+      return `${e.callee}(${parts.filter((x) => x !== '').join(', ')})`;
+    }
+    case 'method':
+      return `${primary(e.object)}.${e.method}(${items(e.args)})`;
+    case 'attribute':
+      return `${e.module}.${e.attr}`;
+    case 'subscript':
+      return `${primary(e.value)}[${genExpr(e.index, CTX_ITEM)}]`;
+    case 'slice': {
+      const lo = e.lower ? genExpr(e.lower, CTX_ITEM) : '';
+      const hi = e.upper ? genExpr(e.upper, CTX_ITEM) : '';
+      return `${primary(e.value)}[${lo}:${hi}]`;
+    }
+    case 'list':
+      return `[${items(e.items)}]`;
+    case 'dict':
+      return `{${e.entries.map((x) => `${genExpr(x.key, CTX_ITEM)}: ${genExpr(x.value, CTX_ITEM)}`).join(', ')}}`;
+    case 'tuple':
+      if (e.items.length === 0) return '()';
+      if (e.items.length === 1) return `${genExpr(e.items[0]!, CTX_ITEM)},`;
+      return items(e.items);
+    case 'opaque':
+      return e.text;
+  }
+}
+
+/** Objeto de un acceso `x.m()` / `x[i]`: un literal numérico necesita paréntesis. */
+function primary(e: Expr): string {
+  if (e.kind === 'number') return `(${e.raw})`;
+  return genExpr(e, P_PRIMARY);
+}
+
+function genTarget(t: Target): string {
+  return t.kind === 'name' ? t.id : `${primary(t.value)}[${genExpr(t.index, CTX_ITEM)}]`;
+}
+
+/** Valor de `return` / asignación: la tupla va sin paréntesis. */
+function topValue(e: Expr): string {
+  if (e.kind === 'tuple' && e.items.length > 0) return genBare(e);
+  return genExpr(e, CTX_TOP);
+}
+
+function withComment(line: string, c: string | undefined): string {
+  return c === undefined ? line : `${line}  ${c}`;
+}
+
+/** Cabecera de una sentencia compuesta o línea de una simple, sin sangría ni comentario. */
+export function genHeader(s: Stmt): string {
+  switch (s.kind) {
+    case 'expr': {
+      // Una sentencia que empieza con `[` va entre paréntesis: tree-sitter-python
+      // la pega a una asignación de tupla previa (ver `hasBareNewline`).
+      const e = genExpr(s.value, CTX_TOP);
+      return e.startsWith('[') ? `(${e})` : e;
+    }
+    case 'assign':
+      return `${s.targets.map(genTarget).join(', ')} = ${topValue(s.value)}`;
+    case 'aug_assign':
+      return `${genTarget(s.target)} ${s.op} ${topValue(s.value)}`;
+    case 'if':
+      return `if ${genExpr(s.clauses[0]!.test)}:`;
+    case 'while':
+      return `while ${genExpr(s.test)}:`;
+    case 'for':
+      return `for ${s.targets.join(', ')} in ${genExpr(s.iter)}:`;
+    case 'def':
+      return `def ${s.name}(${s.params.join(', ')}):`;
+    case 'return':
+      return s.value ? `return ${topValue(s.value)}` : 'return';
+    case 'break':
+    case 'continue':
+    case 'pass':
+      return s.kind;
+    case 'import':
+      return `import ${s.module}`;
+    case 'comment':
+      return s.text;
+    case 'opaque':
+      return s.lines[0]!;
+  }
+}
+
+export interface GenOptions {
+  /** Omitir las líneas en blanco previas (para parches de una sentencia). */
+  noLeadingBlank?: boolean;
+}
+
+/** Líneas de una sentencia con la sangría `indent`. */
+export function genStmtLines(s: Stmt, indent: string, opts: GenOptions = {}): string[] {
+  const out: string[] = [];
+  if (!opts.noLeadingBlank) for (let i = 0; i < (s.blankBefore ?? 0); i++) out.push('');
+  // Comentarios internos de expresiones multilínea: en líneas propias antes
+  // de la sentencia, para conservar el orden de la lista de comentarios.
+  for (const c of s.inner ?? []) out.push(indent + c);
+  const inner = indent + INDENT;
+  const body = (b: Stmt[], needsStmt = true) => {
+    if (needsStmt && !b.some((x) => x.kind !== 'comment')) out.push(inner + '...');
+    b.forEach((x) => out.push(...genStmtLines(x, inner)));
+  };
+  switch (s.kind) {
+    case 'if':
+      s.clauses.forEach((c, i) => {
+        const head = i === 0 ? genHeader(s) : `elif ${genExpr(c.test)}:`;
+        out.push(withComment(indent + head, i === 0 ? s.trailing : c.headerComment));
+        body(c.body);
+      });
+      if (s.orelse) {
+        out.push(withComment(indent + 'else:', s.elseComment));
+        body(s.orelse);
+      }
+      break;
+    case 'while':
+    case 'for':
+      out.push(withComment(indent + genHeader(s), s.trailing));
+      body(s.body);
+      break;
+    case 'def':
+      out.push(withComment(indent + genHeader(s), s.trailing));
+      if (s.doc !== null) out.push(inner + s.doc);
+      body(s.body, s.doc === null);
+      break;
+    case 'opaque':
+      s.lines.forEach((l, i) => {
+        if (i === 0) out.push(indent + l);
+        else if (s.verbatim[i] || l === '') out.push(l);
+        else out.push(indent + l);
+      });
+      if (s.trailing !== undefined) out[out.length - 1] += `  ${s.trailing}`;
+      break;
+    default:
+      out.push(withComment(indent + genHeader(s), s.trailing));
+  }
+  return out;
+}
+
+export function generate(mod: Module): string {
+  const lines = mod.body.flatMap((s, i) =>
+    genStmtLines(s, '', i === 0 ? { noLeadingBlank: true } : {}),
+  );
+  return lines.length ? lines.join('\n') + '\n' : '';
+}
