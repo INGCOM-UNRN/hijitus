@@ -4,12 +4,17 @@ This file provides guidance to Programming Agents when working with code in this
 
 ## Estado del repositorio
 
-Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya existe el núcleo de sincronización en `src/sync/`, sin Blockly. Todavía no hay UI, runtime ni linter.
+Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya hay núcleo de sincronización (`src/sync/`), set de bloques (`src/blocks/`) y una página prototipo con CodeMirror + Blockly (`src/app/`). Todavía no hay runtime (Pyodide), persistencia ni linter.
+
+Pendiente conocido: el redibujo de bloques es completo (`render()` en `src/app/main.ts`). En un programa de unas 300 líneas tarda unos 450 ms, contra el objetivo de < 50 ms de §6.1. El siguiente paso es redibujar solo los subárboles que cambiaron (§2.4).
 
 ## Comandos
 
-- `npm test`: toda la suite (Vitest, entorno Node). Requiere `python3` en el PATH: los tests usan CPython como juez de equivalencia.
+- `npm run dev`: servidor de desarrollo de Vite (la página está en `index.html`).
+- `npm run build`: chequeo de tipos y build estático en `dist/`.
+- `npm test`: suite unitaria (Vitest, entorno Node). Requiere `python3` en el PATH, porque los tests usan CPython como juez de equivalencia.
 - `npx vitest run test/sync.test.ts`: un archivo. Con `-t "<nombre>"` corre un test individual.
+- `npm run test:e2e`: pruebas en Chrome sin interfaz (`playwright-core` con `/usr/bin/google-chrome`, o `CHROME_PATH`). Levantan el servidor de Vite y manejan la página a través de `window.__hijitus`, que solo existe en desarrollo. Con `E2E_SCREENSHOT=<ruta.png>` guardan una captura.
 - `npm run typecheck`: `tsc --noEmit` (modo estricto con `noUncheckedIndexedAccess` y `exactOptionalPropertyTypes`).
 - `PBT_CASES=10000 PBT_SEED=<n> npx vitest run test/property.test.ts`: pruebas basadas en propiedades con la cantidad de casos de CI (por defecto se corren 1000).
 
@@ -23,6 +28,10 @@ Los nombres siguen el contrato de SPEC §1.2:
 - `src/sync/generate.ts` (`G`): modelo → texto canónico. Los paréntesis se reconstruyen por precedencia: `B` descarta los `parenthesized_expression`, salvo los que cambian el AST (un `boolop` anidado del mismo operador, comparaciones anidadas).
 - `src/sync/reconcile.ts`: LCS sobre `tipo:hash(cabecera canónica)` y emparejamiento por tipo dentro de cada hueco.
 - `src/sync/patch.ts`: parche de una sentencia, con la forma `{from, to, insert}` de una transacción de CodeMirror.
+- `src/sync/print.ts`: imprime un workspace reutilizando el texto original de toda sentencia que no cambió (re-sangrada si cambió de nivel), y `minimalChange` reduce eso a una sola transacción. Es lo que usa la edición desde bloques para todo: campos, mover, borrar y crear. Invariante: `printModule(B(P(s)), s) === s`.
+- `src/blocks/convert.ts`: modelo ⇄ JSON de serialización de Blockly. Es puro y se prueba en Node. Lo que Blockly no muestra viaja en `extraState.meta`, y el comentario final se muestra como ícono de comentario. Los IDs de las expresiones derivan del de su sentencia (`<id>~<input>`).
+- `src/blocks/defs.ts`: el set de bloques `py_*`. Los bloques de forma variable guardan la forma en `extraState`, se reconstruyen con `rebuild()` y avisan con `onShapeChange`, porque Blockly no emite un evento para eso.
+- `src/app/main.ts`: une las piezas. Texto → bloques con debounce de 300 ms y ventana de error de 600 ms. Bloques → texto con `printModule`, un re-parseo inmediato y redibujo solo si el texto normalizó algo. Ctrl+Z en Blockly usa el historial de CodeMirror.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
 - `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.
 
