@@ -1,0 +1,22 @@
+{
+  "name": "hijitus",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "blockly": "^13.5.0",
+    "tree-sitter-python": "^0.25.0",
+    "web-tree-sitter": "^0.27.2"
+  }
+}
