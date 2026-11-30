@@ -29,6 +29,7 @@ import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { Storage } from './storage.js';
+import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, readOnlyExtension, runMarks, setBreakpoint } from './debugui.js';
 import { Runner, type RunState } from './run.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
@@ -728,6 +729,30 @@ document.getElementById('open')!.addEventListener('change', async (e) => {
   // Un archivo de afuera puede ser de un tercero: se ejecuta aislado (§5).
   await setExternal(true);
   view.focus();
+});
+
+// ------------------------------------------------------------------ formatear (SPEC §2.2)
+
+const formatButton = document.getElementById('format') as HTMLButtonElement;
+formatButton.addEventListener('click', async () => {
+  if (sessionLocked) return;
+  const text = view.state.doc.toString();
+  formatButton.disabled = true;
+  const prev = formatButton.textContent;
+  formatButton.textContent = 'Formateando…';
+  try {
+    const formatted = await formatPython(text);
+    // Si el texto cambió mientras se cargaba ruff, no se pisa la edición.
+    if (view.state.doc.toString() !== text) return;
+    const change = minimalChange(text, formatted);
+    // Es una edición normal: se puede deshacer y se sincroniza con los bloques.
+    if (change) view.dispatch({ changes: change, userEvent: 'format' });
+  } catch (err) {
+    status([{ text: `No se puede formatear: el programa tiene errores de sintaxis. (${String(err).split('\n')[0]})`, cls: 'error' }]);
+  } finally {
+    formatButton.disabled = false;
+    formatButton.textContent = prev;
+  }
 });
 
 // ------------------------------------------------------------------ cambio de tema

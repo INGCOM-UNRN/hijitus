@@ -329,6 +329,31 @@ describe('IDE en el navegador', () => {
     expect(await blockTypes()).toContain('py_assign');
   });
 
+  it('Formatear aplica ruff format a pedido y se puede deshacer (§2.2)', async () => {
+    const messy = "x=[1,2 ,3]\ndef f( a ):\n  return a*2\nprint( f(x [0]) )\n";
+    await page.evaluate((t) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } });
+    }, messy);
+    await settle();
+    await page.click('#format');
+    await page.waitForFunction(() => (document.getElementById('format') as HTMLButtonElement).textContent === 'Formatear', null, { timeout: 60_000 });
+    expect(await text()).toBe('x = [1, 2, 3]\n\n\ndef f(a):\n    return a * 2\n\n\nprint(f(x[0]))\n');
+    await settle();
+    expect(await blockTypes()).toContain('py_def');
+    // Ctrl+Z en el editor vuelve al texto anterior.
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('Control+z');
+    expect(await text()).toBe(messy);
+    // Con errores de sintaxis no formatea y lo dice.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'if x\n' } });
+    });
+    await page.click('#format');
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.includes('No se puede formatear'));
+  });
+
   it('abrir y descargar un .py', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });

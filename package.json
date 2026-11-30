@@ -22,6 +22,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@astral-sh/ruff-wasm-web": "^0.17.6",
     "@blockly/field-multilineinput": "^13.5.0",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-python": "^6.2.1",
