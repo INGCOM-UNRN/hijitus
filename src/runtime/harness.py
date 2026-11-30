@@ -1,0 +1,307 @@
+"""Arnés de ejecución y depuración de hijitus (SPEC §4).
+
+Corre dentro del Worker de Pyodide. El código del alumno se compila con el
+nombre de archivo `<alumno>` y todo filtro de frames usa ese nombre (§4.1).
+
+- RUN sin breakpoints: no se activa ningún evento de `sys.monitoring`.
+- RUN con breakpoints: solo `LINE`; cada línea sin breakpoint devuelve
+  `DISABLE` la primera vez, así que el costo es casi nulo después.
+- DEBUG: `LINE`, `PY_START` y `PY_RETURN` en el código del alumno.
+
+La pausa la implementa `_hijitus_js.pause`, que bloquea el Worker en
+`Atomics.wait` hasta que la UI escribe un comando en memoria compartida.
+"""
+
+import builtins
+import json
+import sys
+import traceback
+import types
+
+import _hijitus_js as host
+
+FILENAME = "<alumno>"
+mon = sys.monitoring
+TOOL = mon.DEBUGGER_ID
+E = mon.events
+
+# Comandos (ver protocol.ts)
+STEP_INTO, STEP_OVER, STEP_OUT, CONTINUE, STOP = 1, 2, 3, 4, 5
+
+
+class Detenido(BaseException):
+    """Corte limpio pedido por la UI (§4.6). Hereda de BaseException para que
+    un `except Exception:` del alumno no lo atrape."""
+
+
+class _State:
+    def __init__(self, mode, breakpoints, limits):
+        self.mode = mode
+        self.breakpoints = set(breakpoints)
+        self.limits = limits
+        self.cmd = STEP_INTO if mode == "debug" else CONTINUE
+        self.depth = 0
+        self.seq = 0
+
+
+_state = None
+
+
+# ------------------------------------------------------------------ frames y posiciones
+
+
+def _student_frames(frame):
+    out = []
+    while frame is not None:
+        if frame.f_code.co_filename == FILENAME:
+            out.append(frame)
+        frame = frame.f_back
+    return out
+
+
+def _position(code, lasti, line):
+    """Posición PEP 657 de la instrucción `lasti` (columnas en bytes UTF-8)."""
+    try:
+        positions = list(code.co_positions())
+        p = positions[lasti // 2]
+        if p[0] is not None:
+            return {"line": p[0], "endLine": p[1], "col": p[2], "endCol": p[3]}
+    except Exception:
+        pass
+    return {"line": line, "endLine": line, "col": None, "endCol": None}
+
+
+# ------------------------------------------------------------------ inspector (§4.7)
+
+
+class _Snapshot:
+    def __init__(self, limits):
+        self.depth = limits["depth"]
+        self.items = limits["items"]
+        self.chars = limits["chars"]
+        self.budget = limits["totalBytes"]
+        self.seen = set()
+        self.truncated = False
+
+    def _spend(self, n):
+        self.budget -= n
+        if self.budget < 0:
+            self.truncated = True
+        return self.budget >= 0
+
+    def value(self, v, depth=0):
+        if v is None:
+            return {"t": "none", "v": "None"}
+        if isinstance(v, bool):
+            return {"t": "bool", "v": repr(v)}
+        if isinstance(v, int):
+            s = repr(v) if v.bit_length() < 4000 else "<entero muy grande>"
+            self._spend(len(s))
+            return {"t": "int", "v": s}
+        if isinstance(v, float):
+            return {"t": "float", "v": repr(v)}
+        if isinstance(v, str):
+            cut = len(v) > self.chars
+            s = v[: self.chars]
+            self._spend(len(s) + 8)
+            out = {"t": "str", "v": s}
+            if cut:
+                out["cut"] = True
+                self.truncated = True
+            return out
+        if isinstance(v, (list, tuple, dict, set, frozenset)):
+            kind = {list: "list", tuple: "tuple", dict: "dict"}.get(type(v), "set")
+            oid = id(v)
+            # Segunda aparición (alias o ciclo): solo la referencia.
+            if oid in self.seen:
+                return {"t": "ref", "id": oid, "of": kind}
+            self.seen.add(oid)
+            if depth >= self.depth or not self._spend(16):
+                self.truncated = True
+                return {"t": kind, "id": oid, "items": [], "cut": len(v)}
+            items = []
+            source = v.items() if isinstance(v, dict) else v
+            for i, x in enumerate(source):
+                if i >= self.items or self.budget < 0:
+                    self.truncated = True
+                    break
+                if isinstance(v, dict):
+                    items.append([self.value(x[0], depth + 1), self.value(x[1], depth + 1)])
+                else:
+                    items.append(self.value(x, depth + 1))
+            out = {"t": kind, "id": oid, "items": items}
+            if len(items) < len(v):
+                out["cut"] = len(v) - len(items)
+            return out
+        if isinstance(v, types.FunctionType):
+            return {"t": "func", "v": f"función {v.__name__}"}
+        if isinstance(v, types.ModuleType):
+            return {"t": "module", "v": f"módulo {v.__name__}"}
+        try:
+            r = repr(v)
+        except Exception:
+            r = f"<{type(v).__name__}>"
+        return {"t": "other", "v": r[: self.chars]}
+
+
+def _visible_vars(frame, is_module):
+    ns = frame.f_globals if is_module else frame.f_locals
+    out = []
+    for name, v in ns.items():
+        # Se ocultan módulos, builtins, dunders y objetos del arnés (§4.7).
+        if name.startswith("__") or isinstance(v, types.ModuleType) or v is builtins:
+            continue
+        out.append((name, v))
+    return out
+
+
+def _stack(frame, limits):
+    snap = _Snapshot(limits)
+    frames = []
+    for f in _student_frames(frame):
+        is_module = f.f_code.co_name == "<module>"
+        frames.append(
+            {
+                "name": "<módulo>" if is_module else f.f_code.co_name,
+                "line": f.f_lineno,
+                "vars": [[n, snap.value(v)] for n, v in _visible_vars(f, is_module)],
+            }
+        )
+    return frames, snap
+
+
+# ------------------------------------------------------------------ pausa
+
+
+def _pause(reason, frame, pos, return_value=None):
+    st = _state
+    st.seq += 1
+    frames, snap = _stack(frame, st.limits)
+    msg = {"type": "paused", "seq": st.seq, "reason": reason, "pos": pos, "stack": frames, "truncated": snap.truncated}
+    if return_value is not None:
+        msg["returnValue"] = snap.value(return_value[0])
+    cmd = host.pause(json.dumps(msg), st.seq)
+    if cmd == STOP:
+        raise Detenido()
+    st.cmd = cmd
+    st.depth = len(_student_frames(frame))
+
+
+def _on_line(code, line):
+    if code.co_filename != FILENAME:
+        return mon.DISABLE
+    st = _state
+    frame = sys._getframe(1)
+    is_bp = line in st.breakpoints
+    if st.mode == "run" and not is_bp:
+        return mon.DISABLE
+    depth = len(_student_frames(frame))
+    cmd = st.cmd
+    if is_bp and cmd == CONTINUE:
+        reason = "breakpoint"
+    elif cmd == STEP_INTO or (cmd == STEP_OVER and depth <= st.depth) or (cmd == STEP_OUT and depth < st.depth):
+        reason = "step"
+    elif is_bp:
+        reason = "breakpoint"
+    else:
+        return None
+    _pause(reason, frame, _position(code, frame.f_lasti, line))
+    return None
+
+
+def _on_return(code, offset, retval):
+    if code.co_filename != FILENAME:
+        return mon.DISABLE
+    if code.co_name == "<module>":
+        return None
+    st = _state
+    frame = sys._getframe(1)
+    depth = len(_student_frames(frame))
+    cmd = st.cmd
+    # Pausa extra al retornar, mostrando el valor devuelto (§4.2).
+    if cmd == STEP_INTO or (cmd in (STEP_OVER, STEP_OUT) and depth <= st.depth):
+        _pause("return", frame, _position(code, offset, frame.f_lineno), (retval,))
+    return None
+
+
+def _on_start(code, offset):
+    if code.co_filename != FILENAME:
+        return mon.DISABLE
+    return None
+
+
+# ------------------------------------------------------------------ entrada
+
+
+def _input(prompt=""):
+    prompt = str(prompt)
+    sys.stdout.write(prompt)
+    sys.stdout.flush()
+    text = host.read_input(prompt)
+    if text is None:
+        raise Detenido()
+    return text
+
+
+# ------------------------------------------------------------------ ejecución
+
+
+def _error_info(e):
+    """Último frame `<alumno>` del traceback y la subexpresión que falló (§4.8)."""
+    tb = e.__traceback__
+    last = None
+    while tb is not None:
+        if tb.tb_frame.f_code.co_filename == FILENAME:
+            last = tb
+        tb = tb.tb_next
+    pos = _position(last.tb_frame.f_code, last.tb_lasti, last.tb_lineno) if last else None
+    lines = [
+        ln
+        for ln in traceback.format_exception(type(e), e, e.__traceback__)
+        if 'File "<alumno>"' in ln or not ln.startswith("  File ")
+    ]
+    return {"type": type(e).__name__, "message": str(e), "pos": pos, "traceback": "".join(lines)}
+
+
+def run(src, mode, breakpoints_json, limits_json):
+    global _state
+    _state = _State(mode, json.loads(breakpoints_json), json.loads(limits_json))
+    try:
+        code = compile(src, FILENAME, "exec")
+    except SyntaxError as e:
+        pos = {"line": e.lineno or 1, "endLine": e.end_lineno or e.lineno or 1, "col": None, "endCol": None}
+        return json.dumps(
+            {"status": "error", "error": {"type": "SyntaxError", "message": e.msg, "pos": pos, "traceback": "".join(traceback.format_exception_only(e))}}
+        )
+    ns = {"__name__": "__main__", "__builtins__": builtins}
+    events = 0
+    if mode == "debug":
+        events = E.LINE | E.PY_START | E.PY_RETURN
+    elif _state.breakpoints:
+        events = E.LINE
+    if events:
+        mon.use_tool_id(TOOL, "hijitus")
+        mon.register_callback(TOOL, E.LINE, _on_line)
+        mon.register_callback(TOOL, E.PY_RETURN, _on_return)
+        mon.register_callback(TOOL, E.PY_START, _on_start)
+        mon.set_events(TOOL, events)
+    old_input = builtins.input
+    builtins.input = _input
+    try:
+        exec(code, ns)
+        result = {"status": "ok"}
+    except (Detenido, KeyboardInterrupt):
+        result = {"status": "stopped"}
+    except BaseException as e:  # noqa: BLE001 — se reporta cualquier error del alumno
+        result = {"status": "error", "error": _error_info(e)}
+    finally:
+        builtins.input = old_input
+        if events:
+            mon.set_events(TOOL, 0)
+            for ev in (E.LINE, E.PY_RETURN, E.PY_START):
+                mon.register_callback(TOOL, ev, None)
+            mon.restart_events()
+            mon.free_tool_id(TOOL)
+        sys.stdout.flush()
+        sys.stderr.flush()
+    return json.dumps(result)

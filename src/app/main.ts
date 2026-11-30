@@ -28,6 +28,8 @@ import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { Storage } from './storage.js';
+import { modeAAvailable, Runtime } from '../runtime/host.js';
+import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
 import { toBlocks } from '../sync/toBlocks.js';
 
@@ -135,10 +137,10 @@ setInteriorFn(stringInteriorLines);
 const ws = Blockly.inject('blocks', {
   toolbox,
   renderer: 'zelos',
-  trashcan: true,
-  zoom: { controls: true, wheel: true, startScale: 0.8 },
   // Medios desde el mismo origen: con COEP no se pueden cargar de otro (§3.2).
   media: '/blockly-media/',
+  trashcan: true,
+  zoom: { controls: true, wheel: true, startScale: 0.8 },
   move: { scrollbars: true, drag: true, wheel: false },
 });
 
@@ -523,5 +525,6 @@ if (import.meta.env?.DEV) {
     snapshot: () => ({ blocks: JSON.stringify(strip(workspaceModel())), text: JSON.stringify(strip(model)) }),
     stats: () => renderer.lastStats(),
     versions: () => storage?.versions(PROJECT) ?? Promise.resolve([]),
+    runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
   };
 }

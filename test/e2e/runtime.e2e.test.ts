@@ -1,0 +1,306 @@
+/**
+ * F0(b): pausa con Atomics.wait + sys.monitoring en Pyodide (SPEC §7.1, §4).
+ * Maneja el runtime a través de `window.__hijitus.runtime` (solo en desarrollo).
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { chromium, type Browser, type Page } from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+const errors: string[] = [];
+
+beforeAll(async () => {
+  server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
+  await server.listen();
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  page = await browser.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(server.resolvedUrls!.local[0]!);
+  await page.waitForFunction(() => (window as any).__hijitus?.runtime);
+  // Un runtime de prueba (sin reserva, salvo en el test de Stop) que registra todos los eventos.
+  await page.evaluate(async () => {
+    const { Runtime } = (window as any).__hijitus.runtime;
+    const rt = new Runtime('/pyodide/', { reserve: true });
+    const w = window as any;
+    w.rt = rt;
+    w.events = [];
+    w.times = [];
+    rt.on((e: any) => {
+      w.events.push(e);
+      w.times.push(performance.now());
+    });
+    w.ready = await rt.ready;
+  });
+}, 120_000);
+
+// Cada test deja el runtime libre aunque falle a mitad de una ejecución.
+afterEach(async () => {
+  await page.evaluate(async () => {
+    const w = window as any;
+    if (w.rt.isRunning) w.rt.stop();
+    await new Promise<void>((res) => {
+      const t = setInterval(() => {
+        if (!w.rt.isRunning) {
+          clearInterval(t);
+          res();
+        }
+      }, 20);
+    });
+    await w.rt.ready;
+  });
+});
+
+afterAll(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+/** Espera el próximo evento de tipo `type` a partir del índice `from`. */
+async function waitEvent(type: string, from: number): Promise<{ e: any; i: number }> {
+  const handle = await page.waitForFunction(
+    ([t, f]) => {
+      const ev = (window as any).events as any[];
+      for (let i = f as number; i < ev.length; i++) if (ev[i].type === t) return { e: ev[i], i };
+      return null;
+    },
+    [type, from],
+    { timeout: 20_000 },
+  );
+  return (await handle.jsonValue()) as { e: any; i: number };
+}
+const count = () => page.evaluate(() => (window as any).events.length as number);
+const start = (code: string, mode: 'run' | 'debug', bps: number[] = []) =>
+  page.evaluate(([c, m, b]) => (window as any).rt.start(c, m, b), [code, mode, bps] as const);
+const cmd = (name: string) => page.evaluate((n) => (window as any).rt.command((window as any).__hijitus.runtime.Cmd[n]), name);
+const output = (from: number) =>
+  page.evaluate((f) => ((window as any).events as any[]).slice(f).filter((e) => e.type === 'stdout').map((e) => e.text).join(''), from);
+
+describe('runtime en Pyodide (Modo A)', () => {
+  it('la página está aislada y Pyodide trae Python >= 3.12', async () => {
+    expect(await page.evaluate(() => (window as any).__hijitus.runtime.modeAAvailable())).toBe(true);
+    const ready = await page.evaluate(() => (window as any).ready);
+    const [maj, min] = ready.python.split('.').map(Number);
+    expect(maj * 100 + min).toBeGreaterThanOrEqual(312);
+    console.log(`Pyodide listo en ${Math.round(ready.ms)} ms (Python ${ready.python})`);
+  });
+
+  it('RUN: salida y fin normal', async () => {
+    const n = await count();
+    await start('for i in range(3):\n    print(i, "ñ")\n', 'run');
+    const f = await waitEvent('finished', n);
+    expect(f.e.status).toBe('ok');
+    expect(await output(n)).toBe('0 ñ\n1 ñ\n2 ñ\n');
+  });
+
+  it('input() síncrono con Atomics.wait', async () => {
+    const n = await count();
+    await start('nombre = input("¿Nombre? ")\nprint("hola", nombre)\n', 'run');
+    const req = await waitEvent('input_request', n);
+    expect(req.e.prompt).toBe('¿Nombre? ');
+    await page.evaluate(() => (window as any).rt.provideInput('Ñandú 🐍'));
+    await waitEvent('finished', req.i);
+    expect(await output(n)).toBe('¿Nombre? hola Ñandú 🐍\n');
+  });
+
+  it('DEBUG: Step Into / Over / Out, pausa al retornar con el valor, y variables', async () => {
+    const code = [
+      'def doble(x):', //             1
+      '    y = x * 2', //             2
+      '    return y', //              3
+      '', //                          4
+      'a = [1, 2]', //                5
+      'b = a', //                     6
+      'c = doble(3)', //              7
+      'print(c)', //                  8
+    ].join('\n');
+    const n = await count();
+    await start(code, 'debug');
+    const lines: [string, number][] = [];
+    let at = n;
+    const pauseAt = async () => {
+      const p = await waitEvent('paused', at);
+      at = p.i + 1;
+      lines.push([p.e.reason, p.e.pos.line]);
+      return p.e;
+    };
+    await pauseAt(); //                                  línea 1 (def)
+    await cmd('STEP_OVER');
+    await pauseAt(); //                                  línea 5
+    await cmd('STEP_OVER');
+    await pauseAt(); //                                  línea 6
+    await cmd('STEP_OVER');
+    const p7 = await pauseAt(); //                       línea 7: a y b son la misma lista
+    const vars = Object.fromEntries(p7.stack[0].vars);
+    expect(vars.a.t).toBe('list');
+    expect(vars.b).toEqual({ t: 'ref', id: vars.a.id, of: 'list' });
+    await cmd('STEP_INTO');
+    const p2 = await pauseAt(); //                       línea 2, dentro de doble
+    expect(p2.stack.map((f: any) => f.name)).toEqual(['doble', '<módulo>']);
+    await cmd('STEP_OVER');
+    await pauseAt(); //                                  línea 3
+    await cmd('STEP_OVER');
+    const ret = await pauseAt(); //                      retorno con valor 6
+    expect(ret.reason).toBe('return');
+    expect(ret.returnValue).toEqual({ t: 'int', v: '6' });
+    await cmd('STEP_OVER');
+    // CPython no emite otro LINE al volver a la mitad de la línea 7.
+    await pauseAt(); //                                  línea 8
+    await cmd('CONTINUE');
+    const f = await waitEvent('finished', at);
+    expect(f.e.status).toBe('ok');
+    expect(lines).toEqual([
+      ['step', 1], ['step', 5], ['step', 6], ['step', 7], ['step', 2], ['step', 3],
+      ['return', 3], ['step', 8],
+    ]);
+  });
+
+  it('Step Out sale de la función', async () => {
+    const code = 'def f():\n    a = 1\n    b = 2\n    return a + b\n\nr = f()\nprint(r)\n';
+    const n = await count();
+    await start(code, 'debug', [2]);
+    let p = await waitEvent('paused', n); // línea 1
+    await cmd('CONTINUE');
+    p = await waitEvent('paused', p.i + 1); // breakpoint en 2
+    expect([p.e.reason, p.e.pos.line]).toEqual(['breakpoint', 2]);
+    await cmd('STEP_OUT');
+    p = await waitEvent('paused', p.i + 1); // retorno de f
+    expect(p.e.reason).toBe('return');
+    await cmd('STEP_OUT');
+    p = await waitEvent('paused', p.i + 1); // siguiente línea del módulo (no hay otro LINE en la 6)
+    expect(p.e.pos.line).toBe(7);
+    await cmd('CONTINUE');
+    await waitEvent('finished', p.i);
+  });
+
+  it('RUN con breakpoints pausa solo en ellos', async () => {
+    const n = await count();
+    await start('s = 0\nfor i in range(1000):\n    s += i\nprint(s)\n', 'run', [4]);
+    const p = await waitEvent('paused', n);
+    expect([p.e.reason, p.e.pos.line]).toEqual(['breakpoint', 4]);
+    expect(Object.fromEntries(p.e.stack[0].vars).s).toEqual({ t: 'int', v: '499500' });
+    await cmd('CONTINUE');
+    await waitEvent('finished', p.i);
+  });
+
+  it('posiciones PEP 657 en bytes se convierten a UTF-16 con tildes y emojis', async () => {
+    const line = 'señal = "🐍" + lista[ñ]';
+    const n = await count();
+    await start(`lista = [1]\nñ = 0\n${line}\n`, 'run');
+    const f = await waitEvent('finished', n);
+    expect(f.e.status).toBe('error');
+    expect(f.e.error.type).toBe('TypeError');
+    const { line: l, col, endCol } = f.e.error.pos;
+    expect(l).toBe(3);
+    const [from, to] = await page.evaluate(
+      ([t, c, e]) => {
+        const conv = (window as any).__hijitus.runtime.byteColToUtf16;
+        return [conv(t, c), conv(t, e)];
+      },
+      [line, col, endCol] as const,
+    );
+    // La subexpresión que falló: `"🐍" + lista[ñ]`.
+    expect(line.slice(from, to)).toBe('"🐍" + lista[ñ]');
+  });
+
+  it('error en tiempo de ejecución: último frame <alumno>, traceback sin el arnés', async () => {
+    const n = await count();
+    await start('def f(l):\n    return l[3]\n\nf([1, 2])\n', 'run');
+    const f = await waitEvent('finished', n);
+    expect(f.e.error.type).toBe('IndexError');
+    expect(f.e.error.pos.line).toBe(2);
+    expect(f.e.error.traceback).toContain('File "<alumno>", line 2');
+    expect(f.e.error.traceback).not.toContain('hijitus');
+  });
+
+  it('recursión infinita da RecursionError y el intérprete sigue vivo', async () => {
+    let n = await count();
+    await start('def f(n):\n    return f(n + 1)\n\nf(0)\n', 'run');
+    let f = await waitEvent('finished', n);
+    expect(f.e.error.type).toBe('RecursionError');
+    n = await count();
+    await start('print("sigo")\n', 'run');
+    f = await waitEvent('finished', n);
+    expect(f.e.status).toBe('ok');
+  });
+
+  it('Stop en pausa, en input() y corriendo (interrupt buffer)', async () => {
+    const stopAndWait = async (from: number) => {
+      const t0 = Date.now();
+      await page.evaluate(() => (window as any).rt.stop());
+      const f = await waitEvent('finished', from);
+      return { status: f.e.status, ms: Date.now() - t0 };
+    };
+    let n = await count();
+    await start('x = 1\ny = 2\n', 'debug');
+    let p = await waitEvent('paused', n);
+    expect(await stopAndWait(p.i)).toMatchObject({ status: 'stopped' });
+
+    n = await count();
+    await start('input()\n', 'run');
+    p = await waitEvent('input_request', n);
+    expect(await stopAndWait(p.i)).toMatchObject({ status: 'stopped' });
+
+    n = await count();
+    await start('while True:\n    pass\n', 'run');
+    await page.waitForTimeout(300);
+    const r = await stopAndWait(n);
+    expect(r.status).toBe('stopped');
+    expect(r.ms).toBeLessThan(1500); // §6.1: Stop < 1,5 s en el peor caso
+  });
+
+  it('Stop con `except:` del alumno: terminate() y se promueve el Worker de reserva', async () => {
+    // La reserva se precarga en segundo plano después del Worker activo (unos segundos).
+    await page.waitForFunction(() => (window as any).rt.reserveState === 'ready', null, { timeout: 30_000 });
+    const n = await count();
+    // El bucle interno está dentro del try: atrapa el KeyboardInterrupt y sigue.
+    await start('while True:\n    try:\n        while True:\n            pass\n    except BaseException:\n        pass\n', 'run');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      const w = window as any;
+      w.tStop = performance.now();
+      w.rt.stop();
+    });
+    const r = await waitEvent('restarted', n);
+    expect(r.e.reason).toContain('1 s');
+    // El reemplazo ya estaba cargado: listo para ejecutar enseguida (§6.1: < 1,5 s).
+    const { ready, preloaded } = await page.evaluate(async (i) => {
+      const w = window as any;
+      // ¿El reemplazo ya estaba cargado? (su `ready` resuelve sin esperar)
+      const preloaded = await Promise.race([w.rt.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 0))]);
+      return { ready: w.times[i] - w.tStop, preloaded };
+    }, r.i);
+    console.log(`Stop con terminate() + Worker de reserva: listo en ${Math.round(ready)} ms`);
+    expect(preloaded).toBe(true);
+    const m = await count();
+    await start('print("de nuevo")\n', 'run');
+    const f = await waitEvent('finished', m);
+    expect(f.e.status).toBe('ok');
+    expect(ready).toBeLessThan(1500);
+  });
+
+  it('latencia de un paso del depurador (§6.1: < 100 ms en Modo A)', async () => {
+    const code = Array.from({ length: 40 }, (_, i) => `v${i} = ${i}`).join('\n');
+    const n = await count();
+    await start(code, 'debug');
+    let p = await waitEvent('paused', n);
+    const times: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      // Del comando a la llegada de la pausa, medido dentro de la página.
+      await page.evaluate(() => {
+        const w = window as any;
+        w.t0 = performance.now();
+        w.rt.command(w.__hijitus.runtime.Cmd.STEP_OVER);
+      });
+      p = await waitEvent('paused', p.i + 1);
+      times.push(await page.evaluate((i0) => (window as any).times[i0] - (window as any).t0, p.i));
+    }
+    await page.evaluate(() => (window as any).rt.stop());
+    const sorted = [...times].sort((a, b) => a - b);
+    const p95 = sorted[Math.floor(sorted.length * 0.95) - 1]!;
+    console.log(`paso del depurador (comando → pausa en la UI): p95 ${p95.toFixed(2)} ms`);
+    expect(p95).toBeLessThan(100);
+    expect(errors).toEqual([]);
+  });
+});

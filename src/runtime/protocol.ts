@@ -1,0 +1,152 @@
+/**
+ * Protocolo entre la UI y el Worker de ejecución (SPEC §4.5).
+ *
+ * Los mensajes van por `postMessage`; los comandos de control (paso, seguir,
+ * detener) y la respuesta a `input()` van por memoria compartida, porque el
+ * Worker está bloqueado en `Atomics.wait` mientras espera (Modo A, §3.2).
+ */
+
+export type RunMode = 'run' | 'debug';
+
+/** Comandos de control (UI → Worker por memoria compartida). */
+export const Cmd = {
+  NONE: 0,
+  STEP_INTO: 1,
+  STEP_OVER: 2,
+  STEP_OUT: 3,
+  CONTINUE: 4,
+  STOP: 5,
+  /** Respuesta a `input()`: el texto está en el buffer de entrada. */
+  INPUT: 6,
+} as const;
+export type CmdCode = (typeof Cmd)[keyof typeof Cmd];
+
+/** Disposición de la memoria de control: Int32Array. */
+export const CTRL = {
+  /** 0 = el Worker espera; 1 = hay un comando listo. */
+  FLAG: 0,
+  CMD: 1,
+  SEQ: 2,
+  /** Largo en bytes del texto de entrada. */
+  INPUT_LEN: 3,
+  SIZE: 4,
+} as const;
+
+export const INPUT_BYTES = 64 * 1024;
+
+/** Límites de serialización del inspector (SPEC §4.7). */
+export interface Limits {
+  depth: number;
+  items: number;
+  chars: number;
+  totalBytes: number;
+}
+export const DEFAULT_LIMITS: Limits = { depth: 3, items: 100, chars: 200, totalBytes: 64 * 1024 };
+
+/** Posición de CPython: líneas 1-based, columnas 0-based en bytes UTF-8 (PEP 657). */
+export interface PyPos {
+  line: number;
+  endLine: number;
+  col: number | null;
+  endCol: number | null;
+}
+
+/** Valor serializado por el inspector (con `id()` para detectar aliasing). */
+export type Value =
+  | { t: 'none' | 'bool' | 'int' | 'float' | 'str'; v: string; cut?: boolean }
+  | { t: 'list' | 'tuple' | 'dict' | 'set'; id: number; items: (Value | [Value, Value])[]; cut?: number }
+  | { t: 'ref'; id: number; of: string }
+  | { t: 'func' | 'module' | 'other'; v: string };
+
+export interface Frame {
+  name: string;
+  line: number;
+  vars: [string, Value][];
+}
+
+// ---------------------------------------------------------------- UI → Worker
+
+export interface StartMsg {
+  type: 'start';
+  code: string;
+  mode: RunMode;
+  /** Líneas con breakpoint (1-based). */
+  breakpoints: number[];
+  limits: Limits;
+}
+
+export interface InitMsg {
+  type: 'init';
+  indexURL: string;
+  ctrl: SharedArrayBuffer;
+  input: SharedArrayBuffer;
+  interrupt: SharedArrayBuffer;
+}
+
+export type ToWorker = InitMsg | StartMsg;
+
+// ---------------------------------------------------------------- Worker → UI
+
+export type PauseReason = 'step' | 'breakpoint' | 'return';
+
+export type FromWorker =
+  | { type: 'ready'; python: string; ms: number }
+  | { type: 'paused'; seq: number; reason: PauseReason; pos: PyPos; stack: Frame[]; returnValue?: Value; truncated: boolean }
+  | { type: 'stdout' | 'stderr'; text: string }
+  | { type: 'input_request'; seq: number; prompt: string }
+  | {
+      type: 'finished';
+      status: 'ok' | 'error' | 'stopped';
+      error?: { type: string; message: string; pos: PyPos | null; traceback: string };
+    }
+  | { type: 'fatal'; message: string };
+
+/**
+ * La UI valida cada mensaje del Worker y descarta lo que no encaje (SPEC §5):
+ * el código del alumno no es confiable y podría intentar falsificar mensajes.
+ */
+export function validate(m: unknown): FromWorker | null {
+  if (!m || typeof m !== 'object') return null;
+  const o = m as Record<string, unknown>;
+  const str = (k: string) => typeof o[k] === 'string';
+  const num = (k: string) => typeof o[k] === 'number' && Number.isFinite(o[k]);
+  const pos = (p: unknown) =>
+    !!p &&
+    typeof p === 'object' &&
+    typeof (p as PyPos).line === 'number' &&
+    typeof (p as PyPos).endLine === 'number';
+  switch (o.type) {
+    case 'ready':
+      return str('python') && num('ms') ? (o as FromWorker) : null;
+    case 'stdout':
+    case 'stderr':
+      return str('text') ? (o as FromWorker) : null;
+    case 'input_request':
+      return num('seq') && str('prompt') ? (o as FromWorker) : null;
+    case 'paused':
+      return num('seq') && ['step', 'breakpoint', 'return'].includes(o.reason as string) && pos(o.pos) && Array.isArray(o.stack)
+        ? (o as FromWorker)
+        : null;
+    case 'finished':
+      return ['ok', 'error', 'stopped'].includes(o.status as string) ? (o as FromWorker) : null;
+    case 'fatal':
+      return str('message') ? (o as FromWorker) : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Columna en bytes UTF-8 (CPython) → unidades UTF-16 (CodeMirror y
+ * Tree-sitter), usando el texto de la línea (SPEC §4.3).
+ */
+export function byteColToUtf16(line: string, byteCol: number): number {
+  let bytes = 0;
+  let i = 0;
+  while (i < line.length && bytes < byteCol) {
+    const cp = line.codePointAt(i)!;
+    bytes += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    i += cp > 0xffff ? 2 : 1;
+  }
+  return i;
+}
