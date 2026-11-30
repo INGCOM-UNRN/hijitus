@@ -289,6 +289,15 @@ describe('IDE en el navegador', () => {
     await setText('if len(notas) > 0', 'if len(notas) > 0:');
     await settle();
     expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
+
+    // Un error de sangría (Tree-sitter no lo marca; lo detecta lint.ts) también.
+    await setText('    pass', 'pass');
+    await settle(900);
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(true);
+    expect(await page.locator('#status').innerText()).toContain('Falta el bloque');
+    await setText('pass', '    pass');
+    await settle();
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
     expect(consoleErrors).toEqual([]);
   });
 });
