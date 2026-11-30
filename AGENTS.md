@@ -4,7 +4,31 @@ This file provides guidance to Programming Agents when working with code in this
 
 ## Estado del repositorio
 
-Por ahora el repositorio contiene solo `SPEC.md` (la especificación de **hijitus**, un IDE web estático Python ↔ bloques para primer año). Todavía no hay código, sistema de build, linter ni tests: no inventes comandos. Cuando se agreguen (`package.json`, etc.), actualizá esta sección con los comandos reales, incluido cómo correr un test individual.
+Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya existe el núcleo de sincronización en `src/sync/`, sin Blockly. Todavía no hay UI, runtime ni linter.
+
+## Comandos
+
+- `npm test`: toda la suite (Vitest, entorno Node). Requiere `python3` en el PATH: los tests usan CPython como juez de equivalencia.
+- `npx vitest run test/sync.test.ts`: un archivo. Con `-t "<nombre>"` corre un test individual.
+- `npm run typecheck`: `tsc --noEmit` (modo estricto con `noUncheckedIndexedAccess` y `exactOptionalPropertyTypes`).
+- `PBT_CASES=10000 PBT_SEED=<n> npx vitest run test/property.test.ts`: pruebas basadas en propiedades con la cantidad de casos de CI (por defecto se corren 1000).
+
+## Estructura del núcleo de sincronización
+
+Los nombres siguen el contrato de SPEC §1.2:
+
+- `src/sync/parser.ts` (`P`): carga web-tree-sitter con `tree-sitter-python.wasm`. Los índices de los nodos están en unidades UTF-16, igual que en CodeMirror.
+- `src/sync/model.ts`: el modelo de bloques puro (`Stmt`/`Expr`). Es la representación intermedia; la vista de Blockly se construye a partir de él.
+- `src/sync/toBlocks.ts` (`B`): CST → modelo. Lo que no entra en el subconjunto lanza `Unsupported` y queda opaco en el nodo más chico que sea una expresión o una sentencia válida (`NON_EXPR` fuerza a que el opaco sea el padre). Además ubica los comentarios: línea propia, final de sentencia (que baja hasta la última sentencia anidada), cabecera e internos.
+- `src/sync/generate.ts` (`G`): modelo → texto canónico. Los paréntesis se reconstruyen por precedencia: `B` descarta los `parenthesized_expression`, salvo los que cambian el AST (un `boolop` anidado del mismo operador, comparaciones anidadas).
+- `src/sync/reconcile.ts`: LCS sobre `tipo:hash(cabecera canónica)` y emparejamiento por tipo dentro de cada hueco.
+- `src/sync/patch.ts`: parche de una sentencia, con la forma `{from, to, insert}` de una transacción de CodeMirror.
+- `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
+- `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.
+
+Bug conocido de tree-sitter-python 0.25 (la última versión publicada): después de `t = a, 1` (tupla sin paréntesis a la derecha), una línea que empieza con `[` se pega como subíndice. `B` lo detecta (`hasBareNewline`), deja opaca esa sentencia y la reporta en `divergences`. Por su parte, `G` pone entre paréntesis toda sentencia-expresión que empiece con `[`. Si aparecen más divergencias, agregá el caso a `test/corpus/13_divergencias.py`.
+
+Desvío consciente de la spec: los comentarios internos de una expresión multilínea se reemiten en líneas propias **antes** de la sentencia, no después (§2.3), para que la lista de comentarios conserve su orden (§1.2).
 
 `SPEC.md` es la referencia de diseño. Ante cualquier duda de comportamiento, leé la sección correspondiente antes de decidir; si una implementación necesita apartarse de la spec, señalalo en vez de hacerlo en silencio.
 
