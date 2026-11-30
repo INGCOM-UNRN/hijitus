@@ -289,6 +289,21 @@ describe('IDE en el navegador', () => {
     expect(await page.locator('#manual-sync').isVisible()).toBe(false);
   });
 
+  it('f-strings con campos simples tienen bloque propio y se editan desde el bloque (§1.1)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'nombre = "Ana"\nprint(f"Hola {nombre}!")\n' } });
+    });
+    await settle();
+    expect(await blockTypes()).toContain('py_fstring');
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      ws.getAllBlocks(true).find((b: any) => b.type === 'py_fstring').setFieldValue('Chau ', 'T0');
+    });
+    await settle(100);
+    expect(await text()).toBe('nombre = "Ana"\nprint(f"Chau {nombre}!")\n');
+  });
+
   it('abrir y descargar un .py', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });

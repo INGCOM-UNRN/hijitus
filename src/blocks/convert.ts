@@ -117,8 +117,28 @@ function exprState(e: Expr, id: string): BState | undefined {
         extraState: { n: e.entries.length },
         inputs: inputs(e.entries.flatMap((x, i): [string, Expr][] => [[`K${i}`, x.key], [`V${i}`, x.value]])),
       };
+    case 'fstring': {
+      const fields: Record<string, string> = {};
+      const ins: [string, Expr | null][] = [];
+      e.parts.forEach((p, i) => {
+        if ('text' in p) fields[`T${i}`] = p.text;
+        else ins.push([`F${i}`, p.field]);
+      });
+      return {
+        type: 'py_fstring',
+        id,
+        extraState: { parts: e.parts.map((p) => ('text' in p ? 't' : 'f')), prefix: e.prefix, quote: e.quote },
+        fields,
+        inputs: inputs(ins),
+      };
+    }
     case 'opaque':
       return { type: 'py_opaque_expr', id, fields: { TEXT: e.text } };
+    default: {
+      // Exhaustividad: un tipo de expresión nuevo tiene que tener su bloque.
+      const never: never = e;
+      throw new Error(`Expresión sin bloque: ${JSON.stringify(never)}`);
+    }
   }
 }
 
@@ -391,6 +411,7 @@ const EXPR_TYPES = new Set([
   'py_list',
   'py_tuple',
   'py_dict',
+  'py_fstring',
   'py_opaque_expr',
 ]);
 export function isExprType(type: string): boolean {
@@ -464,6 +485,15 @@ export function stateExpr(b: BState | undefined): Expr {
         kind: 'dict',
         entries: Array.from({ length: n }, (_, i) => ({ key: at(`K${i}`), value: at(`V${i}`) })),
       };
+    case 'py_fstring': {
+      const kinds = (b.extraState?.parts as ('t' | 'f')[] | undefined) ?? [];
+      return {
+        kind: 'fstring',
+        prefix: String(b.extraState?.prefix ?? 'f'),
+        quote: String(b.extraState?.quote ?? '"'),
+        parts: kinds.map((k, i) => (k === 't' ? { text: String(f[`T${i}`] ?? '') } : { field: at(`F${i}`) })),
+      };
+    }
     case 'py_opaque_expr':
       return { kind: 'opaque', text: String(f.TEXT) };
     default:

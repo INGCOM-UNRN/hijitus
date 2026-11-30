@@ -499,6 +499,39 @@ export function defineBlocks() {
     menu: (b) => counter(b, 'n', 'par clave: valor', 0),
   });
 
+  define('py_fstring', {
+    kind: 'expr',
+    colour: HUE.text,
+    init: { parts: ['t', 'f'], prefix: 'f', quote: '"' },
+    tooltip: 'f-string: texto con campos {nombre}, {lista[i]} o {objeto.atributo}.',
+    build(b) {
+      const parts = (b.st.parts ?? []) as ('t' | 'f')[];
+      const q = String(b.st.quote ?? '"');
+      b.appendDummyInput('OPEN').appendField(`${b.st.prefix ?? 'f'}${q}`);
+      parts.forEach((k, i) => {
+        if (k === 't') b.appendDummyInput(`TX${i}`).appendField(txt(i === 0 ? 'Hola ' : ''), `T${i}`);
+        else {
+          b.appendValueInput(`F${i}`).appendField('{');
+          b.appendDummyInput(`FC${i}`).appendField('}');
+        }
+      });
+      b.appendDummyInput('CLOSE').appendField(q);
+    },
+    menu(b) {
+      const parts = (b.st.parts ?? []) as ('t' | 'f')[];
+      const set = (p: ('t' | 'f')[]) => {
+        b.st.parts = p;
+        b.rebuild();
+        shapeChanged(b);
+      };
+      return [
+        { text: '＋ texto', enabled: parts[parts.length - 1] !== 't', callback: () => set([...parts, 't']) },
+        { text: '＋ campo {…}', enabled: true, callback: () => set([...parts, 'f']) },
+        { text: '− última parte', enabled: parts.length > 0, callback: () => set(parts.slice(0, -1)) },
+      ];
+    },
+  });
+
   define('py_opaque_expr', {
     kind: 'expr',
     colour: HUE.opaque,
@@ -527,7 +560,7 @@ export const toolbox = {
       kind: 'category',
       name: 'Valores',
       colour: String(HUE.math),
-      contents: ['py_number', 'py_string', 'py_const', 'py_binop', 'py_unary', 'py_compare', 'py_boolop', 'py_not', 'py_attribute'].map(
+      contents: ['py_number', 'py_string', 'py_fstring', 'py_const', 'py_binop', 'py_unary', 'py_compare', 'py_boolop', 'py_not', 'py_attribute'].map(
         (type) => ({ kind: 'block', type }),
       ),
     },

@@ -104,6 +104,7 @@ function prec(e: Expr): number {
     case 'hole':
     case 'list':
     case 'dict':
+    case 'fstring':
       return P_ATOM;
     case 'call':
     case 'method':
@@ -194,6 +195,13 @@ function genBare(e: Expr): string {
       if (e.items.length === 0) return '()';
       if (e.items.length === 1) return `${genExpr(e.items[0]!, CTX_ITEM)},`;
       return items(e.items);
+    case 'fstring':
+      return (
+        e.prefix +
+        e.quote +
+        e.parts.map((p) => ('text' in p ? p.text : `{${genExpr(p.field, CTX_ITEM)}}`)).join('') +
+        e.quote
+      );
     case 'opaque':
       return e.text;
   }

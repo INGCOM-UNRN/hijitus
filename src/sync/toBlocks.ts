@@ -11,6 +11,7 @@ import type {
   BinOp,
   CmpOp,
   Expr,
+  FPart,
   Kwarg,
   ListDictMethod,
   Module,
@@ -557,7 +558,8 @@ class Converter {
         return { kind: 'number', raw: n.text };
       case 'string': {
         const start = n.children[0];
-        if (!start || /[fFtT]/.test(start.text)) fail();
+        if (!start || /[tT]/.test(start.text)) fail();
+        if (/[fF]/.test(start.text)) return this.fstring(n);
         return { kind: 'string', raw: n.text };
       }
       case 'true':
@@ -627,6 +629,34 @@ class Converter {
       default:
         fail();
     }
+  }
+
+  /** f-string con campos simples (§1.1); cualquier otra cosa la deja opaca. */
+  private fstring(n: Node): Expr {
+    const kids = n.children;
+    const start = kids[0]!;
+    const end = kids[kids.length - 1]!;
+    if (end.type !== 'string_end') fail();
+    const m = /^([A-Za-z]*)(.*)$/s.exec(start.text)!;
+    const parts: FPart[] = [];
+    for (const c of kids.slice(1, -1)) {
+      if (c.type === 'string_content') {
+        const last = parts[parts.length - 1];
+        if (last && 'text' in last) last.text += c.text;
+        else parts.push({ text: c.text });
+      } else if (c.type === 'interpolation') {
+        // Solo `{expresión}`: nada de formato (`:.2f`), conversión (`!r`) ni `=`.
+        const inner = c.children.filter((x) => x.type !== '{' && x.type !== '}');
+        if (inner.length !== 1) fail();
+        const e = inner[0]!;
+        if (e.type === 'identifier' || e.type === 'subscript') parts.push({ field: this.expr(e) });
+        else if (e.type === 'attribute') {
+          // `math.pi` es un bloque; otro `a.b` va como opaco dentro del campo.
+          parts.push({ field: this.expr(e) });
+        } else fail();
+      } else fail();
+    }
+    return { kind: 'fstring', prefix: m[1]!, quote: m[2]!, parts };
   }
 
   private flattenBool(n: Node, op: string): Expr[] {

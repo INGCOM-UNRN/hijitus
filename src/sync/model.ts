@@ -36,8 +36,16 @@ export type Expr =
   | { kind: 'dict'; entries: { key: Expr; value: Expr }[] }
   /** Solo como valor de `return a, b` o del lado derecho de un unpacking. */
   | { kind: 'tuple'; items: Expr[] }
+  /**
+   * f-string cuyos campos son un nombre o un acceso `a[i]` / `a.b` (§1.1).
+   * Las partes de texto guardan el contenido crudo del literal (con sus
+   * escapes y `{{`/`}}`); un campo `a.b` que no es de un módulo va opaco.
+   */
+  | { kind: 'fstring'; prefix: string; quote: string; parts: FPart[] }
   /** Expresión fuera del subconjunto: texto fuente literal (SPEC §1.3). */
   | { kind: 'opaque'; text: string };
+
+export type FPart = { text: string } | { field: Expr };
 
 export type BinOp = '+' | '-' | '*' | '/' | '//' | '%' | '**';
 export type CmpOp = '==' | '!=' | '<' | '<=' | '>' | '>=' | 'in' | 'not in' | 'is' | 'is not';

@@ -78,10 +78,27 @@ export class Gen {
       case 10:
         return { kind: 'dict', entries: Array.from({ length: this.int(3) }, () => ({ key: sub(), value: sub() })) };
       case 11:
-        return { kind: 'opaque', text: this.pick(['[v * 2 for v in lista]', 'lambda: 0', 'x if y else n', '{1, 2}', 'f"{x}"']) };
+        if (this.chance(0.3)) return this.fstring();
+        return { kind: 'opaque', text: this.pick(['[v * 2 for v in lista]', 'lambda: 0', 'x if y else n', '{1, 2}', 'f"{x!r}"']) };
       default:
         return { kind: 'attribute', module: 'math', attr: this.pick(['pi', 'e']) };
     }
+  }
+
+  /** f-string con campos simples (§1.1); nunca dos partes de texto seguidas. */
+  fstring(): Expr {
+    const parts: ({ text: string } | { field: Expr })[] = [];
+    for (let i = 0, k = 1 + this.int(4); i < k; i++) {
+      const last = parts[parts.length - 1];
+      if ((!last || 'field' in last) && this.chance(0.5)) parts.push({ text: this.pick(['Hola ', 'ñandú 🐍 ', ': ', '{{', '\\n']) });
+      else {
+        const field: Expr = this.chance(0.6)
+          ? { kind: 'name', name: this.name() }
+          : { kind: 'subscript', value: { kind: 'name', name: this.name() }, index: this.pick<Expr>([{ kind: 'number', raw: '0' }, { kind: 'name', name: 'i' }]) };
+        parts.push({ field });
+      }
+    }
+    return { kind: 'fstring', prefix: this.pick(['f', 'F']), quote: this.pick(['"', "'"]), parts };
   }
 
   leaf(): Expr {

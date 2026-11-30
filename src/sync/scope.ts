@@ -148,6 +148,9 @@ function renameExpr(e: Expr, from: string, to: string): void {
         renameExpr(x.value, from, to);
       });
       return;
+    case 'fstring':
+      for (const p of e.parts) if ('field' in p) renameExpr(p.field, from, to);
+      return;
     default:
       return;
   }
