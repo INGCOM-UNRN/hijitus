@@ -471,11 +471,16 @@ function scheduleLayoutSave() {
 // ------------------------------------------------------------------ ejecución y depuración (SPEC §4)
 
 /**
- * Sin aislamiento entre orígenes, se registra el Service Worker para el Modo B
- * (§3.2). Si no hay Service Worker (iframe con origen opaco, `file://`), Modo C.
+ * Service Worker (§3.1, §3.2): caché PWA y, en hostings que no envían
+ * COOP/COEP, aislamiento entre orígenes. Si la página no está aislada, se
+ * recarga una sola vez para que el Service Worker agregue los headers
+ * (Modo A); si aun así no queda aislada (p. ej. en un iframe de un LMS),
+ * sigue con el Modo B. Sin Service Worker (origen opaco, `file://`), Modo C.
  */
+const RELOAD_KEY = 'hijitus-coi-reload';
+
 async function ensureServiceWorker(): Promise<void> {
-  if (modeAAvailable() || !('serviceWorker' in navigator)) return;
+  if (!('serviceWorker' in navigator)) return;
   const sw = navigator.serviceWorker;
   const setup = (async () => {
     await sw.register('/hijitus-sw.js');
@@ -486,6 +491,12 @@ async function ensureServiceWorker(): Promise<void> {
   })();
   // Si el navegador bloquea los Service Workers, `ready` nunca resuelve: Modo C.
   await Promise.race([setup.catch(() => {}), new Promise((res) => setTimeout(res, 3000))]);
+  const wantIsolation = new URLSearchParams(location.search).get('coi') !== '0';
+  if (!modeAAvailable() && sw.controller && wantIsolation && !sessionStorage.getItem(RELOAD_KEY)) {
+    sessionStorage.setItem(RELOAD_KEY, '1');
+    location.reload();
+    await new Promise(() => {}); // la página se va
+  }
 }
 
 /** `?jspi=1`: probar la variante JSPI en lugar del Modo B (en evaluación, §3.2). */
@@ -635,7 +646,7 @@ async function start() {
 start().catch((err: unknown) => status([{ text: `No se pudo iniciar: ${String(err)}`, cls: 'error' }]));
 
 // Gancho para las pruebas de punta a punta (solo en desarrollo).
-if (import.meta.env?.DEV) {
+if (import.meta.env.DEV) {
   (window as unknown as Record<string, unknown>).__hijitus = {
     ws,
     view,

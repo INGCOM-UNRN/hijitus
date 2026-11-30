@@ -4,7 +4,8 @@ declare module '*?url' {
 }
 
 interface ImportMeta {
-  readonly env?: { readonly DEV?: boolean };
+  /** Vite reemplaza `import.meta.env.DEV` en tiempo de build (sin `?.`). */
+  readonly env: { readonly DEV: boolean };
 }
 
 declare module '*?raw' {
