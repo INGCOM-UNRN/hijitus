@@ -6,10 +6,14 @@ import { defineConfig, type Plugin } from 'vite';
  * Aislamiento entre orígenes (SPEC §3.2, Modo A): con COOP/COEP la página es
  * `crossOriginIsolated` y puede usar SharedArrayBuffer + Atomics.
  */
-const isolation = {
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'require-corp',
-};
+const isolation: Record<string, string> =
+  // HIJITUS_NO_COI=1 sirve sin aislamiento, para probar los Modos B y C.
+  process.env.HIJITUS_NO_COI
+    ? {}
+    : {
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+      };
 
 const TYPES: Record<string, string> = {
   '.wasm': 'application/wasm',

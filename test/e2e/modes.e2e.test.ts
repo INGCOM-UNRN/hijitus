@@ -1,0 +1,191 @@
+/**
+ * F0(c): Modos B y C, sin aislamiento entre orígenes (SPEC §3.2, §7.1).
+ * El servidor de Vite corre con HIJITUS_NO_COI=1 (sin COOP/COEP).
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+
+let server: ViteDevServer;
+let browser: Browser;
+let url: string;
+
+beforeAll(async () => {
+  process.env.HIJITUS_NO_COI = '1';
+  server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
+  await server.listen();
+  url = server.resolvedUrls!.local[0]!;
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+}, 120_000);
+
+afterAll(async () => {
+  delete process.env.HIJITUS_NO_COI;
+  await browser?.close();
+  await server?.close();
+});
+
+async function open(ctx: BrowserContext): Promise<{ page: Page; errors: string[] }> {
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(url);
+  await page.waitForFunction(() => (window as any).__hijitus?.runner()?.current === 'idle', null, { timeout: 60_000 });
+  return { page, errors };
+}
+
+const setText = (page: Page, t: string) =>
+  page.evaluate((x) => {
+    const v = (window as any).__hijitus.view;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+  }, t);
+const state = (page: Page, s: string, timeout = 15_000) =>
+  page.waitForFunction((x) => (window as any).__hijitus.runner().current === x, s, { timeout });
+
+describe('Modo B: XHR síncrono por Service Worker', () => {
+  let page: Page;
+  let errors: string[];
+
+  beforeAll(async () => {
+    const ctx = await browser.newContext();
+    ({ page, errors } = await open(ctx));
+  }, 120_000);
+
+  it('sin aislamiento, con Service Worker, el IDE elige el Modo B', async () => {
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
+    expect(await page.evaluate(() => (window as any).__hijitus.runner().env)).toBe('B');
+    expect(await page.locator('#run-mode').innerText()).toContain('Modo B');
+  });
+
+  it('input() síncrono y depuración paso a paso', async () => {
+    await setText(page, 'n = input("¿n? ")\ndef f(x):\n    return x + "!"\nprint(f(n))\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await page.locator('#console-input input').waitFor({ state: 'visible' });
+    await page.fill('#console-input input', 'ñandú 🐍');
+    await page.press('#console-input input', 'Enter');
+    await state(page, 'idle');
+    expect(await page.locator('#console-out').innerText()).toBe('¿n? ñandú 🐍\nñandú 🐍!\n');
+
+    await setText(page, 'a = 1\nb = a + 1\nprint(b)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await state(page, 'paused');
+    expect(await page.locator('.cm-run-active').allInnerTexts()).toEqual(['a = 1']);
+    await page.keyboard.press('F10');
+    await state(page, 'paused');
+    expect(await page.locator('.cm-run-active').allInnerTexts()).toEqual(['b = a + 1']);
+    expect(await page.locator('#vars').innerText()).toContain('a = 1');
+    await page.keyboard.press('F5');
+    await state(page, 'idle');
+    expect(await page.locator('#console-out').innerText()).toBe('2\n');
+  });
+
+  it('latencia de un paso (§6.1: < 250 ms en Modo B)', async () => {
+    const times = await page.evaluate(async () => {
+      const { Runtime, Cmd } = (window as any).__hijitus.runtime;
+      const rt = new Runtime('/pyodide/', { reserve: false, env: 'B' });
+      await rt.ready;
+      const out: number[] = [];
+      let t0 = 0;
+      let resolveNext: () => void = () => {};
+      rt.on((e: any) => {
+        if (e.type === 'paused') {
+          out.push(performance.now() - t0);
+          resolveNext();
+        }
+      });
+      const next = () => new Promise<void>((r) => (resolveNext = r));
+      let p = next();
+      rt.start(Array.from({ length: 30 }, (_, i) => `v${i} = ${i}`).join('\n'), 'debug');
+      await p;
+      for (let i = 0; i < 20; i++) {
+        p = next();
+        t0 = performance.now();
+        rt.command(Cmd.STEP_OVER);
+        await p;
+      }
+      rt.stop();
+      return out.slice(1);
+    });
+    const sorted = [...times].sort((a, b) => a - b);
+    const p95 = sorted[Math.floor(sorted.length * 0.95) - 1]!;
+    console.log(`Modo B, paso del depurador: p95 ${p95.toFixed(1)} ms`);
+    expect(p95).toBeLessThan(250);
+  });
+
+  it('long-polling: si el tramo vence, el Worker vuelve a preguntar', async () => {
+    const out = await page.evaluate(async () => {
+      const { Runtime } = (window as any).__hijitus.runtime;
+      // Tramos de 200 ms: la respuesta llega recién después de varios.
+      const rt = new Runtime('/pyodide/', { reserve: false, env: 'B', segmentMs: 200 });
+      await rt.ready;
+      let text = '';
+      const done = new Promise<void>((res) =>
+        rt.on((e: any) => {
+          if (e.type === 'stdout') text += e.text;
+          if (e.type === 'input_request') setTimeout(() => rt.provideInput('tarde'), 1100);
+          if (e.type === 'finished') res();
+        }),
+      );
+      rt.start('print("llegó", input())\n', 'run');
+      await done;
+      return text;
+    });
+    expect(out).toBe('llegó tarde\n');
+  });
+
+  it('Stop: en pausa por el canal; corriendo, terminate() directo', async () => {
+    await setText(page, 'x = 1\ny = 2\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await state(page, 'paused');
+    await page.click('#btn-stop');
+    await state(page, 'idle');
+    expect(await page.locator('#console-out').innerText()).toContain('Ejecución detenida');
+
+    await setText(page, 'while True:\n    pass\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await page.waitForTimeout(300);
+    const t0 = Date.now();
+    await page.click('#btn-stop');
+    await state(page, 'idle', 30_000);
+    expect(await page.locator('#console-out').innerText()).toContain('Se reinició el intérprete');
+    console.log(`Modo B, Stop corriendo (terminate): ${Date.now() - t0} ms`);
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('Modo C: sin Service Worker', () => {
+  let page: Page;
+  let errors: string[];
+
+  beforeAll(async () => {
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    ({ page, errors } = await open(ctx));
+  }, 120_000);
+
+  it('sin Service Worker, el IDE elige el Modo C y deshabilita la depuración', async () => {
+    expect(await page.evaluate(() => (window as any).__hijitus.runner().env)).toBe('C');
+    expect(await page.locator('#btn-debug').isDisabled()).toBe(true);
+    expect(await page.locator('#preload-row').isVisible()).toBe(true);
+  });
+
+  it('la entrada precargada alimenta input(); si se agota, EOFError en español', async () => {
+    await setText(page, 'a = input("a: ")\nb = input("b: ")\nprint(a + b)\n');
+    await page.waitForTimeout(400);
+    await page.fill('#preload', 'uno\ndos\n');
+    await page.click('#btn-run');
+    await state(page, 'idle');
+    expect(await page.locator('#console-out').innerText()).toBe('a: b: unodos\n');
+
+    await page.fill('#preload', 'solo una');
+    await page.click('#btn-run');
+    await state(page, 'idle');
+    const out = await page.locator('#console-out').innerText();
+    expect(out).toContain('más datos con input()');
+    expect(out).toContain('EOFError');
+    expect(errors).toEqual([]);
+  });
+});
