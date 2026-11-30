@@ -17,8 +17,10 @@ import {
   type InitMsg,
   type Limits,
   type RunMode,
+  type StartMsg,
   type SyncReply,
 } from './protocol.js';
+import { SandboxSlot } from './sandbox.js';
 
 export type RuntimeEvent =
   | FromWorker
@@ -59,11 +61,35 @@ export interface RuntimeOptions {
   env?: EnvMode;
   /** Modo B: duración de cada tramo de espera (solo para pruebas). */
   segmentMs?: number;
+  /**
+   * Ejecutar en un iframe con `sandbox` y origen opaco (entregas de
+   * terceros, §5): sin acceso a IndexedDB ni al almacenamiento del IDE.
+   */
+  sandbox?: boolean;
 }
 
 const STOP_GRACE_MS = 1000;
 
-class Slot {
+/**
+ * Un lugar de ejecución: un Worker propio (`Slot`) o un Worker dentro de un
+ * iframe aislado con origen opaco (`SandboxSlot`, para entregas de terceros).
+ */
+export interface ExecSlot {
+  readonly env: EnvMode;
+  readonly ready: Promise<{ python: string; ms: number }>;
+  state: 'loading' | 'ready' | 'failed';
+  error: string | null;
+  onEvent: (e: FromWorker) => void;
+  /** Número de la espera en curso del Worker (pausa o `input()`), o null si corre. */
+  waiting: number | null;
+  start(msg: StartMsg): void;
+  reply(r: SyncReply): void;
+  /** Modo A: interrupción por el interrupt buffer (`KeyboardInterrupt`). */
+  interruptNow(): void;
+  terminate(): void;
+}
+
+class Slot implements ExecSlot {
   readonly worker: Worker;
   readonly ready: Promise<{ python: string; ms: number }>;
   state: 'loading' | 'ready' | 'failed' = 'loading';
@@ -128,6 +154,22 @@ class Slot {
     this.worker.postMessage(init);
   }
 
+  start(msg: StartMsg) {
+    if (this.env === 'A') {
+      Atomics.store(this.ctrl, CTRL.FLAG, 0);
+      this.interrupt[0] = 0;
+    }
+    this.worker.postMessage(msg);
+  }
+
+  interruptNow() {
+    if (this.env === 'A') this.interrupt[0] = 2; // SIGINT
+  }
+
+  terminate() {
+    this.worker.terminate();
+  }
+
   /** Respuesta a la espera en curso, por el canal del modo. */
   reply(r: SyncReply) {
     if (this.env === 'A') {
@@ -156,8 +198,8 @@ class Slot {
 }
 
 export class Runtime {
-  private active: Slot;
-  private reserve: Slot | null = null;
+  private active: ExecSlot;
+  private reserve: ExecSlot | null = null;
   private running = false;
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
   /** Watchdog: CPU acumulada en el tramo actual y temporizador. */
@@ -167,13 +209,13 @@ export class Runtime {
   private runMode: RunMode = 'run';
   private listeners = new Set<(e: RuntimeEvent) => void>();
 
-  readonly env: EnvMode;
+  private readonly wantedEnv: EnvMode;
 
   constructor(
     private readonly indexURL: string,
     private readonly opts: RuntimeOptions = { reserve: true },
   ) {
-    this.env = opts.env ?? detectEnv();
+    this.wantedEnv = opts.env ?? detectEnv();
     this.active = this.spawn();
     if (opts.reserve) void this.active.ready.then(() => this.preloadReserve()).catch(() => {});
   }
@@ -204,8 +246,18 @@ export class Runtime {
     for (const f of this.listeners) f(e);
   }
 
-  private spawn(): Slot {
-    const s = new Slot(this.indexURL, this.env, this.opts.segmentMs);
+  /**
+   * Modo del entorno. En un iframe aislado lo decide el iframe (A o C), así
+   * que se conoce recién cuando el Worker está listo.
+   */
+  get env(): EnvMode {
+    return this.active.env;
+  }
+
+  private spawn(): ExecSlot {
+    const s: ExecSlot = this.opts.sandbox
+      ? new SandboxSlot(this.indexURL)
+      : new Slot(this.indexURL, this.wantedEnv, this.opts.segmentMs);
     s.onEvent = (e) => {
       if (s !== this.active) return;
       if (e.type === 'finished' || e.type === 'fatal') {
@@ -239,13 +291,9 @@ export class Runtime {
     if (this.running) throw new Error('Ya hay una ejecución en curso');
     this.running = true;
     const a = this.active;
-    if (a.env === 'A') {
-      Atomics.store(a.ctrl, CTRL.FLAG, 0);
-      a.interrupt[0] = 0;
-    }
     // Modo C: sin paso a paso (§3.2).
     const m = a.env === 'C' ? 'run' : mode;
-    a.worker.postMessage({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}) });
+    a.start({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}) });
     this.runMode = m;
     this.dogUsed = 0;
     this.dogResume();
@@ -305,7 +353,7 @@ export class Runtime {
     }
     // Corriendo: interrupt buffer (KeyboardInterrupt). En pausa o input(), solo el
     // canal de control: un interrupt pendiente saltaría después, en la limpieza.
-    if (a.env === 'A' && a.waiting === null) a.interrupt[0] = 2; // SIGINT
+    if (a.env === 'A' && a.waiting === null) a.interruptNow();
     a.reply({ cmd: Cmd.STOP });
     clearTimeout(this.stopTimer);
     this.stopTimer = setTimeout(() => this.hardRestart('no terminó en 1 s'), STOP_GRACE_MS);
@@ -313,7 +361,7 @@ export class Runtime {
 
   private hardRestart(reason: string) {
     this.dogPause();
-    this.active.worker.terminate();
+    this.active.terminate();
     this.active = this.reserve ?? this.spawn();
     this.reserve = null;
     this.running = false;
