@@ -12,6 +12,7 @@ El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un pro
 
 - `npm run dev`: servidor de desarrollo de Vite (la página está en `index.html`).
 - `npm run build`: chequeo de tipos y build estático en `dist/`.
+- `uv run hijitus-serve [--build] [--port N] [--no-coi]` (o `npm run serve`): servidor local en Python, gestionado con uv, que sirve `dist/` con COOP/COEP, CORS y los tipos MIME correctos. El código está en `devserver/hijitus_devserver/` y usa solo la biblioteca estándar; las pruebas se corren con `uv run pytest`. En este entorno hay `http_proxy`, así que los pedidos a `127.0.0.1` desde Python tienen que saltear el proxy (ver `devserver/tests`).
 - `npm test`: suite unitaria (Vitest, entorno Node). Requiere `python3` en el PATH, porque los tests usan CPython como juez de equivalencia.
 - `npx vitest run test/sync.test.ts`: un archivo. Con `-t "<nombre>"` corre un test individual.
 - `npm run test:e2e`: pruebas en Chrome sin interfaz (`playwright-core` con `/usr/bin/google-chrome`, o `CHROME_PATH`). Levantan el servidor de Vite y manejan la página a través de `window.__hijitus`, que solo existe en desarrollo. Con `E2E_SCREENSHOT=<ruta.png>` guardan una captura.

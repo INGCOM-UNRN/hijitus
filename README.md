@@ -55,6 +55,7 @@ En un hosting estático que no envía COOP/COEP, el Service Worker agrega esos h
 ## Requisitos
 
 - Node.js 22 o más nuevo.
+- [uv](https://docs.astral.sh/uv/), para el servidor local en Python.
 - `python3` (3.12 o más nuevo) para los tests: CPython es el juez de equivalencia de SPEC §1.2.
 - Google Chrome para las pruebas de punta a punta (o la variable `CHROME_PATH`).
 
@@ -62,8 +63,20 @@ En un hosting estático que no envía COOP/COEP, el Service Worker agrega esos h
 
 ```sh
 npm install
-npm run dev          # servidor de desarrollo
+npm run dev          # servidor de desarrollo de Vite (con recarga en caliente)
 npm run build        # chequeo de tipos y build estático en dist/
+```
+
+### Servidor local con uv
+
+Para probar el build tal como se despliega, hay un servidor local en Python gestionado con [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, código en `devserver/`). Sirve `dist/` con COOP/COEP (Modo A), CORS (para el `iframe` aislado de entregas de terceros), los tipos MIME correctos y caché larga para los assets con hash:
+
+```sh
+uv run hijitus-serve --build       # compila y sirve en http://127.0.0.1:8000/
+uv run hijitus-serve --port 9000   # sirve el dist/ existente en otro puerto
+uv run hijitus-serve --no-coi      # sin COOP/COEP, para probar los Modos B y C
+npm run serve                      # igual que la primera línea
+uv run pytest                      # pruebas del servidor
 ```
 
 ## Tests
@@ -90,6 +103,7 @@ La suite verifica las cuatro propiedades del contrato de round-trip (SPEC §1.2)
 | `src/blocks/` | El set de bloques propio, la conversión entre el modelo y el JSON de Blockly, y el redibujo incremental. |
 | `src/runtime/` | Ejecución y depuración. Contiene el protocolo entre hilos, el Worker con Pyodide, el arnés de `sys.monitoring` (`harness.py`), el host del lado de la UI, el mapa de posiciones y el catálogo de errores en español. |
 | `src/app/` | La página prototipo con CodeMirror 6 y Blockly. |
+| `devserver/` | Servidor local en Python (uv): `hijitus-serve`. |
 | `tools/pyequiv.py` | Juez de equivalencia: `ast.dump` más los comentarios de `tokenize`. |
 | `test/` | Tests unitarios, el corpus de round-trip y, en `test/e2e/`, las pruebas en navegador. |
 | `bugs/` | Reportes de bugs de dependencias, como una divergencia de tree-sitter-python con CPython. |
