@@ -1,0 +1,86 @@
+/**
+ * Accesibilidad (SPEC §6.2): contraste WCAG AA en ambos temas (axe-core sobre
+ * el HTML; los colores de los bloques los verifica test/palette.test.ts) y
+ * navegación por teclado en Blockly.
+ */
+import { createRequire } from 'node:module';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { chromium, type Browser, type Page } from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+
+const require = createRequire(import.meta.url);
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+
+beforeAll(async () => {
+  server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
+  await server.listen();
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  await page.goto(server.resolvedUrls!.local[0]!);
+  await page.waitForFunction(() => (window as any).__hijitus?.runner()?.current === 'idle', null, { timeout: 60_000 });
+  await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+}, 120_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+async function contrastViolations() {
+  return page.evaluate(async () => {
+    const r = await (window as any).axe.run(document, { runOnly: { type: 'rule', values: ['color-contrast'] } });
+    return r.violations.flatMap((v: any) =>
+      v.nodes.map((n: any) => `${n.target.join(' ')} — ${n.any[0]?.message ?? v.help}`),
+    ) as string[];
+  });
+}
+
+describe('accesibilidad', () => {
+  it('contraste AA en el tema claro', async () => {
+    await page.evaluate(() => (window as any).__hijitus.setTheme('light'));
+    await page.waitForTimeout(200);
+    expect(await contrastViolations()).toEqual([]);
+  });
+
+  it('contraste AA en el tema oscuro', async () => {
+    await page.evaluate(() => (window as any).__hijitus.setTheme('dark'));
+    await page.waitForTimeout(200);
+    expect(await contrastViolations()).toEqual([]);
+  });
+
+  it('el tema elegido se recuerda al recargar', async () => {
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    expect(await page.locator('#theme').getAttribute('aria-pressed')).toBe('true');
+    await page.waitForFunction(() => (window as any).__hijitus?.runner()?.current === 'idle', null, { timeout: 60_000 });
+    await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+  });
+
+  it('navegación por teclado en Blockly: las flechas mueven el foco entre bloques', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'a = 1\nb = 2\nc = 3\n' } });
+    });
+    await page.waitForTimeout(500);
+    const focused = () =>
+      page.evaluate(() => {
+        const { Blockly } = (window as any).__hijitus;
+        const n = Blockly.getFocusManager().getFocusedNode();
+        return n && typeof n.type === 'string' ? `${n.type}:${n.id}` : String(n?.constructor?.name ?? null);
+      });
+    // Foco en el primer bloque y navegación con el teclado.
+    await page.evaluate(() => {
+      const { ws, Blockly } = (window as any).__hijitus;
+      const first = ws.getTopBlocks(true)[0];
+      Blockly.getFocusManager().focusNode(first);
+    });
+    const start = await focused();
+    expect(start.startsWith('py_assign:')).toBe(true);
+    await page.keyboard.press('ArrowDown');
+    const next = await focused();
+    expect(next).not.toBe(start);
+    expect(next).not.toBe('null');
+  });
+});
