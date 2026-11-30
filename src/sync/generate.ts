@@ -208,13 +208,40 @@ function genTarget(t: Target): string {
   return t.kind === 'name' ? t.name : `${primary(t.value)}[${genExpr(t.index, CTX_ITEM)}]`;
 }
 
-/** Valor de `return` / asignación: la tupla va sin paréntesis. */
-function topValue(e: Expr): string {
-  if (e.kind === 'tuple' && e.items.length > 0) return genBare(e);
+/** Valor de `return` / asignación: la tupla va sin paréntesis (salvo `paren`). */
+function topValue(e: Expr, paren = false): string {
+  if (e.kind === 'tuple' && e.items.length > 0) return paren ? `(${genBare(e)})` : genBare(e);
   return genExpr(e, CTX_TOP);
 }
 
 function withComment(line: string, c: string | undefined): string {
+/**
+ * Riesgo de la divergencia de tree-sitter-python (ver `hasBareNewline` y
+ * bugs/tree_sitter.md): una asignación con tupla sin paréntesis seguida, en
+ * el mismo cuerpo (aunque haya comentarios en medio), de una línea que empieza
+ * con `(` o `[` se lee como una sola sentencia. En ese caso la tupla se emite
+ * entre paréntesis.
+ */
+export function tupleAssign(s: Stmt): boolean {
+  return (s.kind === 'assign' || s.kind === 'aug_assign') && s.value.kind === 'tuple' && s.value.items.length > 0;
+}
+
+export function needsTupleParens(body: Stmt[], i: number, firstLine: (s: Stmt) => string): boolean {
+  if (!tupleAssign(body[i]!)) return false;
+  for (let j = i + 1; j < body.length; j++) {
+    const n = body[j]!;
+    if (!isCode(n)) continue;
+    const t = firstLine(n).trimStart();
+    return t.startsWith('(') || t.startsWith('[');
+  }
+  return false;
+}
+
+/** Primera línea de código (no comentario) que `G` emitiría para `s`. */
+export function firstCodeLine(s: Stmt): string {
+  return genStmtLines(s, '', { noLeadingBlank: true }).find((l) => !l.trimStart().startsWith('#')) ?? '';
+}
+
   return c === undefined ? line : `${line}  ${c}`;
 }
 
@@ -228,9 +255,9 @@ export function genHeader(s: Stmt): string {
       return e.startsWith('[') ? `(${e})` : e;
     }
     case 'assign':
-      return `${s.targets.map(genTarget).join(', ')} = ${topValue(s.value)}`;
+      return `${s.targets.map(genTarget).join(', ')} = ${topValue(s.value, opts.parenTuple)}`;
     case 'aug_assign':
-      return `${genTarget(s.target)} ${s.op} ${topValue(s.value)}`;
+      return `${genTarget(s.target)} ${s.op} ${topValue(s.value, opts.parenTuple)}`;
     case 'if':
       return `if ${genExpr(s.clauses[0]!.test)}:`;
     case 'while':
@@ -267,9 +294,19 @@ export function genStmtLines(s: Stmt, indent: string, opts: GenOptions = {}): st
   // de la sentencia, para conservar el orden de la lista de comentarios.
   for (const c of s.inner ?? []) out.push(indent + c);
   const inner = indent + INDENT;
+  /** Tupla del lado derecho entre paréntesis (ver `needsTupleParens`). */
+  parenTuple?: boolean;
+}
+
+/** Opciones de cada sentencia de un cuerpo, según su vecina siguiente. */
+export function bodyOpts(body: Stmt[], i: number, base: GenOptions = {}): GenOptions {
+  return needsTupleParens(body, i, firstCodeLine) ? { ...base, parenTuple: true } : base;
   const body = (b: Stmt[], needsStmt = true) => {
-    if (needsStmt && !b.some((x) => x.kind !== 'comment')) out.push(inner + '...');
-    b.forEach((x) => out.push(...genStmtLines(x, inner)));
+    if (needsStmt && !b.some(isCode)) out.push(inner + '...');
+    b.forEach((x, i) => {
+      if (draftSeparator(b[i - 1], x)) out.push('');
+      out.push(...genStmtLines(x, inner, bodyOpts(b, i)));
+    });
   };
   switch (s.kind) {
     case 'if':
@@ -302,14 +339,15 @@ export function genStmtLines(s: Stmt, indent: string, opts: GenOptions = {}): st
       if (s.trailing !== undefined) out[out.length - 1] += `  ${s.trailing}`;
       break;
     default:
-      out.push(withComment(indent + genHeader(s), s.trailing));
+      out.push(withComment(indent + genHeader(s, opts), s.trailing));
   }
   return out;
 }
 
 export function generate(mod: Module): string {
-  const lines = mod.body.flatMap((s, i) =>
-    genStmtLines(s, '', i === 0 ? { noLeadingBlank: true } : {}),
-  );
+  const lines = mod.body.flatMap((s, i) => [
+    ...(draftSeparator(mod.body[i - 1], s) ? [''] : []),
+    ...genStmtLines(s, '', bodyOpts(mod.body, i, i === 0 ? { noLeadingBlank: true } : {})),
+  ]);
   return lines.length ? lines.join('\n') + '\n' : '';
 }

@@ -67,7 +67,18 @@ These first lines trigger the merge when followed by a line starting with `[` (f
 | `del a, b` / `assert a, 1` / `import a, b` | no |
 | `for x in a, b: pass` | no |
 
-Next lines that do **not** trigger it: `(y)`, `{y}`, `-y`, `.5`, `x = [y]`.
+Next lines that do **not** trigger it in these cases: `(y)`, `{y}`, `-y`, `.5`, `x = [y]`.
+
+A next line starting with `(` **does** trigger it when the tuple's last element is something that could be called. The merged line is then read as a call. Found by property-based testing:
+
+```python
+i, a = c, [v for v in l]
+(0)[not None]
+```
+
+This is parsed as `i, a = c, [v for v in l](0)[not None]`, with the right-hand side again a `pattern_list`.
+
+The trigger also depends on the content of the next line, not just its first character: `t = a, 1` followed by `[y]` merges, while `a, b = c, d` followed by `[0]` does not.
 
 The merge also happens when one of these sits between the two lines:
 
@@ -110,5 +121,8 @@ Any tool that relies on tree-sitter-python for structure silently changes the pr
 ## Workaround used in hijitus
 
 - **Detection:** for each simple (non-compound) statement node, scan its text for a newline at bracket depth 0 that is outside strings and comments and not preceded by `\`. When one is found, the node is kept as opaque source text and reported as a parser divergence. See `hasBareNewline` in `src/sync/toBlocks.ts`.
-- **Avoidance:** the code generator wraps any expression statement that starts with `[` in parentheses (`([y])`). This doesn't change the AST.
+- **Avoidance:**
+  - The code generator wraps any expression statement that starts with `[` in parentheses (`([y])`).
+  - When a tuple assignment is followed in the same block by a line starting with `(` or `[` (even with comments in between), the generator puts parentheses around the tuple instead: `i, a = (c, [v for v in l])`. Inside parentheses the right-hand side can no longer be read as a `pattern_list`.
+  - Neither change alters the AST.
 - **Tests:** regression cases live in `test/corpus/13_divergencias.py` and `test/sync.test.ts`.

@@ -8,7 +8,7 @@
  * queda acotado a las sentencias afectadas: edición, corte y pegado
  * (mover una pila), alta o baja de bloques.
  */
-import { genHeader, genExpr, genStmtLines, INDENT } from './generate.js';
+import { genHeader, genExpr, genStmtLines, INDENT, needsTupleParens, firstCodeLine } from './generate.js';
 import type { Module, Stmt } from './model.js';
 import { childBodies } from './model.js';
 import type { TextChange } from './patch.js';
@@ -130,6 +130,7 @@ class Printer {
     stmts.forEach((s, i) => {
       const g = this.gap(prev, s, indent, i === 0);
       if (i === 0 && atModule) {
+      const paren = this.parenTuple(stmts, i);
         // Prefijo del módulo (líneas en blanco iniciales) si s era la primera.
         if (s.range && /^\s*$/.test(this.src.slice(0, s.range.from)) && indentAt(this.src, s.range.from) === '') {
           this.out += this.src.slice(0, s.range.from);
@@ -144,15 +145,32 @@ class Printer {
   }
 
   /** Emite `s`; `indented` indica si la sangría ya está escrita. */
-  private stmt(s: Stmt, indent: string, indented: boolean) {
+  /** ¿La tupla de `stmts[i]` necesita paréntesis por su vecina siguiente? */
+  private parenTuple(stmts: Stmt[], i: number): boolean {
+    const s = stmts[i]!;
+    if (!needsTupleParens(stmts, i, (n) => (this.clean(n) ? this.src.slice(n.range!.from, n.range!.to) : firstCodeLine(n)))) {
+      return false;
+    }
+    // Si ambas siguen siendo vecinas como en el texto original, Tree-sitter ya
+    // las leyó por separado: no hay riesgo nuevo.
+    const next = stmts.slice(i + 1).find(isCode)!;
+    if (this.clean(s) && this.clean(next) && s.range!.to < next.range!.from) {
+      const between = this.src.slice(s.range!.to, next.range!.from);
+      if (/^(\s|#[^\n]*)*$/.test(between)) return false;
+    }
+    return true;
+  }
+
+  private stmt(s: Stmt, indent: string, indented: boolean, parenTuple = false) {
     let lead = indented ? '' : indent;
-    if (this.clean(s)) {
+    // Con paréntesis forzados, el texto original no sirve si no los tenía.
+    if (this.clean(s) && !(parenTuple && !/=\s*\(/.test(this.src.slice(s.range!.from, s.range!.to)))) {
       this.out += lead + this.reindent(s, indent);
       return;
     }
     const bodies = childBodies(s);
     if (bodies.length === 0 && s.kind !== 'def' && s.kind !== 'if' && s.kind !== 'while' && s.kind !== 'for') {
-      const lines = genStmtLines(s, indent, { noLeadingBlank: true });
+      const lines = genStmtLines(s, indent, { noLeadingBlank: true, parenTuple });
       this.out += lead + lines[0]!.slice(indent.length) + lines.slice(1).map((l) => '\n' + l).join('');
       return;
     }
@@ -205,7 +223,8 @@ class Printer {
     }
     let prev: Stmt | null = null;
     b.forEach((s, i) => {
-      if (i === 0) this.stmt(s, indent, false);
+      const paren = this.parenTuple(b, i);
+      if (i === 0) this.stmt(s, indent, false, paren);
       else {
         const g = this.gap(prev, s, indent, false);
         this.out += g.text;

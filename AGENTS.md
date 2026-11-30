@@ -35,7 +35,7 @@ Los nombres siguen el contrato de SPEC §1.2:
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
 - `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.
 
-Bug conocido de tree-sitter-python 0.25 (la última versión publicada): después de `t = a, 1` (tupla sin paréntesis a la derecha), una línea que empieza con `[` se pega como subíndice. `B` lo detecta (`hasBareNewline`), deja opaca esa sentencia y la reporta en `divergences`. Por su parte, `G` pone entre paréntesis toda sentencia-expresión que empiece con `[`. El reporte para upstream está en `bugs/tree_sitter.md`. Si aparecen más divergencias, agregá el caso a `test/corpus/13_divergencias.py`.
+Bug conocido de tree-sitter-python 0.25 (la última versión publicada): después de `t = a, 1` (tupla sin paréntesis a la derecha), una línea que empieza con `[` se pega como subíndice. También pasa con `(` si el último elemento puede llamarse. `B` lo detecta (`hasBareNewline`), deja opaca esa sentencia y la reporta en `divergences`. `G` y el impresor lo evitan de dos maneras: ponen entre paréntesis toda sentencia-expresión que empiece con `[`, y ponen la tupla entre paréntesis cuando la sigue una línea con `(` o `[` (`needsTupleParens`). El reporte para upstream está en `bugs/tree_sitter.md`. Si aparecen más divergencias, agregá el caso a `test/corpus/13_divergencias.py`.
 
 Desvío consciente de la spec: los comentarios internos de una expresión multilínea se reemiten en líneas propias **antes** de la sentencia, no después (§2.3), para que la lista de comentarios conserve su orden (§1.2).
 

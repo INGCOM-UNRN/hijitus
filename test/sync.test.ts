@@ -111,8 +111,13 @@ describe('conformidad Tree-sitter vs. CPython (SPEC §2.1)', () => {
   });
 
   it('G no emite una sentencia que empiece con `[` sin paréntesis', async () => {
-    const m = await blocksOf('t = a, 1\n([y])\n');
-    expect(generate(m)).toBe('t = a, 1\n([y])\n');
+    const m = await blocksOf('x = 1\n[y]\n');
+    expect(generate(m)).toBe('x = 1\n([y])\n');
+  });
+
+  it('G pone la tupla entre paréntesis si la sigue una línea con `(` o `[`', async () => {
+    const m = await blocksOf('i, a = c, [v for v in l]  # c\n# entre\n((0)[x])\nb, c = c, b\nprint(b)\n');
+    expect(generate(m)).toBe('i, a = (c, [v for v in l])  # c\n# entre\n(0)[x]\nb, c = c, b\nprint(b)\n');
   });
 });
 
