@@ -30,7 +30,7 @@ import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { Storage } from './storage.js';
 import { breakpointGutter, readOnlyExtension, runMarks } from './debugui.js';
 import { Runner, type RunState } from './run.js';
-import { modeAAvailable, Runtime } from '../runtime/host.js';
+import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
 import { toBlocks } from '../sync/toBlocks.js';
@@ -463,7 +463,30 @@ function scheduleLayoutSave() {
 
 // ------------------------------------------------------------------ ejecución y depuración (SPEC §4)
 
-const runtime = modeAAvailable() ? new Runtime('/pyodide/') : null;
+/**
+ * Sin aislamiento entre orígenes, se registra el Service Worker para el Modo B
+ * (§3.2). Si no hay Service Worker (iframe con origen opaco, `file://`), Modo C.
+ */
+async function ensureServiceWorker(): Promise<void> {
+  if (modeAAvailable() || !('serviceWorker' in navigator)) return;
+  const sw = navigator.serviceWorker;
+  const setup = (async () => {
+    await sw.register('/hijitus-sw.js');
+    await sw.ready;
+    if (sw.controller) return;
+    // El Service Worker reclama la página al activarse (clients.claim()).
+    await new Promise<void>((res) => sw.addEventListener('controllerchange', () => res(), { once: true }));
+  })();
+  // Si el navegador bloquea los Service Workers, `ready` nunca resuelve: Modo C.
+  await Promise.race([setup.catch(() => {}), new Promise((res) => setTimeout(res, 3000))]);
+}
+
+const runtimePromise: Promise<Runtime | null> = ensureServiceWorker().then(() => new Runtime('/pyodide/', { reserve: true, env: detectEnv() }));
+const MODE_TEXT = {
+  A: 'Modo A',
+  B: 'Modo B (sin memoria compartida)',
+  C: 'Modo C (mínimo: la entrada se escribe antes y no hay paso a paso)',
+};
 const buttons = {
   run: document.getElementById('btn-run') as HTMLButtonElement,
   debug: document.getElementById('btn-debug') as HTMLButtonElement,
@@ -480,12 +503,18 @@ function onRunState(s: RunState) {
   buttons.debug.disabled = s !== 'idle';
   for (const b of [buttons.over, buttons.into, buttons.out]) b.disabled = s !== 'paused';
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
-  modeLabel.textContent =
-    s === 'unavailable'
-      ? 'Ejecución no disponible: falta aislamiento entre orígenes (Modo A)'
-      : s === 'loading'
-        ? 'Cargando Python…'
-        : 'Modo A';
+  const env = runner?.env;
+  if (env === 'C') buttons.debug.disabled = true;
+  modeLabel.textContent = s === 'unavailable' ? 'Ejecución no disponible' : s === 'loading' ? 'Cargando Python…' : env ? MODE_TEXT[env] : '';
+  // Embebido en un LMS sin Modo A: se ofrece abrir en pestaña nueva (§3.2).
+  if (env && env !== 'A' && window.top !== window) {
+    const a = document.createElement('a');
+    a.href = location.href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'Abrir en pestaña nueva';
+    modeLabel.append(' · ', a);
+  }
 }
 
 /** El modelo al día con el texto: si hay una sincronización pendiente, se hace ya. */
@@ -498,10 +527,12 @@ function currentModel(): Module {
   return model;
 }
 
-const runner = new Runner({
+// eslint-disable-next-line prefer-const
+let runner: Runner | undefined;
+runner = new Runner({
   view,
   ws,
-  runtime,
+  runtime: runtimePromise,
   model: currentModel,
   onState: onRunState,
   setLocked: (on) => {
@@ -510,13 +541,14 @@ const runner = new Runner({
 });
 let sessionLocked = false;
 
-const continueOrRun = () => (runner.current === 'paused' ? runner.command(Cmd.CONTINUE) : runner.start('run'));
+const r = runner;
+const continueOrRun = () => (r.current === 'paused' ? r.command(Cmd.CONTINUE) : r.start('run'));
 buttons.run.addEventListener('click', continueOrRun);
-buttons.debug.addEventListener('click', () => runner.start('debug'));
-buttons.over.addEventListener('click', () => runner.command(Cmd.STEP_OVER));
-buttons.into.addEventListener('click', () => runner.command(Cmd.STEP_INTO));
-buttons.out.addEventListener('click', () => runner.command(Cmd.STEP_OUT));
-buttons.stop.addEventListener('click', () => runner.stop());
+buttons.debug.addEventListener('click', () => r.start('debug'));
+buttons.over.addEventListener('click', () => r.command(Cmd.STEP_OVER));
+buttons.into.addEventListener('click', () => r.command(Cmd.STEP_INTO));
+buttons.out.addEventListener('click', () => r.command(Cmd.STEP_OUT));
+buttons.stop.addEventListener('click', () => r.stop());
 
 // Atajos de VS Code (§6.2), los que el alumno va a encontrar después.
 window.addEventListener(
@@ -525,9 +557,9 @@ window.addEventListener(
     const k = e.key;
     if (k !== 'F5' && k !== 'F10' && k !== 'F11') return;
     e.preventDefault();
-    if (k === 'F5') e.shiftKey ? runner.stop() : continueOrRun();
-    else if (k === 'F10') runner.command(Cmd.STEP_OVER);
-    else runner.command(e.shiftKey ? Cmd.STEP_OUT : Cmd.STEP_INTO);
+    if (k === 'F5') e.shiftKey ? r.stop() : continueOrRun();
+    else if (k === 'F10') r.command(Cmd.STEP_OVER);
+    else r.command(e.shiftKey ? Cmd.STEP_OUT : Cmd.STEP_INTO);
   },
   { capture: true },
 );
@@ -602,5 +634,6 @@ if (import.meta.env?.DEV) {
     versions: () => storage?.versions(PROJECT) ?? Promise.resolve([]),
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
+    detectEnv,
   };
 }

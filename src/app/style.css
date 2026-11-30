@@ -194,3 +194,23 @@ footer .warn {
 .actions .button:hover {
   background: #eef1f5;
 }
+
+#preload-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.3rem 0.6rem;
+  border-top: 1px solid #333a44;
+  font: 12px system-ui, sans-serif;
+  color: #c9d1d9;
+}
+#preload-row[hidden] {
+  display: none;
+}
+#preload {
+  font: 13px ui-monospace, monospace;
+  resize: vertical;
+}
+.mode a {
+  margin-left: 0.4rem;
+}

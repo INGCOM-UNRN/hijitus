@@ -24,7 +24,8 @@ export type RunState = 'loading' | 'unavailable' | 'idle' | 'running' | 'paused'
 export interface RunnerDeps {
   view: EditorView;
   ws: Blockly.WorkspaceSvg;
-  runtime: Runtime | null;
+  /** El runtime, cuando se sepa en qué modo corre (o null si no se puede ejecutar). */
+  runtime: Promise<Runtime | null>;
   /** Modelo sincronizado con el texto actual. */
   model(): Module;
   /** Avisa cambios de estado (para habilitar botones). */
@@ -51,8 +52,11 @@ export class Runner {
   private readonly vars: HTMLElement;
   private readonly inputRow: HTMLElement;
   private readonly inputField: HTMLInputElement;
+  private readonly preload: HTMLTextAreaElement;
+  private rt: Runtime | null = null;
 
   constructor(private readonly d: RunnerDeps) {
+    this.preload = document.getElementById('preload') as HTMLTextAreaElement;
     this.out = document.getElementById('console-out')!;
     this.vars = document.getElementById('vars')!;
     this.inputRow = document.getElementById('console-input')!;
@@ -64,20 +68,32 @@ export class Runner {
       this.print(text + '\n', 'echo');
       this.inputRow.hidden = true;
       this.set('running');
-      d.runtime!.provideInput(text);
+      this.rt!.provideInput(text);
     });
-    this.state = d.runtime ? 'loading' : 'unavailable';
-    if (d.runtime) {
-      d.runtime.on((e) => this.onEvent(e));
-      d.runtime.ready.then(
+    this.state = 'loading';
+    d.onState(this.state);
+    void d.runtime.then((rt) => {
+      if (!rt) {
+        this.set('unavailable');
+        return;
+      }
+      this.rt = rt;
+      // Modo C: la entrada se escribe antes de ejecutar (§3.2).
+      document.getElementById('preload-row')!.hidden = rt.env !== 'C';
+      rt.on((e) => this.onEvent(e));
+      rt.ready.then(
         () => this.set('idle'),
         (err: unknown) => {
           this.print(`No se pudo cargar Python: ${String(err)}\n`, 'err');
           this.set('unavailable');
         },
       );
-    }
-    d.onState(this.state);
+    });
+  }
+
+  /** Modo del entorno, si ya se conoce. */
+  get env() {
+    return this.rt?.env ?? null;
   }
 
   get current(): RunState {
@@ -92,7 +108,8 @@ export class Runner {
   // ------------------------------------------------------------------ comandos
 
   start(mode: RunMode) {
-    if (this.state !== 'idle' || !this.d.runtime) return;
+    if (this.state !== 'idle' || !this.rt) return;
+    if (mode === 'debug' && this.rt.env === 'C') return;
     const model = this.d.model();
     markError(this.d.view, null);
     if (hasHole(model)) {
@@ -109,17 +126,19 @@ export class Runner {
     this.vars.replaceChildren();
     this.lock(true);
     this.set('running');
-    this.d.runtime.start(this.frozenText, mode, breakpointLines(this.d.view.state));
+    const inputs = this.rt.env === 'C' ? this.preload.value.split('\n') : undefined;
+    if (inputs && inputs[inputs.length - 1] === '') inputs.pop();
+    this.rt.start(this.frozenText, mode, breakpointLines(this.d.view.state), undefined, inputs);
   }
 
   command(cmd: (typeof Cmd)[keyof typeof Cmd]) {
     if (this.state !== 'paused') return;
     this.set('running');
-    this.d.runtime!.command(cmd);
+    this.rt!.command(cmd);
   }
 
   stop() {
-    if (this.state === 'running' || this.state === 'paused' || this.state === 'input') this.d.runtime!.stop();
+    if (this.state === 'running' || this.state === 'paused' || this.state === 'input') this.rt!.stop();
   }
 
   private lock(on: boolean) {
