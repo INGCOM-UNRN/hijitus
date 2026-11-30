@@ -28,6 +28,8 @@ Ya funciona:
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
 
 - **Abrir y descargar `.py`** desde la cabecera.
+- **Accesibilidad (§6.2):** tema claro y tema oscuro, ambos con contraste WCAG AA (lo verifica axe-core), y navegación por teclado en el lienzo.
+- **Programas grandes:** con más de 1000 líneas, los bloques se sincronizan a mano.
 - **Ejecutar y depurar** en Pyodide, dentro de un Worker:
   - consola con `input()` interactivo;
   - Paso, Entrar y Salir (F10, F11, Shift+F11), con una pausa extra al retornar de una función que muestra el valor devuelto;
@@ -36,6 +38,8 @@ Ya funciona:
   - inspector de variables que marca cuando dos nombres apuntan al mismo objeto;
   - errores con la subexpresión exacta resaltada y una explicación en español, con el mensaje original de Python debajo;
   - Terminar y editar (Shift+F5), que corta incluso un bucle infinito.
+  - Al depurar, pausa donde se lanza una excepción que nadie atrapa, para mirar las variables antes de que el programa termine.
+  - Breakpoints también desde el menú contextual del bloque.
 
 El IDE elige el mejor modo de §3.2 según el entorno:
 

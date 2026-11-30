@@ -55,6 +55,8 @@ Los nombres siguen el contrato de SPEC §1.2:
   - Necesita CORS en el Worker y en Pyodide. El Service Worker no controla orígenes opacos, así que no puede agregarlo.
 - `public/hijitus-sw.js`: agrega COOP/COEP a las respuestas del mismo origen (salvo con `?coi=0`), cachea los recursos pesados y atiende el canal del Modo B. La página se recarga una sola vez (marca en `sessionStorage`) para quedar aislada.
 - `vite.config.ts`: headers COOP/COEP, y Pyodide y los medios de Blockly servidos desde el mismo origen. Con COEP, cualquier recurso de otro origen se bloquea, y las pruebas e2e fallan por errores de consola.
+- `src/blocks/palette.ts`: colores de los bloques con contraste AA para el texto blanco (`test/palette.test.ts`). `src/app/darktheme.ts` es el tema oscuro del editor, con colores aclarados respecto de One Dark. axe-core audita ambos temas en `test/e2e/a11y.e2e.test.ts`.
+- `test/e2e/traces.e2e.test.ts`: trazas de referencia del depurador (§6.3), escritas a mano. Si un cambio las rompe, revisá la semántica de `sys.monitoring` antes de tocar las expectativas.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
 - `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.
 
@@ -92,5 +94,10 @@ La spec, la UI, las ayudas y el catálogo de errores van en español. Las palabr
 - **Alcance léxico de variables (§1.5):** se derivan del código por ámbito; no hay panel global de variables.
 
 ## Validación prevista
+
+Estado de los criterios de §6.3:
+- Hay 46 programas en el corpus; se piden 300 ejercicios reales del curso.
+- Hay 15 trazas de referencia del depurador; se piden 50.
+- Las pruebas de propiedades, la conformidad de parsers, la matriz de modos (en `.github/workflows/ci.yml`) y la prueba de seguridad están completas.
 
 Los criterios de aceptación están en §6.3: corpus de ≥300 programas de round-trip, pruebas basadas en propiedades (10.000 casos por CI), conformidad Tree-sitter vs. CPython, trazas de referencia del depurador (incluye no-ASCII) y matriz de modos A/B/C en navegador headless. El orden de trabajo es F0 (prototipos de riesgo) → F1 (edición) → F2 (depuración) → F3 (extras) (§7.1).
