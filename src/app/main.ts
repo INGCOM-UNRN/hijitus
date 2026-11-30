@@ -481,11 +481,16 @@ async function ensureServiceWorker(): Promise<void> {
   await Promise.race([setup.catch(() => {}), new Promise((res) => setTimeout(res, 3000))]);
 }
 
-const runtimePromise: Promise<Runtime | null> = ensureServiceWorker().then(() => new Runtime('/pyodide/', { reserve: true, env: detectEnv() }));
+/** `?jspi=1`: probar la variante JSPI en lugar del Modo B (en evaluación, §3.2). */
+const preferJspi = new URLSearchParams(location.search).get('jspi') === '1';
+const runtimePromise: Promise<Runtime | null> = (preferJspi ? Promise.resolve() : ensureServiceWorker()).then(
+  () => new Runtime('/pyodide/', { reserve: true, env: detectEnv(preferJspi) }),
+);
 const MODE_TEXT = {
   A: 'Modo A',
   B: 'Modo B (sin memoria compartida)',
   C: 'Modo C (mínimo: la entrada se escribe antes y no hay paso a paso)',
+  J: 'Modo J (JSPI, en evaluación)',
 };
 const buttons = {
   run: document.getElementById('btn-run') as HTMLButtonElement,

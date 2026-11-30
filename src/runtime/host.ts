@@ -27,9 +27,19 @@ export function modeAAvailable(): boolean {
   return typeof SharedArrayBuffer !== 'undefined' && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
 }
 
-/** El mejor modo disponible (§3.2): A con aislamiento, B con Service Worker activo, si no C. */
-export function detectEnv(): EnvMode {
+/** ¿El motor soporta JS Promise Integration? (necesario para el modo J) */
+export function jspiAvailable(): boolean {
+  return typeof (WebAssembly as unknown as { Suspending?: unknown }).Suspending === 'function';
+}
+
+/**
+ * El mejor modo disponible (§3.2): A con aislamiento, B con Service Worker
+ * activo, si no C. El modo J (JSPI) está en evaluación: solo se usa si se
+ * pide (`preferJspi`) y el motor lo soporta.
+ */
+export function detectEnv(preferJspi = false): EnvMode {
   if (modeAAvailable()) return 'A';
+  if (preferJspi && jspiAvailable()) return 'J';
   if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) return 'B';
   return 'C';
 }
@@ -119,6 +129,9 @@ class Slot {
       Atomics.store(this.ctrl, CTRL.CMD, r.cmd);
       Atomics.store(this.ctrl, CTRL.FLAG, 1);
       Atomics.notify(this.ctrl, CTRL.FLAG);
+    } else if (this.env === 'J') {
+      if (this.waiting === null) return;
+      this.worker.postMessage({ type: 'reply', seq: this.waiting, reply: r });
     } else if (this.env === 'B') {
       if (this.waiting === null) return;
       navigator.serviceWorker.controller?.postMessage({

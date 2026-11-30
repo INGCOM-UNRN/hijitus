@@ -20,6 +20,19 @@ import types
 
 import _hijitus_js as host
 
+try:
+    from pyodide.ffi import run_sync as _run_sync
+except ImportError:  # fuera de Pyodide (pruebas)
+    _run_sync = None
+
+
+def _wait(v):
+    """Modo J (JSPI): el host devuelve una promesa y se espera suspendiendo
+    la pila de Python. En los otros modos el host ya devolvió el valor."""
+    if _run_sync is not None and hasattr(v, "then"):
+        return _run_sync(v)
+    return v
+
 FILENAME = "<alumno>"
 mon = sys.monitoring
 TOOL = mon.DEBUGGER_ID
@@ -181,7 +194,7 @@ def _pause(reason, frame, pos, return_value=None):
     msg = {"type": "paused", "seq": st.seq, "reason": reason, "pos": pos, "stack": frames, "truncated": snap.truncated}
     if return_value is not None:
         msg["returnValue"] = snap.value(return_value[0])
-    cmd = host.pause(json.dumps(msg), st.seq)
+    cmd = _wait(host.pause(json.dumps(msg), st.seq))
     if cmd == STOP:
         raise Detenido()
     st.cmd = cmd
@@ -238,7 +251,7 @@ def _input(prompt=""):
     prompt = str(prompt)
     sys.stdout.write(prompt)
     sys.stdout.flush()
-    text = host.read_input(prompt)
+    text = _wait(host.read_input(prompt))
     if text is None:
         raise Detenido()
     if text == EOF_MARK:

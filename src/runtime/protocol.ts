@@ -11,9 +11,11 @@ export type RunMode = 'run' | 'debug';
 /**
  * Modo de ejecución según el entorno (SPEC §3.2):
  * A completo (memoria compartida), B sin memoria compartida (Service Worker),
- * C mínimo (entrada precargada, sin paso a paso).
+ * C mínimo (entrada precargada, sin paso a paso). J es la variante con JS
+ * Promise Integration (`run_sync` de Pyodide), candidata a sustituir a B:
+ * la pausa suspende la pila de Python y la respuesta llega por postMessage.
  */
-export type EnvMode = 'A' | 'B' | 'C';
+export type EnvMode = 'A' | 'B' | 'C' | 'J';
 
 /** Prefijo del canal síncrono del Modo B (lo atiende `public/hijitus-sw.js`). */
 export const SYNC_PREFIX = '/__hijitus/sync/';
@@ -103,16 +105,24 @@ export type InitMsg = {
   | { env: 'A'; ctrl: SharedArrayBuffer; input: SharedArrayBuffer; interrupt: SharedArrayBuffer }
   | { env: 'B'; channel: string; segmentMs?: number }
   | { env: 'C' }
+  | { env: 'J' }
 );
 
-export type ToWorker = InitMsg | StartMsg;
+/** Modo J: respuesta de la UI a una espera del Worker. */
+export interface ReplyMsg {
+  type: 'reply';
+  seq: number;
+  reply: SyncReply;
+}
+
+export type ToWorker = InitMsg | StartMsg | ReplyMsg;
 
 // ---------------------------------------------------------------- Worker → UI
 
 export type PauseReason = 'step' | 'breakpoint' | 'return';
 
 export type FromWorker =
-  | { type: 'ready'; python: string; ms: number }
+  | { type: 'ready'; python: string; ms: number; jspi: boolean }
   | { type: 'paused'; seq: number; reason: PauseReason; pos: PyPos; stack: Frame[]; returnValue?: Value; truncated: boolean }
   | { type: 'stdout' | 'stderr'; text: string }
   | { type: 'input_request'; seq: number; prompt: string }

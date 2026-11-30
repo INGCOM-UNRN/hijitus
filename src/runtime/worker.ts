@@ -16,7 +16,12 @@ interface Pyodide {
   setStdout(opts: { write: (buf: Uint8Array) => number }): void;
   setStderr(opts: { write: (buf: Uint8Array) => number }): void;
   setInterruptBuffer(buf: Uint8Array): void;
-  pyimport(name: string): { run(src: string, mode: string, bps: string, limits: string): string };
+  pyimport(name: string): {
+    run: ((src: string, mode: string, bps: string, limits: string) => string) & {
+      /** Llamada con stack switching (JSPI): permite `run_sync` adentro. */
+      callPromising(src: string, mode: string, bps: string, limits: string): Promise<string>;
+    };
+  };
 }
 
 let py: Pyodide | null = null;
@@ -90,6 +95,12 @@ function waitSync(seq: number): SyncReply {
   }
 }
 
+/** Modo J: esperas pendientes, resueltas por los mensajes `reply` de la UI. */
+const jspiWaits = new Map<number, (r: SyncReply) => void>();
+function waitJspi(seq: number): Promise<SyncReply> {
+  return new Promise((res) => jspiWaits.set(seq, res));
+}
+
 /** Espera la respuesta de la UI a la espera número `seq`. */
 function waitReply(seq: number): SyncReply {
   if (env === 'A') {
@@ -105,7 +116,7 @@ function nextSeq(): number {
 
 const hostModule = {
   /** Pausa del depurador: publica el estado y espera el comando siguiente. */
-  pause(json: string, _seq: number): number {
+  pause(json: string, _seq: number): number | Promise<number> {
     flush();
     // Un Stop pedido mientras corría (interrupt buffer) gana sobre la pausa.
     if (interrupt[0] === 2) return Cmd.STOP;
@@ -115,19 +126,22 @@ const hostModule = {
     const msg = JSON.parse(json) as Record<string, unknown>;
     msg.seq = seq;
     self.postMessage(msg);
+    // Modo J: Python espera la promesa con run_sync (la pila queda suspendida).
+    if (env === 'J') return waitJspi(seq).then((r) => r.cmd);
     return waitReply(seq).cmd;
   },
   /**
    * `input()` síncrono; `undefined` (→ `None` en Python) si la UI pidió
    * detener (§4.6). Ojo: `null` de JS llega a Python como `jsnull`, no `None`.
    */
-  read_input(prompt: string): string | undefined {
+  read_input(prompt: string): string | undefined | Promise<string | undefined> {
     flush();
     if (interrupt[0] === 2) return undefined;
     if (env === 'C') return preloaded.length ? preloaded.shift()! : EOF_MARK;
     if (env === 'A') Atomics.store(ctrl, CTRL.FLAG, 0);
     const seq = nextSeq();
     post({ type: 'input_request', seq, prompt });
+    if (env === 'J') return waitJspi(seq).then((r) => (r.cmd === Cmd.INPUT ? (r.text ?? '') : undefined));
     const r = waitReply(seq);
     return r.cmd === Cmd.INPUT ? (r.text ?? '') : undefined;
   },
@@ -137,6 +151,12 @@ const hostModule = {
 
 self.onmessage = async (e: MessageEvent<ToWorker>) => {
   const m = e.data;
+  if (m.type === 'reply') {
+    const w = jspiWaits.get(m.seq);
+    jspiWaits.delete(m.seq);
+    w?.(m.reply);
+    return;
+  }
   try {
     if (m.type === 'init') {
       const t0 = performance.now();
@@ -162,7 +182,9 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
         `import sys, types\nsys.setrecursionlimit(${RECURSION_LIMIT})\n` +
           `_m = types.ModuleType('_hijitus')\nexec(compile(${JSON.stringify(harnessSource)}, '<hijitus>', 'exec'), _m.__dict__)\nsys.modules['_hijitus'] = _m`,
       );
-      post({ type: 'ready', python: String(py.runPython('import sys; sys.version.split()[0]')), ms: performance.now() - t0 });
+      const jspi = hasJspi();
+      if (env === 'J' && !jspi) throw new Error('Este navegador no soporta JS Promise Integration (modo J)');
+      post({ type: 'ready', python: String(py.runPython('import sys; sys.version.split()[0]')), ms: performance.now() - t0, jspi });
       return;
     }
     if (m.type === 'start') {
@@ -170,9 +192,9 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       interrupt[0] = 0;
       preloaded = [...(m.inputs ?? [])];
       const harness = py.pyimport('_hijitus');
-      const result = JSON.parse(
-        harness.run(m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits)),
-      ) as Omit<Extract<FromWorker, { type: 'finished' }>, 'type'>;
+      const args = [m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits)] as const;
+      const raw = env === 'J' ? await harness.run.callPromising(...args) : harness.run(...args);
+      const result = JSON.parse(raw) as Omit<Extract<FromWorker, { type: 'finished' }>, 'type'>;
       flush();
       post({ type: 'finished', ...result });
     }
@@ -181,6 +203,11 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
     post({ type: 'fatal', message: String(err) });
   }
 };
+
+/** ¿El motor soporta JS Promise Integration? */
+function hasJspi(): boolean {
+  return typeof (WebAssembly as unknown as { Suspending?: unknown }).Suspending === 'function';
+}
 
 /**
  * Límite de recursión: con el valor por defecto de Pyodide, una recursión

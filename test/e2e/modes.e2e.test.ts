@@ -24,12 +24,12 @@ afterAll(async () => {
   await server?.close();
 });
 
-async function open(ctx: BrowserContext): Promise<{ page: Page; errors: string[] }> {
+async function open(ctx: BrowserContext, query = ''): Promise<{ page: Page; errors: string[] }> {
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 1400, height: 900 });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(url);
+  await page.goto(url + query);
   await page.waitForFunction(() => (window as any).__hijitus?.runner()?.current === 'idle', null, { timeout: 60_000 });
   return { page, errors };
 }
@@ -186,6 +186,88 @@ describe('Modo C: sin Service Worker', () => {
     const out = await page.locator('#console-out').innerText();
     expect(out).toContain('más datos con input()');
     expect(out).toContain('EOFError');
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('Modo J: JS Promise Integration (en evaluación)', () => {
+  let page: Page;
+  let errors: string[];
+
+  beforeAll(async () => {
+    // Sin Service Worker ni memoria compartida: J no depende de ninguno.
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    ({ page, errors } = await open(ctx, '?jspi=1'));
+  }, 120_000);
+
+  it('con ?jspi=1 y soporte del motor, el IDE usa el modo J', async () => {
+    expect(await page.evaluate(() => (window as any).__hijitus.runner().env)).toBe('J');
+    expect(await page.locator('#btn-debug').isDisabled()).toBe(false);
+  });
+
+  it('input() interactivo y paso a paso con la pila suspendida', async () => {
+    await setText(page, 'n = input("¿n? ")\ndef f(x):\n    return x * 2\nprint(f(int(n)))\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await page.locator('#console-input input').waitFor({ state: 'visible' });
+    await page.fill('#console-input input', '21');
+    await page.press('#console-input input', 'Enter');
+    await state(page, 'idle');
+    expect(await page.locator('#console-out').innerText()).toBe('¿n? 21\n42\n');
+
+    await page.click('#btn-debug');
+    await state(page, 'paused'); // línea 1
+    await page.keyboard.press('F10'); // ejecuta input(): pide la entrada
+    await page.locator('#console-input input').waitFor({ state: 'visible' });
+    await page.fill('#console-input input', '5');
+    await page.press('#console-input input', 'Enter');
+    await state(page, 'paused'); // línea 2 (def)
+    await page.keyboard.press('F10');
+    await state(page, 'paused'); // línea 4
+    await page.keyboard.press('F11'); // entra en f
+    await state(page, 'paused');
+    expect(await page.locator('.cm-run-active').allInnerTexts()).toEqual(['return x * 2']);
+    expect(await page.locator('#vars').innerText()).toContain('x = 5');
+    await page.keyboard.press('F5');
+    await state(page, 'idle');
+  });
+
+  it('latencia de un paso, recursión infinita y Stop', async () => {
+    const r = await page.evaluate(async () => {
+      const { Runtime, Cmd } = (window as any).__hijitus.runtime;
+      const rt = new Runtime('/pyodide/', { reserve: false, env: 'J' });
+      await rt.ready;
+      const times: number[] = [];
+      let t0 = 0;
+      let wake: (e: any) => void = () => {};
+      rt.on((e: any) => {
+        if (e.type === 'paused') times.push(performance.now() - t0);
+        if (e.type === 'paused' || e.type === 'finished') wake(e);
+      });
+      const next = () => new Promise<any>((res) => (wake = res));
+      let p = next();
+      rt.start(Array.from({ length: 30 }, (_, i) => `v${i} = ${i}`).join('\n'), 'debug');
+      await p;
+      for (let i = 0; i < 20; i++) {
+        p = next();
+        t0 = performance.now();
+        rt.command(Cmd.STEP_OVER);
+        await p;
+      }
+      p = next();
+      rt.stop();
+      const stopped = (await p).status;
+      p = next();
+      rt.start('def f(n):\n    return f(n + 1)\nf(0)\n', 'run');
+      const rec = (await p).error?.type;
+      return { times: times.slice(1), stopped, rec };
+    });
+    const sorted = [...r.times].sort((a, b) => a - b);
+    const p95 = sorted[Math.floor(sorted.length * 0.95) - 1]!;
+    console.log(`Modo J, paso del depurador: p95 ${p95.toFixed(2)} ms`);
+    expect(p95).toBeLessThan(250);
+    expect(r.stopped).toBe('stopped');
+    expect(r.rec).toBe('RecursionError');
     expect(errors).toEqual([]);
   });
 });
