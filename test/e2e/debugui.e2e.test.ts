@@ -105,6 +105,32 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('#blocks .hijitus-active-header').count()).toBe(0);
   });
 
+  it('vista de memoria: dos variables que apuntan a la misma lista muestran dos flechas a una caja (§4.7)', async () => {
+    await setText('a = [1, [2, 3]]\nb = a\nc = 5\nprint(c)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('F10');
+      await paused();
+    }
+    await page.click('#mem-toggle');
+    // Una caja por objeto: la lista externa y la interna.
+    expect(await page.locator('#vars .mem-object').count()).toBe(2);
+    // a y b apuntan a la misma caja; la lista externa apunta a la interna.
+    const arrows = await page.evaluate(() => [...document.querySelectorAll('#vars .mem-arrow')].map((p) => (p as SVGPathElement).dataset.target));
+    expect(arrows.length).toBe(3);
+    const outer = await page.locator('#vars .mem-object').first().getAttribute('data-id');
+    expect(arrows.filter((t) => t === outer).length).toBe(2);
+    // c es un entero: va en línea, sin flecha.
+    expect(await page.locator('#vars .mem-var', { hasText: 'c' }).locator('.mem-int').textContent()).toBe('5');
+    // Volver a la lista.
+    await page.click('#mem-toggle');
+    expect(await page.locator('#vars').innerText()).toMatch(/b = → #\d+ \(el mismo objeto\)/);
+    await page.click('#btn-stop');
+    await idle();
+  });
+
   it('un breakpoint en el margen pausa la ejecución normal', async () => {
     await setText('total = 0\nfor i in range(5):\n    total += i\nprint(total)\n');
     await page.waitForTimeout(400);

@@ -15,6 +15,7 @@ import { Cmd, type Frame, type PyPos, type RunMode, type Value } from '../runtim
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import type { Runtime } from '../runtime/host.js';
 import { breakpointLines, markActive, markError, setReadOnly } from './debugui.js';
+import { renderMemory } from './memory.js';
 
 /** Líneas que conserva la consola (§4.9). */
 const MAX_LINES = 10_000;
@@ -58,7 +59,21 @@ export class Runner {
   constructor(private readonly d: RunnerDeps) {
     this.preload = document.getElementById('preload') as HTMLTextAreaElement;
     this.out = document.getElementById('console-out')!;
-    this.vars = document.getElementById('vars')!;
+    this.vars = document.getElementById('vars-body')!;
+    // Vista de memoria estilo Python Tutor (§4.7, F3), alternable y recordada.
+    const toggle = document.getElementById('mem-toggle') as HTMLButtonElement;
+    this.memoryView = localStorage.getItem('hijitus-memory-view') === '1';
+    const label = () => {
+      toggle.textContent = this.memoryView ? 'Ver lista' : 'Ver memoria';
+      toggle.setAttribute('aria-pressed', String(this.memoryView));
+    };
+    label();
+    toggle.addEventListener('click', () => {
+      this.memoryView = !this.memoryView;
+      localStorage.setItem('hijitus-memory-view', this.memoryView ? '1' : '0');
+      label();
+      if (this.lastVars) this.showVars(...this.lastVars);
+    });
     this.inputRow = document.getElementById('console-input')!;
     this.inputField = this.inputRow.querySelector('input')!;
     this.inputField.addEventListener('keydown', (e) => {
@@ -142,6 +157,7 @@ export class Runner {
     this.starts = lineStarts(this.frozenText);
     this.clearConsole();
     this.vars.replaceChildren();
+    this.lastVars = null;
     this.lock(true);
     this.set('running');
     const inputs = this.rt.env === 'C' ? this.preload.value.split('\n') : undefined;
@@ -322,7 +338,21 @@ export class Runner {
 
   // ------------------------------------------------------------------ inspector (§4.7)
 
+  private memoryView = false;
+  private lastVars: [Frame[], Value | undefined, boolean, { type: string; message: string } | undefined] | null = null;
+
   private showVars(stack: Frame[], ret: Value | undefined, truncated: boolean, exc?: { type: string; message: string }) {
+    this.lastVars = [stack, ret, truncated, exc];
+    if (this.memoryView) {
+      renderMemory(this.vars, stack, ret);
+      if (exc) {
+        const r = document.createElement('div');
+        r.className = 'exc';
+        r.textContent = `${exc.type}: ${exc.message}`;
+        this.vars.prepend(r);
+      }
+      return;
+    }
     const labels = new Map<number, string>();
     const label = (id: number) => labels.get(id) ?? (labels.set(id, `#${labels.size + 1}`), labels.get(id)!);
     const fmt = (v: Value): string => {
