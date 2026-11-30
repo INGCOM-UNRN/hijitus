@@ -168,6 +168,12 @@ export class Runner {
         this.showPosition(e.pos);
         this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated);
         break;
+      case 'watchdog':
+        this.print(
+          `\n(Se cortó la ejecución: estuvo ${e.seconds} s corriendo sin parar. Si es a propósito, revisá que el bucle tenga una condición de salida.)\n`,
+          'err',
+        );
+        break;
       case 'restarted':
         this.print(`(Se reinició el intérprete: ${e.reason}.)\n`, 'note');
         break;

@@ -280,6 +280,53 @@ describe('runtime en Pyodide (Modo A)', () => {
     expect(ready).toBeLessThan(1500);
   });
 
+  it('gancho de importación (§5): el programa no puede importar js ni pyodide', async () => {
+    for (const code of ['import js\n', 'from js import fetch\n', 'import pyodide.ffi\n', 'import micropip\n', 'import _hijitus_js\n']) {
+      const n = await count();
+      await start(code, 'run');
+      const f = await waitEvent('finished', n);
+      expect(f.e.error?.type, code).toBe('ModuleNotFoundError');
+      expect(f.e.error.message).toContain('no está disponible en hijitus');
+    }
+    // Los módulos permitidos siguen funcionando.
+    const n = await count();
+    await start('import math, random\nprint(math.floor(2.5))\n', 'run');
+    const f = await waitEvent('finished', n);
+    expect(f.e.status).toBe('ok');
+  });
+
+  it('watchdog de RUN (§5): corta un bucle sin fin, pero no cuenta la espera de input()', async () => {
+    const r = await page.evaluate(async () => {
+      const { Runtime } = (window as any).__hijitus.runtime;
+      const rt = new Runtime('/pyodide/', { reserve: false, watchdogSeconds: 1 });
+      await rt.ready;
+      const run = (code: string, onInput?: () => void) =>
+        new Promise<string[]>((res) => {
+          const seen: string[] = [];
+          const off = rt.on((e: any) => {
+            seen.push(e.type === 'finished' ? `finished:${e.status}` : e.type);
+            if (e.type === 'input_request') onInput?.();
+            if (e.type === 'finished') {
+              off();
+              res(seen);
+            }
+          });
+          rt.start(code, 'run');
+        });
+      const t0 = performance.now();
+      const loop = await run('while True:\n    pass\n');
+      const loopMs = performance.now() - t0;
+      // 1,5 s esperando input(): no debe disparar el watchdog de 1 s.
+      const waited = await run('x = input()\nprint(x)\n', () => setTimeout(() => rt.provideInput('ok'), 1500));
+      return { loop, loopMs, waited };
+    });
+    expect(r.loop).toContain('watchdog');
+    expect(r.loop.at(-1)).toBe('finished:stopped');
+    expect(r.loopMs).toBeLessThan(2500);
+    expect(r.waited).not.toContain('watchdog');
+    expect(r.waited.at(-1)).toBe('finished:ok');
+  });
+
   it('latencia de un paso del depurador (§6.1: < 100 ms en Modo A)', async () => {
     const code = Array.from({ length: 40 }, (_, i) => `v${i} = ${i}`).join('\n');
     const n = await count();

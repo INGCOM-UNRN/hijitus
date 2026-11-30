@@ -20,7 +20,11 @@ import {
   type SyncReply,
 } from './protocol.js';
 
-export type RuntimeEvent = FromWorker | { type: 'loading' } | { type: 'restarted'; reason: string };
+export type RuntimeEvent =
+  | FromWorker
+  | { type: 'loading' }
+  | { type: 'restarted'; reason: string }
+  | { type: 'watchdog'; seconds: number };
 
 /** ¿Están disponibles las primitivas del Modo A? (§3.2) */
 export function modeAAvailable(): boolean {
@@ -46,6 +50,12 @@ export function detectEnv(preferJspi = false): EnvMode {
 
 export interface RuntimeOptions {
   reserve: boolean;
+  /**
+   * Watchdog de RUN (§5): segundos de CPU continua antes de cortar. Se
+   * suspende mientras el programa espera `input()` o está en pausa.
+   * 0 lo desactiva. Por defecto, 10 s.
+   */
+  watchdogSeconds?: number;
   env?: EnvMode;
   /** Modo B: duración de cada tramo de espera (solo para pruebas). */
   segmentMs?: number;
@@ -150,6 +160,11 @@ export class Runtime {
   private reserve: Slot | null = null;
   private running = false;
   private stopTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Watchdog: CPU acumulada en el tramo actual y temporizador. */
+  private dogTimer: ReturnType<typeof setTimeout> | undefined;
+  private dogUsed = 0;
+  private dogSince = 0;
+  private runMode: RunMode = 'run';
   private listeners = new Set<(e: RuntimeEvent) => void>();
 
   readonly env: EnvMode;
@@ -196,6 +211,9 @@ export class Runtime {
       if (e.type === 'finished' || e.type === 'fatal') {
         this.running = false;
         clearTimeout(this.stopTimer);
+        this.dogPause();
+      } else if (e.type === 'paused' || e.type === 'input_request') {
+        this.dogPause();
       }
       this.emit(e);
     };
@@ -228,16 +246,46 @@ export class Runtime {
     // Modo C: sin paso a paso (§3.2).
     const m = a.env === 'C' ? 'run' : mode;
     a.worker.postMessage({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}) });
+    this.runMode = m;
+    this.dogUsed = 0;
+    this.dogResume();
+  }
+
+  // ------------------------------------------------------------------ watchdog (§5)
+
+  private get dogLimitMs(): number {
+    return (this.opts.watchdogSeconds ?? 10) * 1000;
+  }
+
+  /** El programa vuelve a correr: se cuenta el tiempo hasta el límite. Solo en RUN. */
+  private dogResume() {
+    clearTimeout(this.dogTimer);
+    if (this.runMode !== 'run' || this.dogLimitMs <= 0 || !this.running) return;
+    this.dogSince = performance.now();
+    this.dogTimer = setTimeout(() => {
+      this.emit({ type: 'watchdog', seconds: this.dogLimitMs / 1000 });
+      this.stop();
+    }, this.dogLimitMs - this.dogUsed);
+  }
+
+  /** Espera de input() o pausa: el tiempo no cuenta. */
+  private dogPause() {
+    if (this.dogTimer === undefined) return;
+    clearTimeout(this.dogTimer);
+    this.dogTimer = undefined;
+    this.dogUsed += performance.now() - this.dogSince;
   }
 
   /** Comando de control (§4.5): memoria compartida (A) o Service Worker (B). */
   command(cmd: CmdCode) {
     this.active.reply({ cmd });
+    if (cmd !== Cmd.STOP) this.dogResume();
   }
 
   /** Respuesta a un `input_request`. */
   provideInput(text: string) {
     this.active.reply({ cmd: Cmd.INPUT, text });
+    this.dogResume();
   }
 
   /**
@@ -264,6 +312,7 @@ export class Runtime {
   }
 
   private hardRestart(reason: string) {
+    this.dogPause();
     this.active.worker.terminate();
     this.active = this.reserve ?? this.spawn();
     this.reserve = null;

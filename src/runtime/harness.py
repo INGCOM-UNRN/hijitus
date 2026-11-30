@@ -261,6 +261,26 @@ def _input(prompt=""):
     return text
 
 
+# ------------------------------------------------------------------ gancho de importación (§5)
+
+# Módulos que dan acceso al ámbito de JS del Worker (fetch, IndexedDB,
+# postMessage) o instalan paquetes. Es defensa en profundidad contra acceso
+# trivial, no un sandbox: el aislamiento real de entregas de terceros es el
+# iframe con origen opaco.
+BLOCKED = {"js", "pyodide", "pyodide_js", "micropip", "_pyodide", "_pyodide_core", "pyodide_http", "_hijitus_js", "_hijitus"}
+
+_real_import = builtins.__import__
+
+
+def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
+    root = name.split(".")[0]
+    if level == 0 and root in BLOCKED:
+        caller = sys._getframe(1)
+        if caller.f_code.co_filename == FILENAME:
+            raise ModuleNotFoundError(f"No se puede importar {root!r} desde el programa: no está disponible en hijitus", name=root)
+    return _real_import(name, globals, locals, fromlist, level)
+
+
 # ------------------------------------------------------------------ ejecución
 
 
@@ -281,7 +301,34 @@ def _error_info(e):
     return {"type": type(e).__name__, "message": str(e), "pos": pos, "traceback": "".join(lines)}
 
 
+def _teardown():
+    """Apaga el monitoreo; es idempotente."""
+    try:
+        mon.set_events(TOOL, 0)
+        for ev in (E.LINE, E.PY_RETURN, E.PY_START):
+            mon.register_callback(TOOL, ev, None)
+        mon.restart_events()
+        mon.free_tool_id(TOOL)
+    except ValueError:
+        pass  # la herramienta no estaba en uso
+
+
 def run(src, mode, breakpoints_json, limits_json):
+    """Corre el programa. Un KeyboardInterrupt que llegue tarde (durante la
+    limpieza, fuera del código del alumno) también cuenta como detenido."""
+    try:
+        return _run(src, mode, breakpoints_json, limits_json)
+    except KeyboardInterrupt:
+        _teardown()
+        builtins.input = _real_input
+        builtins.__import__ = _real_import
+        return json.dumps({"status": "stopped"})
+
+
+_real_input = builtins.input
+
+
+def _run(src, mode, breakpoints_json, limits_json):
     global _state
     _state = _State(mode, json.loads(breakpoints_json), json.loads(limits_json))
     try:
@@ -301,37 +348,11 @@ def run(src, mode, breakpoints_json, limits_json):
         mon.use_tool_id(TOOL, "hijitus")
         mon.register_callback(TOOL, E.LINE, _on_line)
         mon.register_callback(TOOL, E.PY_RETURN, _on_return)
-def _teardown():
-    """Apaga el monitoreo; es idempotente."""
-    try:
-        mon.set_events(TOOL, 0)
-        for ev in (E.LINE, E.PY_RETURN, E.PY_START):
-            mon.register_callback(TOOL, ev, None)
-        mon.restart_events()
-        mon.free_tool_id(TOOL)
-    except ValueError:
-        pass  # la herramienta no estaba en uso
-
-
         mon.register_callback(TOOL, E.PY_START, _on_start)
-    """Corre el programa. Un KeyboardInterrupt que llegue tarde (durante la
-    limpieza, fuera del código del alumno) también cuenta como detenido."""
-    try:
-        return _run(src, mode, breakpoints_json, limits_json)
-    except KeyboardInterrupt:
-        _teardown()
-        builtins.input = _real_input
-        builtins.__import__ = _real_import
-        return json.dumps({"status": "stopped"})
-
-
-_real_input = builtins.input
-
-
-def _run(src, mode, breakpoints_json, limits_json):
         mon.set_events(TOOL, events)
     old_input = builtins.input
     builtins.input = _input
+    builtins.__import__ = _guarded_import
     try:
         exec(code, ns)
         result = {"status": "ok"}
@@ -341,6 +362,7 @@ def _run(src, mode, breakpoints_json, limits_json):
         result = {"status": "error", "error": _error_info(e)}
     finally:
         builtins.input = old_input
+        builtins.__import__ = _real_import
         if events:
             _teardown()
         sys.stdout.flush()
