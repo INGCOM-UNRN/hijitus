@@ -195,6 +195,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       const args = [m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits)] as const;
       const raw = env === 'J' ? await harness.run.callPromising(...args) : harness.run(...args);
       const result = JSON.parse(raw) as Omit<Extract<FromWorker, { type: 'finished' }>, 'type'>;
+      interrupt[0] = 0; // un interrupt que no llegó a usarse no pasa a la próxima ejecución
       flush();
       post({ type: 'finished', ...result });
     }

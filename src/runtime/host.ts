@@ -255,7 +255,9 @@ export class Runtime {
       this.hardRestart('detenido mientras corría');
       return;
     }
-    if (a.env === 'A') a.interrupt[0] = 2; // SIGINT
+    // Corriendo: interrupt buffer (KeyboardInterrupt). En pausa o input(), solo el
+    // canal de control: un interrupt pendiente saltaría después, en la limpieza.
+    if (a.env === 'A' && a.waiting === null) a.interrupt[0] = 2; // SIGINT
     a.reply({ cmd: Cmd.STOP });
     clearTimeout(this.stopTimer);
     this.stopTimer = setTimeout(() => this.hardRestart('no terminó en 1 s'), STOP_GRACE_MS);

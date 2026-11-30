@@ -301,7 +301,34 @@ def run(src, mode, breakpoints_json, limits_json):
         mon.use_tool_id(TOOL, "hijitus")
         mon.register_callback(TOOL, E.LINE, _on_line)
         mon.register_callback(TOOL, E.PY_RETURN, _on_return)
+def _teardown():
+    """Apaga el monitoreo; es idempotente."""
+    try:
+        mon.set_events(TOOL, 0)
+        for ev in (E.LINE, E.PY_RETURN, E.PY_START):
+            mon.register_callback(TOOL, ev, None)
+        mon.restart_events()
+        mon.free_tool_id(TOOL)
+    except ValueError:
+        pass  # la herramienta no estaba en uso
+
+
         mon.register_callback(TOOL, E.PY_START, _on_start)
+    """Corre el programa. Un KeyboardInterrupt que llegue tarde (durante la
+    limpieza, fuera del código del alumno) también cuenta como detenido."""
+    try:
+        return _run(src, mode, breakpoints_json, limits_json)
+    except KeyboardInterrupt:
+        _teardown()
+        builtins.input = _real_input
+        builtins.__import__ = _real_import
+        return json.dumps({"status": "stopped"})
+
+
+_real_input = builtins.input
+
+
+def _run(src, mode, breakpoints_json, limits_json):
         mon.set_events(TOOL, events)
     old_input = builtins.input
     builtins.input = _input
@@ -315,11 +342,7 @@ def run(src, mode, breakpoints_json, limits_json):
     finally:
         builtins.input = old_input
         if events:
-            mon.set_events(TOOL, 0)
-            for ev in (E.LINE, E.PY_RETURN, E.PY_START):
-                mon.register_callback(TOOL, ev, None)
-            mon.restart_events()
-            mon.free_tool_id(TOOL)
+            _teardown()
         sys.stdout.flush()
         sys.stderr.flush()
     return json.dumps(result)
