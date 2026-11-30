@@ -46,13 +46,20 @@ const decoder = { out: new TextDecoder(), err: new TextDecoder() };
 const pending = { out: '', err: '' };
 let lastFlush = 0;
 
+/** Operaciones de dibujo del `lienzo` pendientes (se envían en lotes, como stdout). */
+let draws: unknown[] = [];
+
 function flush() {
   if (pending.out) post({ type: 'stdout', text: pending.out });
   if (pending.err) post({ type: 'stderr', text: pending.err });
+  if (draws.length) self.postMessage({ type: 'draw', ops: draws });
   pending.out = '';
   pending.err = '';
+  draws = [];
   lastFlush = performance.now();
 }
+
+let warnedSleep = false;
 
 function writer(kind: 'out' | 'err') {
   return {
@@ -115,6 +122,41 @@ function nextSeq(): number {
 }
 
 const hostModule = {
+  /** `lienzo`: encola una operación de dibujo (§3.3). */
+  draw(json: string): void {
+    draws.push(JSON.parse(json));
+    if (draws.length >= 500 || performance.now() - lastFlush >= FLUSH_MS) flush();
+  },
+  /**
+   * `esperar(segundos)` y `time.sleep`: sin espera activa (§3.3). En Modo A,
+   * Atomics.wait con timeout sobre la memoria de control (un Stop la corta);
+   * en B, un XHR síncrono que el Service Worker libera al vencer el tramo; en
+   * J, una promesa. En C no hay forma de bloquear: se avisa y no se espera.
+   * Devuelve true si hay que detener el programa.
+   */
+  sleep(ms: number): boolean | Promise<boolean> {
+    flush();
+    const t = Math.max(0, Math.min(ms, 60_000));
+    if (env === 'A') {
+      if (interrupt[0] === 2) return true;
+      Atomics.store(ctrl, CTRL.FLAG, 0);
+      Atomics.wait(ctrl, CTRL.FLAG, 0, t);
+      if (Atomics.load(ctrl, CTRL.FLAG) === 1 && Atomics.load(ctrl, CTRL.CMD) === Cmd.STOP) return true;
+      return interrupt[0] === 2;
+    }
+    if (env === 'B') {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', `${SYNC_PREFIX}wait?ch=${encodeURIComponent(channel)}&seq=sleep${nextSeq()}&t=${Math.max(1, t)}`, false);
+      xhr.send();
+      return false;
+    }
+    if (env === 'J') return new Promise((res) => setTimeout(() => res(false), t));
+    if (!warnedSleep) {
+      warnedSleep = true;
+      post({ type: 'note', text: 'En el modo mínimo (C), esperar() y time.sleep() no pueden pausar el programa: se ignoran.' });
+    }
+    return false;
+  },
   /** Pausa del depurador: publica el estado y espera el comando siguiente. */
   pause(json: string, _seq: number): number | Promise<number> {
     flush();

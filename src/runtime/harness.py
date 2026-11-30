@@ -348,6 +348,59 @@ def _input(prompt=""):
     return text
 
 
+# ------------------------------------------------------------------ lienzo (§3.3)
+
+
+def _make_lienzo():
+    """Módulo `lienzo`: dibujo imperativo mínimo sobre un lienzo de 400 × 300."""
+    m = types.ModuleType("lienzo")
+    m.__doc__ = "Dibujo simple: linea, rect, circulo, texto, limpiar y esperar."
+    m.ANCHO, m.ALTO = 400, 300
+
+    def _num(v, nombre):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise TypeError(f"{nombre} tiene que ser un número, no {type(v).__name__}")
+        return v
+
+    def _draw(**op):
+        host.draw(json.dumps(op))
+
+    def linea(x1, y1, x2, y2, color="black", grosor=1):
+        """Línea de (x1, y1) a (x2, y2)."""
+        _draw(op="linea", x1=_num(x1, "x1"), y1=_num(y1, "y1"), x2=_num(x2, "x2"), y2=_num(y2, "y2"), color=str(color), grosor=_num(grosor, "grosor"))
+
+    def rect(x, y, ancho, alto, color="black", relleno=False):
+        """Rectángulo con esquina superior izquierda en (x, y)."""
+        _draw(op="rect", x=_num(x, "x"), y=_num(y, "y"), ancho=_num(ancho, "ancho"), alto=_num(alto, "alto"), color=str(color), relleno=bool(relleno))
+
+    def circulo(x, y, radio, color="black", relleno=False):
+        """Círculo con centro en (x, y)."""
+        _draw(op="circulo", x=_num(x, "x"), y=_num(y, "y"), radio=_num(radio, "radio"), color=str(color), relleno=bool(relleno))
+
+    def texto(x, y, cadena, color="black", tamaño=16):
+        """Escribe `cadena` con la línea base en (x, y)."""
+        _draw(op="texto", x=_num(x, "x"), y=_num(y, "y"), texto=str(cadena), color=str(color), **{"tamaño": _num(tamaño, "tamaño")})
+
+    def limpiar():
+        """Borra todo el lienzo."""
+        _draw(op="limpiar")
+
+    def esperar(segundos):
+        """Pausa el programa (sin espera activa)."""
+        _sleep(_num(segundos, "segundos"))
+
+    for f in (linea, rect, circulo, texto, limpiar, esperar):
+        setattr(m, f.__name__, f)
+    return m
+
+
+def _sleep(segundos):
+    if segundos < 0:
+        raise ValueError("no se puede esperar un tiempo negativo")
+    if _wait(host.sleep(float(segundos) * 1000)):
+        raise Detenido()
+
+
 # ------------------------------------------------------------------ gancho de importación (§5)
 
 # Módulos que dan acceso al ámbito de JS del Worker (fetch, IndexedDB,
@@ -447,6 +500,11 @@ def _run(src, mode, breakpoints_json, limits_json):
     old_input = builtins.input
     builtins.input = _input
     builtins.__import__ = _guarded_import
+    sys.modules["lienzo"] = _make_lienzo()
+    import time as _time
+
+    old_sleep = _time.sleep
+    _time.sleep = _sleep
     try:
         exec(code, ns)
         result = {"status": "ok"}
@@ -457,6 +515,7 @@ def _run(src, mode, breakpoints_json, limits_json):
     finally:
         builtins.input = old_input
         builtins.__import__ = _real_import
+        _time.sleep = old_sleep
         if events:
             _teardown()
         sys.stdout.flush()

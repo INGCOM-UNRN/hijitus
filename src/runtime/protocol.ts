@@ -121,8 +121,21 @@ export type ToWorker = InitMsg | StartMsg | ReplyMsg;
 
 export type PauseReason = 'step' | 'breakpoint' | 'return' | 'exception';
 
+/** Operación de dibujo del módulo `lienzo` (§3.3). */
+export type DrawOp =
+  | { op: 'linea'; x1: number; y1: number; x2: number; y2: number; color: string; grosor: number }
+  | { op: 'rect'; x: number; y: number; ancho: number; alto: number; color: string; relleno: boolean }
+  | { op: 'circulo'; x: number; y: number; radio: number; color: string; relleno: boolean }
+  | { op: 'texto'; x: number; y: number; texto: string; color: string; tamaño: number }
+  | { op: 'limpiar' };
+
+export const LIENZO_ANCHO = 400;
+export const LIENZO_ALTO = 300;
+
 export type FromWorker =
   | { type: 'ready'; python: string; ms: number; jspi: boolean }
+  | { type: 'draw'; ops: DrawOp[] }
+  | { type: 'note'; text: string }
   | {
       type: 'paused';
       seq: number;
@@ -162,7 +175,10 @@ export function validate(m: unknown): FromWorker | null {
       return str('python') && num('ms') ? (o as FromWorker) : null;
     case 'stdout':
     case 'stderr':
+    case 'note':
       return str('text') ? (o as FromWorker) : null;
+    case 'draw':
+      return Array.isArray(o.ops) ? { type: 'draw', ops: (o.ops as unknown[]).map(validDrawOp).filter((x): x is DrawOp => x !== null) } : null;
     case 'input_request':
       return num('seq') && str('prompt') ? (o as FromWorker) : null;
     case 'paused':
@@ -191,4 +207,39 @@ export function byteColToUtf16(line: string, byteCol: number): number {
     i += cp > 0xffff ? 2 : 1;
   }
   return i;
+}
+
+const finite = (v: unknown, lo = -1e6, hi = 1e6): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null;
+const color = (v: unknown) => (typeof v === 'string' && v.length <= 40 ? v : 'black');
+
+/** Valida una operación de dibujo (viene del código del alumno, §5). */
+export function validDrawOp(v: unknown): DrawOp | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const n = (k: string) => finite(o[k]);
+  switch (o.op) {
+    case 'limpiar':
+      return { op: 'limpiar' };
+    case 'linea': {
+      const [x1, y1, x2, y2, g] = [n('x1'), n('y1'), n('x2'), n('y2'), finite(o.grosor, 0, 100)];
+      return x1 === null || y1 === null || x2 === null || y2 === null ? null : { op: 'linea', x1, y1, x2, y2, color: color(o.color), grosor: g ?? 1 };
+    }
+    case 'rect': {
+      const [x, y, w, h] = [n('x'), n('y'), n('ancho'), n('alto')];
+      return x === null || y === null || w === null || h === null ? null : { op: 'rect', x, y, ancho: w, alto: h, color: color(o.color), relleno: o.relleno === true };
+    }
+    case 'circulo': {
+      const [x, y, r] = [n('x'), n('y'), finite(o.radio, 0, 1e6)];
+      return x === null || y === null || r === null ? null : { op: 'circulo', x, y, radio: r, color: color(o.color), relleno: o.relleno === true };
+    }
+    case 'texto': {
+      const [x, y, t] = [n('x'), n('y'), finite(o['tamaño'], 4, 200)];
+      return x === null || y === null || typeof o.texto !== 'string'
+        ? null
+        : { op: 'texto', x, y, texto: o.texto.slice(0, 500), color: color(o.color), tamaño: t ?? 16 };
+    }
+    default:
+      return null;
+  }
 }
