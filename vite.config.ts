@@ -53,6 +53,8 @@ function localAssets(): Plugin {
           const file = path.join(dir, decodeURIComponent((req.url ?? '').split('?')[0]!));
           if (!file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) return next();
           res.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+          // El iframe aislado (origen opaco) los pide con CORS (§3.2, §5).
+          res.setHeader('Access-Control-Allow-Origin', '*');
           for (const [k, v] of Object.entries(isolation)) res.setHeader(k, v);
           createReadStream(file).pipe(res);
         });
@@ -70,7 +72,9 @@ function localAssets(): Plugin {
 
 export default defineConfig({
   plugins: [localAssets()],
-  server: { headers: isolation },
+  // CORS abierto: el iframe aislado de entregas de terceros tiene origen
+  // opaco ('null') e importa el Worker y Pyodide desde este origen (§5).
+  server: { headers: isolation, cors: { origin: '*' } },
   preview: { headers: isolation },
   worker: { format: 'es' },
 });
