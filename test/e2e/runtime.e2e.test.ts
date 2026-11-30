@@ -319,6 +319,34 @@ describe('runtime en Pyodide (Modo A)', () => {
     await waitEvent('finished', p.i);
   });
 
+  it('lienzo (§3.3): operaciones de dibujo, esperar sin espera activa y Stop durante la espera', async () => {
+    let n = await count();
+    await start('import lienzo\nlienzo.circulo(50, 50, 20, "red", True)\nlienzo.linea(0, 0, 10, 10)\nlienzo.esperar(0.3)\nlienzo.texto(5, 20, "ñandú 🐍")\n', 'run');
+    const t0 = Date.now();
+    const f = await waitEvent('finished', n);
+    expect(f.e.status).toBe('ok');
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(250);
+    const ops = await page.evaluate((from) => ((window as any).events as any[]).slice(from).filter((e) => e.type === 'draw').flatMap((e) => e.ops.map((o: any) => o.op)), n);
+    expect(ops).toEqual(['circulo', 'linea', 'texto']);
+
+    // Tipos inválidos: error claro en español.
+    n = await count();
+    await start('import lienzo\nlienzo.rect("a", 0, 1, 1)\n', 'run');
+    const g = await waitEvent('finished', n);
+    expect(g.e.error.type).toBe('TypeError');
+    expect(g.e.error.message).toContain('tiene que ser un número');
+
+    // time.sleep también usa la espera del modo, y Stop la corta.
+    n = await count();
+    await start('import time\ntime.sleep(30)\nprint("no")\n', 'run');
+    await page.waitForTimeout(300);
+    const t1 = Date.now();
+    await page.evaluate(() => (window as any).rt.stop());
+    const h = await waitEvent('finished', n);
+    expect(h.e.status).toBe('stopped');
+    expect(Date.now() - t1).toBeLessThan(1500);
+  });
+
   it('gancho de importación (§5): el programa no puede importar js ni pyodide', async () => {
     for (const code of ['import js\n', 'from js import fetch\n', 'import pyodide.ffi\n', 'import micropip\n', 'import _hijitus_js\n']) {
       const n = await count();

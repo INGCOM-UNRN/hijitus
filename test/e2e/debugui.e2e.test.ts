@@ -19,6 +19,7 @@ const consoleText = () => page.locator('#console-out').innerText();
 const idle = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 30_000 });
 const paused = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'paused', null, { timeout: 10_000 });
 const activeText = () => page.locator('.cm-run-active').allInnerTexts();
+const blockTypes = () => page.evaluate(() => (window as any).__hijitus.ws.getAllBlocks(true).map((b: any) => b.type) as string[]);
 
 beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
@@ -129,6 +130,20 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('#vars').innerText()).toMatch(/b = → #\d+ \(el mismo objeto\)/);
     await page.click('#btn-stop');
     await idle();
+  });
+
+  it('lienzo: el primer dibujo muestra la pestaña Lienzo y pinta (§3.3)', async () => {
+    await setText('import lienzo\nlienzo.rect(0, 0, 400, 300, "#123456", True)\n');
+    await page.waitForTimeout(400);
+    expect(await blockTypes()).toEqual(expect.arrayContaining(['py_import', 'py_call']));
+    expect(await blockTypes()).not.toContain('py_opaque_stmt');
+    await page.click('#btn-run');
+    await idle();
+    expect(await page.locator('#lienzo-wrap').isVisible()).toBe(true);
+    const px = await page.evaluate(() => Array.from((document.getElementById('lienzo') as HTMLCanvasElement).getContext('2d')!.getImageData(200, 150, 1, 1).data));
+    expect(px).toEqual([0x12, 0x34, 0x56, 255]);
+    await page.click('#tab-vars');
+    expect(await page.locator('#lienzo-wrap').isVisible()).toBe(false);
   });
 
   it('un breakpoint en el margen pausa la ejecución normal', async () => {

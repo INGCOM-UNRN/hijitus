@@ -42,6 +42,21 @@ const setText = (page: Page, t: string) =>
 const state = (page: Page, s: string, timeout = 15_000) =>
   page.waitForFunction((x) => (window as any).__hijitus.runner().current === x, s, { timeout });
 
+
+async function sleepProbe(page: Page, env: string): Promise<{ ms: number; status: string }> {
+  return page.evaluate(async (e) => {
+    const { Runtime } = (window as any).__hijitus.runtime;
+    const rt = new Runtime('/pyodide/', { reserve: false, env: e });
+    await rt.ready;
+    const t0 = performance.now();
+    const status = await new Promise<string>((res) => {
+      rt.on((ev: any) => ev.type === 'finished' && res(ev.status));
+      rt.start('import lienzo\nlienzo.esperar(0.3)\nlienzo.circulo(1, 1, 1)\n', 'run');
+    });
+    return { ms: performance.now() - t0, status };
+  }, env);
+}
+
 describe('Modo B: XHR síncrono por Service Worker', () => {
   let page: Page;
   let errors: string[];
@@ -133,6 +148,12 @@ describe('Modo B: XHR síncrono por Service Worker', () => {
       return text;
     });
     expect(out).toBe('llegó tarde\n');
+  });
+
+  it('esperar() del lienzo bloquea sin espera activa (tramo del Service Worker)', async () => {
+    const r = await sleepProbe(page, 'B');
+    expect(r.status).toBe('ok');
+    expect(r.ms).toBeGreaterThanOrEqual(280);
   });
 
   it('Stop: en pausa por el canal; corriendo, terminate() directo', async () => {
@@ -230,6 +251,12 @@ describe('Modo J: JS Promise Integration (en evaluación)', () => {
     expect(await page.locator('#vars').innerText()).toContain('x = 5');
     await page.keyboard.press('F5');
     await state(page, 'idle');
+  });
+
+  it('esperar() del lienzo con la pila suspendida', async () => {
+    const r = await sleepProbe(page, 'J');
+    expect(r.status).toBe('ok');
+    expect(r.ms).toBeGreaterThanOrEqual(280);
   });
 
   it('latencia de un paso, recursión infinita y Stop', async () => {
