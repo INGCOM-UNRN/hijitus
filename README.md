@@ -6,7 +6,10 @@ La especificación completa está en [`SPEC.md`](SPEC.md).
 
 ## Estado
 
-Prototipo de la fase **F0(a)** (SPEC §7.1): round-trip Tree-sitter ↔ bloques propios con reconciliación de IDs.
+Prototipos de la fase **F0** (SPEC §7.1). Ya están validados:
+
+- **F0(a):** el round-trip Tree-sitter ↔ bloques propios con reconciliación de IDs.
+- **F0(b):** la pausa con `Atomics.wait` + `sys.monitoring` en Pyodide (Python 3.14).
 
 Ya funciona:
 
@@ -21,8 +24,16 @@ Ya funciona:
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
 
 - **Abrir y descargar `.py`** desde la cabecera.
+- **Ejecutar y depurar** en Pyodide, dentro de un Worker:
+  - consola con `input()` interactivo;
+  - Paso, Entrar y Salir (F10, F11, Shift+F11), con una pausa extra al retornar de una función que muestra el valor devuelto;
+  - breakpoints desde el margen;
+  - la sentencia activa se resalta en el texto y en los bloques, con ambas vistas en solo lectura durante la sesión;
+  - inspector de variables que marca cuando dos nombres apuntan al mismo objeto;
+  - errores con la subexpresión exacta resaltada y una explicación en español, con el mensaje original de Python debajo;
+  - Terminar y editar (Shift+F5), que corta incluso un bucle infinito.
 
-Todavía no hay ejecución (Pyodide), depuración ni modos de aislamiento: corresponden a las fases F1 y F2.
+Por ahora solo existe el Modo A de §3.2, que requiere `crossOriginIsolated`. El servidor de desarrollo y `vite preview` envían los headers COOP/COEP. Faltan los modos B (Service Worker) y C, la variante JSPI y el aislamiento de entregas de terceros (§5).
 
 ## Requisitos
 
@@ -60,6 +71,7 @@ La suite verifica las cuatro propiedades del contrato de round-trip (SPEC §1.2)
 | --- | --- |
 | `src/sync/` | Núcleo de sincronización, sin dependencias de interfaz. Contiene el parser Tree-sitter (`P`), el traductor a bloques (`B`), el generador de texto canónico (`G`), la reconciliación de IDs, los parches y la impresión que reutiliza el texto fuente. |
 | `src/blocks/` | El set de bloques propio, la conversión entre el modelo y el JSON de Blockly, y el redibujo incremental. |
+| `src/runtime/` | Ejecución y depuración. Contiene el protocolo entre hilos, el Worker con Pyodide, el arnés de `sys.monitoring` (`harness.py`), el host del lado de la UI, el mapa de posiciones y el catálogo de errores en español. |
 | `src/app/` | La página prototipo con CodeMirror 6 y Blockly. |
 | `tools/pyequiv.py` | Juez de equivalencia: `ast.dump` más los comentarios de `tokenize`. |
 | `test/` | Tests unitarios, el corpus de round-trip y, en `test/e2e/`, las pruebas en navegador. |

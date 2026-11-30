@@ -4,7 +4,7 @@ This file provides guidance to Programming Agents when working with code in this
 
 ## Estado del repositorio
 
-Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya hay núcleo de sincronización (`src/sync/`), set de bloques (`src/blocks/`) y una página prototipo con CodeMirror + Blockly (`src/app/`). Todavía no hay runtime (Pyodide) ni linter.
+Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya hay núcleo de sincronización (`src/sync/`), set de bloques (`src/blocks/`) y una página prototipo con CodeMirror + Blockly (`src/app/`). F0(b) también está validado: `src/runtime/` ejecuta y depura en Pyodide 314 (Python 3.14) con `sys.monitoring` y `Atomics.wait`, en Modo A. Todavía no hay modos B/C, JSPI ni linter.
 
 El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un programa de 300 líneas recrea un solo bloque. El total texto → bloques es de ~20 ms en un equipo de escritorio, todavía sin medir en el equipo de referencia de §6.1.
 
@@ -40,6 +40,14 @@ Los nombres siguen el contrato de SPEC §1.2:
 - `src/blocks/defs.ts`: el set de bloques `py_*`. Los bloques de forma variable guardan la forma en `extraState`, se reconstruyen con `rebuild()` y avisan con `onShapeChange`, porque Blockly no emite un evento para eso.
 - `src/app/main.ts`: une las piezas. Texto → bloques con debounce de 300 ms y ventana de error de 600 ms. Bloques → texto con `printModule`, un re-parseo inmediato y redibujo solo si el texto normalizó algo. Ctrl+Z en Blockly usa el historial de CodeMirror.
 - `src/app/storage.ts`: IndexedDB con tres almacenes: `projects` (texto), `versions` (historial con poda a 50) y `layouts`. Las posiciones de las pilas se asocian por clave estable (`stackKeys` en `main.ts`: tipo + hash de la cabecera + número de aparición), porque los IDs de bloque son de sesión.
+- `src/runtime/` (§4):
+  - `protocol.ts` define los mensajes y la memoria compartida (`CTRL`), junto con `validate`, que descarta todo mensaje del Worker que no encaje (§5).
+  - `harness.py` corre dentro del Worker con el código del alumno compilado como `<alumno>`. En RUN sin breakpoints no activa eventos. Los pasos siguen §4.2, y CPython no emite otro `LINE` al volver a la mitad de una línea. El inspector usa refs por `id()` para mostrar el aliasing.
+  - `worker.ts` implementa `_hijitus_js.pause` / `read_input` con `Atomics.wait` y agrupa `stdout` en lotes. Ojo: un `null` de JS llega a Python como `jsnull`, no como `None`; para eso hay que devolver `undefined`.
+  - `host.ts` implementa `Stop` en tres escalones (canal de control, interrupt buffer y `terminate()` a 1 s) y mantiene un Worker de reserva que se precarga en segundo plano.
+- `src/runtime/positions.ts`: columnas en bytes UTF-8 → UTF-16, y de ahí a la sentencia más interna del modelo, congelado al empezar la sesión.
+- `src/app/run.ts` y `debugui.ts`: botones y atajos, consola (nunca como HTML), inspector, margen de breakpoints, solo lectura y resaltado. Para seleccionar un bloque usá `Blockly.common.setSelected`, no `block.select()`, que deja marcado el anterior.
+- `vite.config.ts`: headers COOP/COEP, y Pyodide y los medios de Blockly servidos desde el mismo origen. Con COEP, cualquier recurso de otro origen se bloquea, y las pruebas e2e fallan por errores de consola.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
 - `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.
 
