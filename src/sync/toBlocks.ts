@@ -20,6 +20,7 @@ import type {
   Target,
 } from './model.js';
 import { childBodies, isCode } from './model.js';
+import { extraSyntaxIssues, type SyntaxIssue } from './lint.js';
 
 export const HOLE = '___';
 
@@ -32,6 +33,8 @@ export interface ToBlocksResult {
    * `hasBareNewline`). Quedan opacas y la UI debe avisar (SPEC §2.1).
    */
   divergences: Range[];
+  /** Errores que Tree-sitter no marca pero CPython rechaza, con mensaje en español (ver lint.ts). */
+  issues: SyntaxIssue[];
 }
 
 export type IdGen = () => string;
@@ -727,5 +730,7 @@ function withHeader(b: StmtBody, header: string | undefined): StmtBody {
 export function toBlocks(tree: Tree, text: string, newId: IdGen = defaultIdGen(), snippet?: SnippetParser): ToBlocksResult {
   const conv = new Converter(text, newId, snippet);
   const body = conv.body(tree.rootNode.namedChildren, [], [], true);
-  return { module: { body }, errors: conv.errors, divergences: conv.divergences };
+  const issues = extraSyntaxIssues(tree, text);
+  const errors = [...conv.errors, ...issues.map((i) => i.range)].sort((a, b) => a.from - b.from);
+  return { module: { body }, errors, divergences: conv.divergences, issues };
 }

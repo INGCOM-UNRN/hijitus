@@ -203,8 +203,15 @@ function syncTextToBlocks() {
     document.getElementById('blocks')!.classList.add('sync-error');
     ws.setIsReadOnly(true);
     view.dispatch({ effects: setMarks.of({ errors: r.errors, divergences: [] }) });
-    const line = view.state.doc.lineAt(Math.min(r.errors[0]!.from, view.state.doc.length)).number;
-    status([{ text: `Error de sintaxis en la línea ${line}: los bloques quedan en solo lectura hasta corregirlo.`, cls: 'error' }]);
+    const first = r.errors[0]!;
+    const line = view.state.doc.lineAt(Math.min(first.from, view.state.doc.length)).number;
+    const why = r.issues.find((i) => i.range.from === first.from)?.message;
+    status([
+      {
+        text: `Error de sintaxis en la línea ${line}${why ? `: ${why}` : ''} Los bloques quedan en solo lectura hasta corregirlo.`,
+        cls: 'error',
+      },
+    ]);
     return;
   }
   document.getElementById('blocks')!.classList.remove('sync-error');
