@@ -48,7 +48,7 @@ describe('Modo B: XHR síncrono por Service Worker', () => {
 
   beforeAll(async () => {
     const ctx = await browser.newContext();
-    ({ page, errors } = await open(ctx));
+    ({ page, errors } = await open(ctx, '?coi=0'));
   }, 120_000);
 
   it('sin aislamiento, con Service Worker, el IDE elige el Modo B', async () => {
