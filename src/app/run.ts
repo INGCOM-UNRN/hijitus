@@ -11,7 +11,7 @@ import * as Blockly from 'blockly/core';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
-import { Cmd, type Frame, type PyPos, type RunMode, type Value } from '../runtime/protocol.js';
+import { Cmd, type DrawOp, type Frame, type PyPos, type RunMode, type Value } from '../runtime/protocol.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import type { Runtime } from '../runtime/host.js';
 import { breakpointLines, markActive, markError, setReadOnly } from './debugui.js';
@@ -60,6 +60,9 @@ export class Runner {
     this.preload = document.getElementById('preload') as HTMLTextAreaElement;
     this.out = document.getElementById('console-out')!;
     this.vars = document.getElementById('vars-body')!;
+    this.canvas = document.getElementById('lienzo') as HTMLCanvasElement;
+    document.getElementById('tab-vars')!.addEventListener('click', () => this.showTab('vars'));
+    document.getElementById('tab-lienzo')!.addEventListener('click', () => this.showTab('lienzo'));
     // Vista de memoria estilo Python Tutor (§4.7, F3), alternable y recordada.
     const toggle = document.getElementById('mem-toggle') as HTMLButtonElement;
     this.memoryView = localStorage.getItem('hijitus-memory-view') === '1';
@@ -158,6 +161,8 @@ export class Runner {
     this.clearConsole();
     this.vars.replaceChildren();
     this.lastVars = null;
+    this.clearCanvas();
+    this.drewThisRun = false;
     this.lock(true);
     this.set('running');
     const inputs = this.rt.env === 'C' ? this.preload.value.split('\n') : undefined;
@@ -188,6 +193,12 @@ export class Runner {
     switch (e.type) {
       case 'stdout':
         this.print(e.text);
+        break;
+      case 'draw':
+        this.draw(e.ops);
+        break;
+      case 'note':
+        this.print(`(${e.text})\n`, 'note');
         break;
       case 'stderr':
         this.print(e.text, 'err');
@@ -337,6 +348,75 @@ export class Runner {
   }
 
   // ------------------------------------------------------------------ inspector (§4.7)
+
+  // ------------------------------------------------------------------ lienzo (§3.3)
+
+  private readonly canvas: HTMLCanvasElement;
+  private drewThisRun = false;
+
+  private showTab(t: 'vars' | 'lienzo') {
+    document.getElementById('vars-body')!.hidden = t !== 'vars';
+    document.getElementById('lienzo-wrap')!.hidden = t !== 'lienzo';
+    document.getElementById('tab-vars')!.setAttribute('aria-selected', String(t === 'vars'));
+    document.getElementById('tab-lienzo')!.setAttribute('aria-selected', String(t === 'lienzo'));
+  }
+
+  private clearCanvas() {
+    const ctx = this.canvas.getContext('2d');
+    ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  /** Dibuja las operaciones del `lienzo` (ya validadas por el protocolo). */
+  private draw(ops: DrawOp[]) {
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) return;
+    if (!this.drewThisRun) {
+      this.drewThisRun = true;
+      this.showTab('lienzo');
+    }
+    for (const o of ops) {
+      ctx.save();
+      switch (o.op) {
+        case 'limpiar':
+          ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+          break;
+        case 'linea':
+          ctx.strokeStyle = o.color;
+          ctx.lineWidth = o.grosor;
+          ctx.beginPath();
+          ctx.moveTo(o.x1, o.y1);
+          ctx.lineTo(o.x2, o.y2);
+          ctx.stroke();
+          break;
+        case 'rect':
+          if (o.relleno) {
+            ctx.fillStyle = o.color;
+            ctx.fillRect(o.x, o.y, o.ancho, o.alto);
+          } else {
+            ctx.strokeStyle = o.color;
+            ctx.strokeRect(o.x, o.y, o.ancho, o.alto);
+          }
+          break;
+        case 'circulo':
+          ctx.beginPath();
+          ctx.arc(o.x, o.y, o.radio, 0, 2 * Math.PI);
+          if (o.relleno) {
+            ctx.fillStyle = o.color;
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = o.color;
+            ctx.stroke();
+          }
+          break;
+        case 'texto':
+          ctx.fillStyle = o.color;
+          ctx.font = `${o.tamaño}px system-ui, sans-serif`;
+          ctx.fillText(o.texto, o.x, o.y);
+          break;
+      }
+      ctx.restore();
+    }
+  }
 
   private memoryView = false;
   private lastVars: [Frame[], Value | undefined, boolean, { type: string; message: string } | undefined] | null = null;

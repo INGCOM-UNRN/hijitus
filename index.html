@@ -43,8 +43,14 @@
         </div>
       </section>
       <section id="vars" aria-label="Variables">
-        <div class="vars-bar"><button id="mem-toggle" type="button" aria-pressed="false">Ver memoria</button></div>
-        <div id="vars-body"></div>
+        <div class="vars-bar" role="tablist">
+          <button id="tab-vars" type="button" role="tab" aria-selected="true">Variables</button>
+          <button id="tab-lienzo" type="button" role="tab" aria-selected="false">Lienzo</button>
+          <span class="spacer"></span>
+          <button id="mem-toggle" type="button" aria-pressed="false">Ver memoria</button>
+        </div>
+        <div id="vars-body" role="tabpanel"></div>
+        <div id="lienzo-wrap" role="tabpanel" hidden><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas></div>
       </section>
     </main>
     <footer>

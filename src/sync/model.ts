@@ -50,7 +50,7 @@ export type FPart = { text: string } | { field: Expr };
 export type BinOp = '+' | '-' | '*' | '/' | '//' | '%' | '**';
 export type CmpOp = '==' | '!=' | '<' | '<=' | '>' | '>=' | 'in' | 'not in' | 'is' | 'is not';
 export type AugOp = '+=' | '-=' | '*=' | '/=' | '//=' | '%=' | '**=';
-export type AllowedModule = 'math' | 'random';
+export type AllowedModule = 'math' | 'random' | 'lienzo';
 export type ListDictMethod = 'append' | 'pop' | 'insert' | 'keys' | 'values' | 'items';
 export interface Kwarg {
   name: 'sep' | 'end';
