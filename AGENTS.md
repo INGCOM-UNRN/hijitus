@@ -97,7 +97,7 @@ La spec, la UI, las ayudas y el catálogo de errores van en español. Las palabr
 
 Estado de los criterios de §6.3:
 - Hay 46 programas en el corpus; se piden 300 ejercicios reales del curso.
-- Hay 15 trazas de referencia del depurador; se piden 50.
+- Hay 51 trazas de referencia del depurador, como pide la spec (50 o más).
 - Las pruebas de propiedades, la conformidad de parsers, la matriz de modos (en `.github/workflows/ci.yml`) y la prueba de seguridad están completas.
 
 Los criterios de aceptación están en §6.3: corpus de ≥300 programas de round-trip, pruebas basadas en propiedades (10.000 casos por CI), conformidad Tree-sitter vs. CPython, trazas de referencia del depurador (incluye no-ASCII) y matriz de modos A/B/C en navegador headless. El orden de trabajo es F0 (prototipos de riesgo) → F1 (edición) → F2 (depuración) → F3 (extras) (§7.1).
