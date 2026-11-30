@@ -19,14 +19,15 @@ import { redo, undo } from '@codemirror/commands';
 import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
 
-import { defineBlocks, onShapeChange, toolbox } from '../blocks/defs.js';
-import { setInteriorFn, stateBody, type BState } from '../blocks/convert.js';
+import { defineBlocks, onShapeChange, setNameServices, toolbox } from '../blocks/defs.js';
+import { MANUALLY_DISABLED, setInteriorFn, stackBody, type BState, type RunKind } from '../blocks/convert.js';
 import { IncrementalRenderer } from '../blocks/render.js';
 import type { Module, Range, Stmt } from '../sync/model.js';
 import { walkStmts } from '../sync/model.js';
 import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile } from '../sync/reconcile.js';
+import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
 import { toBlocks } from '../sync/toBlocks.js';
 
 const DEBOUNCE_MS = 300;
@@ -59,6 +60,11 @@ let model: Module = { body: [] };
 let parsed: Parsed = new Map();
 let idSeq = 0;
 const newId = () => `s${(++idSeq).toString(36)}`;
+/** Sub-parser para el código de los borradores (SPEC §2.5). */
+const snippet = (code: string) => parser.parse(code);
+/** Lo que asigna un bloque opaco, según su árbol de Tree-sitter (SPEC §1.3). */
+const opaqueBindings = (s: Stmt & { kind: 'opaque' }) => treeBindings(parser.parse(s.lines.join('\n')).rootNode);
+let scopes: ScopeInfo = analyzeScopes({ body: [] });
 /** Las cargas del workspace hechas por la sincronización no se re-sincronizan. */
 let rendering = false;
 let lastEditAt = 0;
@@ -172,7 +178,7 @@ function scheduleBlocksToText() {
 function syncTextToBlocks() {
   const text = view.state.doc.toString();
   const t0 = performance.now();
-  const r = toBlocks(parser.parse(text), text, newId);
+  const r = toBlocks(parser.parse(text), text, newId, snippet);
   if (r.errors.length) {
     const wait = ERROR_WINDOW_MS - (performance.now() - lastEditAt);
     if (wait > 0) {
@@ -192,6 +198,7 @@ function syncTextToBlocks() {
   reconcile(model, r.module);
   model = r.module;
   parsed = indexParsed(model);
+  scopes = analyzeScopes(model, opaqueBindings);
   render();
   view.dispatch({ effects: setMarks.of({ errors: [], divergences: r.divergences }) });
   report(performance.now() - t0, r.divergences.length);
@@ -226,6 +233,7 @@ function render() {
       stacks.map((s) => s.kind),
       stacks.map((s) => s.block),
     );
+    applyWarnings();
   } finally {
     Blockly.Events.enable();
     rendering = false;
@@ -237,7 +245,7 @@ function render() {
  * posiciones guardadas si siguen ese orden; si no, layout automático:
  * funciones a la izquierda, código de módulo a la derecha, en orden de texto.
  */
-function layout(kinds: ('def' | 'code')[], blocks: Blockly.BlockSvg[]) {
+function layout(kinds: RunKind[], blocks: Blockly.BlockSvg[]) {
   const saved = blocks.map((b) => positions.get(b.id));
   const ordered = saved.every((p, i) => p && (i === 0 || p.y > saved[i - 1]!.y));
   let y = 20;
@@ -254,35 +262,43 @@ function workspaceModel(): Module {
   const tops = ws.getTopBlocks(true).filter((b) => !b.isInsertionMarker());
   const body: Stmt[] = [];
   for (const b of tops) {
-    // Un bloque de valor suelto es un borrador (SPEC §2.5); pendiente: `# [borrador]`.
-    if (!b.previousConnection) continue;
+    // Un bloque de valor suelto es un borrador (SPEC §2.5): se muestra deshabilitado.
+    if (!b.previousConnection && b.isEnabled()) {
+      const was = rendering;
+      rendering = true;
+      b.setDisabledReason(true, MANUALLY_DISABLED);
+      rendering = was;
+    }
     const st = Blockly.serialization.blocks.save(b, { addCoordinates: false, saveIds: true }) as unknown as BState;
-    body.push(...stateBody(st));
+    body.push(...stackBody(st));
   }
   return { body };
 }
 
-function syncBlocksToText() {
+function syncBlocksToText(override?: Module) {
   if (ws.isDragging()) {
     scheduleBlocksToText();
     return;
   }
   const text = view.state.doc.toString();
   const t0 = performance.now();
-  const wsModel = attachRanges(workspaceModel(), parsed);
+  const wsModel = override ?? attachRanges(workspaceModel(), parsed);
   const next = printModule(wsModel, text, parsed);
   const change = minimalChange(text, next);
   if (!change) return;
   view.dispatch({ changes: change, annotations: [fromBlocks.of(true), Transaction.addToHistory.of(true)] });
   // Re-parseo inmediato para actualizar rangos; los IDs vienen del workspace.
-  const r = toBlocks(parser.parse(next), next, newId);
+  const r = toBlocks(parser.parse(next), next, newId, snippet);
   reconcile(wsModel, r.module);
   const sameShape = JSON.stringify(strip(r.module)) === JSON.stringify(strip(wsModel));
   model = r.module;
   parsed = indexParsed(model);
+  scopes = analyzeScopes(model, opaqueBindings);
   // Solo se redibuja si el texto normalizó algo (p. ej. `___`, `...`).
-  if (sameShape) renderer.remember(model);
-  else render();
+  if (sameShape) {
+    renderer.remember(model);
+    withoutSync(applyWarnings);
+  } else render();
   const ms = performance.now() - t0;
   report(ms, r.divergences.length);
 }
@@ -292,6 +308,59 @@ function strip(m: Module): unknown {
     v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v,
   );
 }
+
+// ------------------------------------------------------------------ variables y alcance (SPEC §1.5)
+
+function withoutSync(f: () => void) {
+  const was = rendering;
+  rendering = true;
+  Blockly.Events.disable();
+  try {
+    f();
+  } finally {
+    Blockly.Events.enable();
+    rendering = was;
+  }
+}
+
+/** La sentencia conocida (del último parseo) más cercana que contiene a `b`. */
+function knownStmt(b: Blockly.Block | null): string | null {
+  for (let x = b; x; x = x.getParent()) {
+    const id = stmtIdOf(x.id);
+    if (scopes.scopeOf.has(id)) return id;
+  }
+  return null;
+}
+
+/** Aviso de §1.5: asignar en una función un nombre global crea una variable local nueva. */
+function applyWarnings() {
+  for (const b of ws.getAllBlocks(false)) {
+    if (!b.previousConnection) continue;
+    const shadow = scopes.shadowing.get(b.id);
+    b.setWarningText(
+      shadow
+        ? `Esto crea una variable local nueva: ${shadow.map((n) => `«${n}»`).join(', ')} también existe fuera de la función, pero acá adentro es otra variable.`
+        : null,
+    );
+  }
+}
+
+setNameServices({
+  visible(b) {
+    const id = knownStmt(b);
+    return id ? visibleNames(scopes, id) : [...(scopes.names.get(MODULE_SCOPE) ?? [])].sort();
+  },
+  rename(b, from) {
+    const to = window.prompt(`Nuevo nombre para «${from}» (solo en su ámbito):`, from)?.trim();
+    if (!to || to === from || !/^[A-Za-z_\u00C0-\uFFFF][\w\u00C0-\uFFFF]*$/.test(to)) return;
+    const wsModel = attachRanges(workspaceModel(), parsed);
+    const info = analyzeScopes(wsModel, opaqueBindings);
+    const at = knownStmt(b);
+    const scope = (at && bindingScope(info, at, from)) ?? MODULE_SCOPE;
+    renameInScope(wsModel, info, scope, from, to);
+    syncBlocksToText(wsModel);
+  },
+});
 
 // ------------------------------------------------------------------ selección cruzada
 

@@ -36,6 +36,55 @@ function shapeChanged(b: Blockly.BlockSvg) {
   shapeListener(b);
 }
 
+/**
+ * Nombres visibles en la posición de un bloque de variable (SPEC §1.5) y
+ * renombrado en su ámbito: los provee quien conoce el modelo.
+ */
+export interface NameServices {
+  visible(b: Blockly.Block): string[];
+  rename(b: Blockly.Block, from: string): void;
+}
+let names: NameServices = { visible: () => [], rename: () => {} };
+export function setNameServices(n: NameServices) {
+  names = n;
+}
+
+const OTHER_NAME = '\u0000otro';
+const IDENT = /^[A-Za-z_\u00C0-\uFFFF][\w\u00C0-\uFFFF]*$/;
+
+/** Desplegable de nombres visibles, con "otro nombre…" para crear uno nuevo. */
+class NameField extends Blockly.FieldDropdown {
+  private extra: string | null = null;
+  constructor(value: string) {
+    super(function (this: Blockly.FieldDropdown) {
+      const f = this as NameField;
+      const block = f.getSourceBlock();
+      const opts = new Set(block ? names.visible(block) : []);
+      const cur = f.getValue();
+      if (cur && cur !== OTHER_NAME) opts.add(cur);
+      if (f.extra) opts.add(f.extra);
+      return [...[...opts].map((n) => [n, n] as [string, string]), ['otro nombre…', OTHER_NAME] as [string, string]];
+    });
+    this.extra = value;
+    this.setValue(value);
+    this.setValidator((v: string) => {
+      if (v !== OTHER_NAME) return v;
+      const n = window.prompt('Nombre de la variable:', '')?.trim();
+      if (!n || !IDENT.test(n)) return null;
+      this.extra = n;
+      return n;
+    });
+  }
+  /** Al cargar desde JSON el valor puede no estar entre los visibles todavía. */
+  override doClassValidation_(v?: string): string | null {
+    if (typeof v === 'string' && v !== OTHER_NAME && IDENT.test(v)) {
+      this.extra = v;
+      return v;
+    }
+    return super.doClassValidation_(v) as string | null;
+  }
+}
+
 interface ShapedBlock extends Blockly.BlockSvg {
   st: St;
   rebuild(): void;
@@ -275,7 +324,18 @@ export function defineBlocks() {
     colour: HUE.logic,
     build: (b) => void b.appendDummyInput().appendField(dd(['True', 'False', 'None']), 'VALUE'),
   });
-  define('py_name', { kind: 'expr', colour: HUE.vars, build: (b) => void b.appendDummyInput().appendField(txt('x'), 'NAME') });
+  define('py_name', {
+    kind: 'expr',
+    colour: HUE.vars,
+    build: (b) => void b.appendDummyInput().appendField(new NameField('x') as unknown as Blockly.FieldDropdown, 'NAME'),
+    menu: (b) => [
+      {
+        text: `Renombrar «${String(b.getFieldValue('NAME'))}» en su ámbito…`,
+        enabled: !b.workspace.isReadOnly(),
+        callback: () => names.rename(b, String(b.getFieldValue('NAME'))),
+      },
+    ],
+  });
 
   define('py_binop', {
     kind: 'expr',

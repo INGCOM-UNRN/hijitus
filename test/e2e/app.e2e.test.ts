@@ -157,6 +157,82 @@ describe('IDE en el navegador', () => {
     console.log(`redibujo incremental, 300 líneas: ${times.map((t) => t.toFixed(1)).join(', ')} ms`);
   });
 
+  it('borradores (SPEC §2.5): bloque de valor suelto y pila deshabilitada', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'x = 1\nprint(x)\n# [borrador] x + 1\n' } });
+    });
+    await settle();
+    // El borrador del texto se dibuja como un bloque de valor suelto deshabilitado.
+    const loose = await page.evaluate(() =>
+      (window as any).__hijitus.ws
+        .getTopBlocks(true)
+        .filter((b: any) => !b.previousConnection)
+        .map((b: any) => [b.type, b.isEnabled()]),
+    );
+    expect(loose).toEqual([['py_binop', false]]);
+
+    // Soltar un bloque de valor en el lienzo agrega un borrador al texto.
+    await page.evaluate(() => {
+      const { ws, Blockly } = (window as any).__hijitus;
+      const b = Blockly.serialization.blocks.append({ type: 'py_name', fields: { NAME: 'suelto' } }, ws);
+      b.moveTo(new Blockly.utils.Coordinate(500, 2000));
+    });
+    await settle(100);
+    expect(await text()).toBe('x = 1\nprint(x)\n# [borrador] x + 1\n\n# [borrador] suelto\n');
+
+    // Deshabilitar `print(x)` lo comenta como borrador; volver a habilitarlo lo restaura.
+    const toggle = (on: boolean) =>
+      page.evaluate((enable) => {
+        const { ws } = (window as any).__hijitus;
+        const p = ws.getAllBlocks(true).find((b: any) => b.type === 'py_expr');
+        p.setDisabledReason(!enable, 'MANUALLY_DISABLED');
+      }, on);
+    await toggle(false);
+    await settle(100);
+    expect(await text()).toBe('x = 1\n# [borrador] print(x)\n\n# [borrador] x + 1\n\n# [borrador] suelto\n');
+    await settle();
+    const snap = await page.evaluate(() => (window as any).__hijitus.snapshot());
+    expect(snap.blocks).toBe(snap.text);
+    await toggle(true);
+    await settle(100);
+    expect(await text()).toBe('x = 1\nprint(x)\n\n# [borrador] x + 1\n\n# [borrador] suelto\n');
+    expect(consoleErrors).toEqual([]);
+  });
+
+  it('variables por ámbito (SPEC §1.5): menú, aviso de local nueva y renombrado', async () => {
+    const src = 'total = 0\n\n\ndef f(n):\n    total = n\n    return total\n\n\nprint(f(total))\n';
+    await page.evaluate((x) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+    }, src);
+    await settle();
+    const info = await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const names = ws.getAllBlocks(true).filter((b: any) => b.type === 'py_name');
+      const opts = (b: any) => b.getField('NAME').getOptions(false).map((o: any) => o[1]).filter((v: string) => !v.startsWith('\u0000'));
+      const inside = names.find((b: any) => b.getSurroundParent()?.type === 'py_def' || b.getRootBlock().type === 'py_def');
+      const outside = names.find((b: any) => b.getRootBlock().type !== 'py_def');
+      const warn = ws.getAllBlocks(true).filter((b: any) => b.type === 'py_assign').map((b: any) => b.getIcon?.('warning') ? 1 : 0);
+      return { inside: opts(inside), outside: opts(outside), warn };
+    });
+    expect(info.inside).toEqual(expect.arrayContaining(['f', 'n', 'total']));
+    expect(info.outside).not.toContain('n');
+    expect(info.warn).toEqual([0, 1]);
+
+    // Renombrar `total` dentro de la función no toca la global.
+    page.once('dialog', (d) => d.accept('resultado'));
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const b = ws.getAllBlocks(true).find((x: any) => x.type === 'py_name' && x.getFieldValue('NAME') === 'total' && x.getRootBlock().type === 'py_def');
+      const opt = b.customContextMenu ? (() => { const o: any[] = []; b.customContextMenu(o); return o; })() : [];
+      opt.find((o: any) => o.text.startsWith('Renombrar')).callback();
+    });
+    await settle(150);
+    expect(await text()).toBe('total = 0\n\n\ndef f(n):\n    resultado = n\n    return resultado\n\n\nprint(f(total))\n');
+    expect(consoleErrors).toEqual([]);
+  });
+
   it('error de sintaxis persistente: bloques atenuados y de solo lectura', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;
