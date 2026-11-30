@@ -1,5 +1,13 @@
 /**
- * Service Worker de hijitus: canal síncrono del Modo B (SPEC §3.2).
+ * Service Worker de hijitus (SPEC §3.1, §3.2). Tiene tres funciones:
+ *
+ * 1. Aislamiento entre orígenes en hostings estáticos que no envían
+ *    COOP/COEP: agrega esos headers a las respuestas del mismo origen, así la
+ *    página puede quedar `crossOriginIsolated` (Modo A) tras una recarga.
+ *    Con `?coi=0` en la URL de la página no lo hace (para probar el Modo B).
+ * 2. Caché PWA de los recursos pesados e inmutables: Pyodide, las gramáticas
+ *    WASM, los medios de Blockly y los assets con hash del build.
+ * 3. El canal síncrono del Modo B, descrito a continuación.
  *
  * Sin SharedArrayBuffer, el Worker de ejecución no puede usar Atomics.wait.
  * En su lugar hace un XHR síncrono a /__hijitus/sync/wait, que este Service
@@ -17,8 +25,63 @@ const pending = new Map();
 const early = new Map();
 const key = (ch, seq) => `${ch}#${seq}`;
 
+const CACHE = 'hijitus-v1';
+
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) =>
+  e.waitUntil(
+    (async () => {
+      for (const k of await caches.keys()) if (k.startsWith('hijitus-') && k !== CACHE) await caches.delete(k);
+      await self.clients.claim();
+    })(),
+  ),
+);
+
+/** Recursos pesados e inmutables que vale la pena cachear. */
+function cacheable(url) {
+  return (
+    url.pathname.startsWith('/pyodide/') ||
+    url.pathname.startsWith('/blockly-media/') ||
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.endsWith('.wasm')
+  );
+}
+
+/** Copia de la respuesta con COOP/COEP (y CORP, para que se pueda embeber). */
+function isolate(res) {
+  if (res.status === 0 || res.type === 'opaque') return res;
+  const headers = new Headers(res.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/** Navegaciones con `?coi=0` (y lo que carguen) quedan sin aislamiento. */
+const noIsolation = new Set();
+
+async function handle(e, url) {
+  const req = e.request;
+  let inject = true;
+  if (req.mode === 'navigate') {
+    inject = url.searchParams.get('coi') !== '0';
+    if (!inject && e.resultingClientId) noIsolation.add(e.resultingClientId);
+  } else if (e.clientId && noIsolation.has(e.clientId)) {
+    inject = false;
+  }
+  let res;
+  if (req.method === 'GET' && cacheable(url)) {
+    const cache = await caches.open(CACHE);
+    res = await cache.match(req, { ignoreSearch: url.pathname.startsWith('/pyodide/') });
+    if (!res) {
+      res = await fetch(req);
+      if (res.ok) await cache.put(req, res.clone());
+    }
+  } else {
+    res = await fetch(req);
+  }
+  return inject ? isolate(res) : res;
+}
 
 self.addEventListener('message', (e) => {
   const m = e.data;
@@ -35,7 +98,13 @@ self.addEventListener('message', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin || !url.pathname.startsWith(PREFIX)) return;
+  if (url.origin !== self.location.origin) return;
+  if (!url.pathname.startsWith(PREFIX)) {
+    // Rutas internas del servidor de desarrollo de Vite: pasan sin tocar.
+    if (url.pathname.startsWith('/@') || url.pathname.startsWith('/node_modules/.vite/')) return;
+    e.respondWith(handle(e, url));
+    return;
+  }
   const ch = url.searchParams.get('ch') ?? '';
   const seq = Number(url.searchParams.get('seq'));
   const segment = Math.min(Number(url.searchParams.get('t') ?? SEGMENT_MS) || SEGMENT_MS, SEGMENT_MS);
