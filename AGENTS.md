@@ -4,7 +4,7 @@ This file provides guidance to Programming Agents when working with code in this
 
 ## Estado del repositorio
 
-Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya hay núcleo de sincronización (`src/sync/`), set de bloques (`src/blocks/`) y una página prototipo con CodeMirror + Blockly (`src/app/`). F0(b) también está validado: `src/runtime/` ejecuta y depura en Pyodide 314 (Python 3.14) con `sys.monitoring` y `Atomics.wait`, en Modo A. Todavía no hay modos B/C, JSPI ni linter.
+Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya hay núcleo de sincronización (`src/sync/`), set de bloques (`src/blocks/`) y una página prototipo con CodeMirror + Blockly (`src/app/`). Los cuatro prototipos de F0 están validados; los resultados están en `docs/f0-resultados.md`. `src/runtime/` ejecuta y depura en Pyodide 314 (Python 3.14) en los modos A (`Atomics.wait`), B (XHR síncrono a `public/hijitus-sw.js`), C (entrada precargada) y J (JSPI, opcional con `?jspi=1`). Todavía no hay linter. Para probar B y C sin aislamiento, `HIJITUS_NO_COI=1` hace que Vite sirva sin COOP/COEP.
 
 El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un programa de 300 líneas recrea un solo bloque. El total texto → bloques es de ~20 ms en un equipo de escritorio, todavía sin medir en el equipo de referencia de §6.1.
 

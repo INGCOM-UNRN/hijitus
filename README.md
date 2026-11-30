@@ -10,6 +10,10 @@ Prototipos de la fase **F0** (SPEC §7.1). Ya están validados:
 
 - **F0(a):** el round-trip Tree-sitter ↔ bloques propios con reconciliación de IDs.
 - **F0(b):** la pausa con `Atomics.wait` + `sys.monitoring` en Pyodide (Python 3.14).
+- **F0(c):** el Modo B, con XHR síncrono por Service Worker.
+- **F0(d):** la variante JSPI.
+
+Las mediciones y las recomendaciones están en [`docs/f0-resultados.md`](docs/f0-resultados.md).
 
 Ya funciona:
 
@@ -33,7 +37,13 @@ Ya funciona:
   - errores con la subexpresión exacta resaltada y una explicación en español, con el mensaje original de Python debajo;
   - Terminar y editar (Shift+F5), que corta incluso un bucle infinito.
 
-Por ahora solo existe el Modo A de §3.2, que requiere `crossOriginIsolated`. El servidor de desarrollo y `vite preview` envían los headers COOP/COEP. Faltan los modos B (Service Worker) y C, la variante JSPI y el aislamiento de entregas de terceros (§5).
+El IDE elige el mejor modo de §3.2 según el entorno:
+
+- **Modo A:** completo. Necesita `crossOriginIsolated`; el servidor de desarrollo y `vite preview` envían los headers COOP/COEP.
+- **Modo B:** sin memoria compartida, con un Service Worker.
+- **Modo C:** mínimo. La entrada se precarga y no hay paso a paso.
+
+La variante JSPI se prueba con `?jspi=1`. Falta el aislamiento de entregas de terceros (§5).
 
 ## Requisitos
 
