@@ -32,6 +32,7 @@ Los nombres siguen el contrato de SPEC §1.2:
   - Los IDs internos se derivan del ID del borrador (`deriveDraftIds`).
   - Dos borradores contiguos se separan con una línea en blanco (`draftSeparator`); si no, se fundirían en un solo tramo.
   - Desvío consciente de la spec: un bloque de valor suelto nuevo se ubica en el texto según su posición vertical, como las pilas, en vez de ir siempre al final. Así su posición en el texto coincide con la del lienzo.
+- `src/sync/scope.ts` (§1.5): nombres por ámbito, nombres visibles, el aviso de variable local nueva (`shadowing`) y `renameInScope`. Los opacos aportan lo que asignan vía `treeBindings` sobre su árbol de Tree-sitter. En el modelo, el nombre de una variable está en `name`; `id` es siempre un ID de bloque, y las comparaciones que ignoran IDs dependen de esa distinción.
 - `src/sync/reconcile.ts`: LCS sobre `tipo:hash(cabecera canónica)` y emparejamiento por tipo dentro de cada hueco.
 - `src/sync/patch.ts`: parche de una sentencia, con la forma `{from, to, insert}` de una transacción de CodeMirror.
 - `src/sync/print.ts`: imprime un workspace reutilizando el texto original de toda sentencia que no cambió (re-sangrada si cambió de nivel), y `minimalChange` reduce eso a una sola transacción. Es lo que usa la edición desde bloques para todo: campos, mover, borrar y crear. Invariante: `printModule(B(P(s)), s) === s`.

@@ -15,6 +15,7 @@ Ya funciona:
 - **Deshacer unificado**: Ctrl+Z en cualquiera de las dos vistas usa el historial de CodeMirror.
 - **Errores de sintaxis**: se toleran mientras se escribe. Si persisten, los bloques se atenúan y quedan en solo lectura.
 - **IDs estables y redibujo incremental**: una edición solo recrea los bloques de las sentencias que cambiaron.
+- **Variables por ámbito**: el bloque de variable ofrece solo los nombres visibles en su posición, se puede renombrar en su ámbito, y una asignación dentro de una función que tapa una global muestra un aviso.
 - **Borradores**: un bloque de valor suelto o una pila deshabilitada van al texto como líneas `# [borrador] …`. Así todo estado del lienzo tiene un `.py` válido.
 
 Todavía no hay ejecución (Pyodide), depuración, persistencia ni modos de aislamiento: corresponden a las fases F1 y F2.
