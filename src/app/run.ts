@@ -181,7 +181,16 @@ export class Runner {
       case 'paused':
         this.set('paused');
         this.showPosition(e.pos);
-        this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated);
+        this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated, e.exception);
+        if (e.exception) {
+          const why = explain(e.exception.type);
+          this.print(
+            `\n(Pausa: ${e.exception.type} sin atrapar. Podés mirar las variables antes de que el programa termine.)\n` +
+              (why ? `${why}\n` : ''),
+            'explain',
+          );
+          markError(this.d.view, pyPosToRange(this.frozenText, this.starts, e.pos));
+        }
         break;
       case 'watchdog':
         this.print(
@@ -278,7 +287,7 @@ export class Runner {
 
   // ------------------------------------------------------------------ inspector (§4.7)
 
-  private showVars(stack: Frame[], ret: Value | undefined, truncated: boolean) {
+  private showVars(stack: Frame[], ret: Value | undefined, truncated: boolean, exc?: { type: string; message: string }) {
     const labels = new Map<number, string>();
     const label = (id: number) => labels.get(id) ?? (labels.set(id, `#${labels.size + 1}`), labels.get(id)!);
     const fmt = (v: Value): string => {
@@ -301,6 +310,12 @@ export class Runner {
       }
     };
     const rows: HTMLElement[] = [];
+    if (exc) {
+      const r = document.createElement('div');
+      r.className = 'exc';
+      r.textContent = `${exc.type}: ${exc.message}`;
+      rows.push(r);
+    }
     if (ret) {
       const r = document.createElement('div');
       r.className = 'ret';

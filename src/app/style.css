@@ -237,3 +237,14 @@ footer .warn {
   background: #fff;
   cursor: pointer;
 }
+
+#vars .exc {
+  color: #b3261e;
+  font-weight: 600;
+}
+
+/* Bloque con breakpoint (§4.4): se ve también en el lienzo. */
+.hijitus-breakpoint > .blocklyPath {
+  stroke: #d32f2f;
+  stroke-width: 3px;
+}

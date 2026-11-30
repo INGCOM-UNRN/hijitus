@@ -187,13 +187,15 @@ def _stack(frame, limits):
 # ------------------------------------------------------------------ pausa
 
 
-def _pause(reason, frame, pos, return_value=None):
+def _pause(reason, frame, pos, return_value=None, exception=None):
     st = _state
     st.seq += 1
     frames, snap = _stack(frame, st.limits)
     msg = {"type": "paused", "seq": st.seq, "reason": reason, "pos": pos, "stack": frames, "truncated": snap.truncated}
     if return_value is not None:
         msg["returnValue"] = snap.value(return_value[0])
+    if exception is not None:
+        msg["exception"] = exception
     cmd = _wait(host.pause(json.dumps(msg), st.seq))
     if cmd == STOP:
         raise Detenido()
@@ -235,6 +237,56 @@ def _on_return(code, offset, retval):
     # Pausa extra al retornar, mostrando el valor devuelto (§4.2).
     if cmd == STEP_INTO or (cmd in (STEP_OVER, STEP_OUT) and depth <= st.depth):
         _pause("return", frame, _position(code, offset, frame.f_lineno), (retval,))
+    return None
+
+
+# ------------------------------------------------------------------ excepciones
+
+
+_handlers_cache = {}
+
+
+def _real_handlers(code):
+    """Rangos de la tabla de excepciones cubiertos por un try (o with) del
+    código. Se descartan los manejadores que solo limpian y vuelven a lanzar
+    (comprensiones, cierre de bloques): esos empiezan sin PUSH_EXC_INFO."""
+    r = _handlers_cache.get(code)
+    if r is None:
+        import dis
+
+        first = {}
+        for ins in dis.get_instructions(code):
+            first.setdefault(ins.offset, ins.opname)
+        r = [(e.start, e.end) for e in dis.Bytecode(code).exception_entries if first.get(e.target) == "PUSH_EXC_INFO"]
+        _handlers_cache[code] = r
+    return r
+
+
+def _will_be_caught(frame, offset):
+    """¿Algún try del alumno en la pila atrapará la excepción?"""
+    f, off = frame, offset
+    while f is not None:
+        if f.f_code.co_filename == FILENAME and any(a <= off < b for a, b in _real_handlers(f.f_code)):
+            return True
+        f = f.f_back
+        off = f.f_lasti if f is not None else 0
+    return False
+
+
+def _on_raise(code, offset, exc):
+    """DEBUG: pausa donde se lanza una excepción que nadie va a atrapar (§4.2:
+    Continue corre hasta el próximo breakpoint, excepción o fin), para poder
+    ver las variables en ese momento."""
+    if code.co_filename != FILENAME or isinstance(exc, (Detenido, KeyboardInterrupt, StopIteration, GeneratorExit)):
+        return None
+    st = _state
+    if getattr(st, "last_exc", None) is exc:
+        return None
+    frame = sys._getframe(1)
+    if _will_be_caught(frame, offset):
+        return None
+    st.last_exc = exc
+    _pause("exception", frame, _position(code, offset, frame.f_lineno), exception={"type": type(exc).__name__, "message": str(exc)})
     return None
 
 
@@ -305,7 +357,7 @@ def _teardown():
     """Apaga el monitoreo; es idempotente."""
     try:
         mon.set_events(TOOL, 0)
-        for ev in (E.LINE, E.PY_RETURN, E.PY_START):
+        for ev in (E.LINE, E.PY_RETURN, E.PY_START, E.RAISE):
             mon.register_callback(TOOL, ev, None)
         mon.restart_events()
         mon.free_tool_id(TOOL)
@@ -341,7 +393,7 @@ def _run(src, mode, breakpoints_json, limits_json):
     ns = {"__name__": "__main__", "__builtins__": builtins}
     events = 0
     if mode == "debug":
-        events = E.LINE | E.PY_START | E.PY_RETURN
+        events = E.LINE | E.PY_START | E.PY_RETURN | E.RAISE
     elif _state.breakpoints:
         events = E.LINE
     if events:
@@ -349,6 +401,7 @@ def _run(src, mode, breakpoints_json, limits_json):
         mon.register_callback(TOOL, E.LINE, _on_line)
         mon.register_callback(TOOL, E.PY_RETURN, _on_return)
         mon.register_callback(TOOL, E.PY_START, _on_start)
+        mon.register_callback(TOOL, E.RAISE, _on_raise)
         mon.set_events(TOOL, events)
     old_input = builtins.input
     builtins.input = _input

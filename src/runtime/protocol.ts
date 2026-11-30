@@ -119,11 +119,21 @@ export type ToWorker = InitMsg | StartMsg | ReplyMsg;
 
 // ---------------------------------------------------------------- Worker → UI
 
-export type PauseReason = 'step' | 'breakpoint' | 'return';
+export type PauseReason = 'step' | 'breakpoint' | 'return' | 'exception';
 
 export type FromWorker =
   | { type: 'ready'; python: string; ms: number; jspi: boolean }
-  | { type: 'paused'; seq: number; reason: PauseReason; pos: PyPos; stack: Frame[]; returnValue?: Value; truncated: boolean }
+  | {
+      type: 'paused';
+      seq: number;
+      reason: PauseReason;
+      pos: PyPos;
+      stack: Frame[];
+      returnValue?: Value;
+      /** Con reason 'exception': la excepción que nadie va a atrapar. */
+      exception?: { type: string; message: string };
+      truncated: boolean;
+    }
   | { type: 'stdout' | 'stderr'; text: string }
   | { type: 'input_request'; seq: number; prompt: string }
   | {
@@ -156,7 +166,7 @@ export function validate(m: unknown): FromWorker | null {
     case 'input_request':
       return num('seq') && str('prompt') ? (o as FromWorker) : null;
     case 'paused':
-      return num('seq') && ['step', 'breakpoint', 'return'].includes(o.reason as string) && pos(o.pos) && Array.isArray(o.stack)
+      return num('seq') && ['step', 'breakpoint', 'return', 'exception'].includes(o.reason as string) && pos(o.pos) && Array.isArray(o.stack)
         ? (o as FromWorker)
         : null;
     case 'finished':

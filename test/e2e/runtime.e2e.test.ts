@@ -280,6 +280,45 @@ describe('runtime en Pyodide (Modo A)', () => {
     expect(ready).toBeLessThan(1500);
   });
 
+  it('DEBUG pausa ante una excepción que nadie atrapa, con las variables a la vista', async () => {
+    const code = [
+      'def promedio(notas):', //                1
+      '    total = sum(notas)', //               2
+      '    return total / len(notas)', //        3
+      'try:', //                                 4
+      '    promedio([])', //                     5 (atrapada: no pausa)
+      'except ZeroDivisionError:', //            6
+      '    pass', //                             7
+      'vacia = []', //                           8
+      'print(promedio(vacia))', //               9 (sin atrapar: pausa en la 3)
+    ].join('\n');
+    const n = await count();
+    await start(code, 'debug');
+    let p = await waitEvent('paused', n);
+    await cmd('CONTINUE');
+    p = await waitEvent('paused', p.i + 1);
+    expect(p.e.reason).toBe('exception');
+    expect(p.e.exception.type).toBe('ZeroDivisionError');
+    expect(p.e.pos.line).toBe(3);
+    expect(p.e.stack[0].name).toBe('promedio');
+    expect(Object.fromEntries(p.e.stack[0].vars).total).toEqual({ t: 'int', v: '0' });
+    await cmd('CONTINUE');
+    const f = await waitEvent('finished', p.i);
+    expect(f.e.status).toBe('error');
+    expect(f.e.error.type).toBe('ZeroDivisionError');
+  });
+
+  it('una excepción dentro de una comprensión también pausa (su limpieza no es un try)', async () => {
+    const n = await count();
+    await start('x = [1 / i for i in range(3)]\n', 'debug');
+    let p = await waitEvent('paused', n);
+    await cmd('CONTINUE');
+    p = await waitEvent('paused', p.i + 1);
+    expect([p.e.reason, p.e.exception.type]).toEqual(['exception', 'ZeroDivisionError']);
+    await cmd('CONTINUE');
+    await waitEvent('finished', p.i);
+  });
+
   it('gancho de importación (§5): el programa no puede importar js ni pyodide', async () => {
     for (const code of ['import js\n', 'from js import fetch\n', 'import pyodide.ffi\n', 'import micropip\n', 'import _hijitus_js\n']) {
       const n = await count();
