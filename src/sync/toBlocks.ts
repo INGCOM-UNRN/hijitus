@@ -280,7 +280,7 @@ class Converter {
     if (left.type === 'pattern_list' || left.type === 'tuple_pattern') {
       const names = this.named(left);
       if (names.length < 2 || names.some((x) => x.type !== 'identifier')) fail();
-      targets = names.map((x) => ({ kind: 'name', id: x.text }));
+      targets = names.map((x) => ({ kind: 'name', name: x.text }));
     } else {
       targets = [this.target(left)];
     }
@@ -288,7 +288,7 @@ class Converter {
   }
 
   private target(n: Node): Target {
-    if (n.type === 'identifier') return { kind: 'name', id: n.text };
+    if (n.type === 'identifier') return { kind: 'name', name: n.text };
     if (n.type === 'subscript') {
       const e = this.subscript(n);
       if (e.kind === 'subscript') return e;
@@ -488,7 +488,7 @@ class Converter {
       case 'none':
         return { kind: 'const', value: 'None' };
       case 'identifier':
-        return n.text === HOLE ? { kind: 'hole' } : { kind: 'name', id: n.text };
+        return n.text === HOLE ? { kind: 'hole' } : { kind: 'name', name: n.text };
       case 'parenthesized_expression': {
         const k = this.named(n);
         if (k.length !== 1) fail();

@@ -57,6 +57,16 @@ describe('impresión reutilizando el texto fuente (SPEC §2.2)', () => {
     }
   });
 
+  it('cambiar solo el nombre de una variable llega al texto', async () => {
+    const src = 'total = 0\nprint(total)\n';
+    const parsed = await blocksOf(src);
+    const m = clone(parsed);
+    const s = m.body[1]!;
+    if (s.kind !== 'expr' || s.value.kind !== 'call' || s.value.args[0]!.kind !== 'name') throw new Error();
+    s.value.args[0]!.name = 'suma';
+    expect(printModule(m, src, indexParsed(parsed))).toBe('total = 0\nprint(suma)\n');
+  });
+
   it('mutaciones aleatorias: el texto impreso equivale a G del workspace', async () => {
     const r = rng(7);
     const pick = <T>(xs: T[]) => xs[Math.floor(r() * xs.length)]!;
@@ -91,7 +101,7 @@ describe('impresión reutilizando el texto fuente (SPEC §2.2)', () => {
             const all = [...walkStmts(m.body)].map((x) => x.stmt).filter((s) => s.kind === 'assign' || s.kind === 'expr');
             if (!all.length) continue;
             const s = pick(all);
-            if (s.kind === 'assign' || s.kind === 'expr') s.value = { kind: 'name', id: 'editado' };
+            if (s.kind === 'assign' || s.kind === 'expr') s.value = { kind: 'name', name: 'editado' };
             ops.push('editar');
           } else {
             // Insertar un bloque nuevo (sin rango)

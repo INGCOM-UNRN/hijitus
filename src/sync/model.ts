@@ -16,7 +16,7 @@ export type Expr =
   | { kind: 'number'; raw: string }
   | { kind: 'string'; raw: string }
   | { kind: 'const'; value: 'True' | 'False' | 'None' }
-  | { kind: 'name'; id: string }
+  | { kind: 'name'; name: string }
   /** Hueco de valor vacío; se emite como el centinela `___` (SPEC §2.5). */
   | { kind: 'hole' }
   | { kind: 'binop'; op: BinOp; left: Expr; right: Expr }
@@ -50,7 +50,7 @@ export interface Kwarg {
 }
 
 /** Destino de asignación: nombre, `a[i]` o `d[k]`. */
-export type Target = { kind: 'name'; id: string } | { kind: 'subscript'; value: Expr; index: Expr };
+export type Target = { kind: 'name'; name: string } | { kind: 'subscript'; value: Expr; index: Expr };
 
 export type StmtBody =
   | { kind: 'expr'; value: Expr }

@@ -98,12 +98,12 @@ class Gen {
       case 3:
         return { kind: 'hole' };
       default:
-        return { kind: 'name', id: this.name() };
+        return { kind: 'name', name: this.name() };
     }
   }
 
   target(): Target {
-    return this.chance(0.8) ? { kind: 'name', id: this.name() } : { kind: 'subscript', value: { kind: 'name', id: this.name() }, index: this.expr(1) };
+    return this.chance(0.8) ? { kind: 'name', name: this.name() } : { kind: 'subscript', value: { kind: 'name', name: this.name() }, index: this.expr(1) };
   }
 
   /** Expresión válida como sentencia, sin que `B` la reinterprete (docstring, `...`). */
@@ -127,7 +127,7 @@ class Gen {
       () => {
         const k = 2 + this.int(2);
         const value: Expr = this.chance(0.5) ? { kind: 'tuple', items: Array.from({ length: k }, () => e(1)) } : e();
-        return { kind: 'assign', targets: Array.from({ length: k }, () => ({ kind: 'name', id: this.name() })), value };
+        return { kind: 'assign', targets: Array.from({ length: k }, () => ({ kind: 'name', name: this.name() })), value };
       },
       () => ({ kind: 'aug_assign', target: this.target(), op: this.pick(['+=', '-=', '*=', '/=', '//=', '%=', '**='] as const), value: e() }),
       () => ({ kind: 'pass' }),

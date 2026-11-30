@@ -41,7 +41,7 @@ describe('4. localidad de parches (SPEC §1.2.4, §2.2)', () => {
   it('editar un bloque solo cambia el rango de su sentencia', async () => {
     const src = 'a = 1   # uno\nif a:\n    b   =   2\n    c = 3\nd = 4\n';
     const m = await blocksOf(src);
-    const b = stmts(m).find((s) => s.kind === 'assign' && s.targets[0]?.kind === 'name' && s.targets[0].id === 'b')!;
+    const b = stmts(m).find((s) => s.kind === 'assign' && s.targets[0]?.kind === 'name' && s.targets[0].name === 'b')!;
     if (b.kind !== 'assign') throw new Error();
     b.value = { kind: 'number', raw: '42' };
     const out = applyChange(src, stmtPatch(src, b));

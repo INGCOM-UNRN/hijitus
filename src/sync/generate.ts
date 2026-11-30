@@ -145,7 +145,7 @@ function genBare(e: Expr): string {
     case 'const':
       return e.value;
     case 'name':
-      return e.id;
+      return e.name;
     case 'hole':
       return HOLE;
     case 'binop': {
@@ -205,7 +205,7 @@ function primary(e: Expr): string {
 }
 
 function genTarget(t: Target): string {
-  return t.kind === 'name' ? t.id : `${primary(t.value)}[${genExpr(t.index, CTX_ITEM)}]`;
+  return t.kind === 'name' ? t.name : `${primary(t.value)}[${genExpr(t.index, CTX_ITEM)}]`;
 }
 
 /** Valor de `return` / asignación: la tupla va sin paréntesis. */

@@ -43,7 +43,7 @@ function exprState(e: Expr, id: string): BState | undefined {
     case 'const':
       return { type: 'py_const', id, fields: { VALUE: e.value } };
     case 'name':
-      return { type: 'py_name', id, fields: { NAME: e.id } };
+      return { type: 'py_name', id, fields: { NAME: e.name } };
     case 'binop':
       return { type: 'py_binop', id, fields: { OP: e.op }, inputs: inputs([['A', e.left], ['B', e.right]]) };
     case 'unary':
@@ -116,7 +116,7 @@ function exprState(e: Expr, id: string): BState | undefined {
 }
 
 function targetExpr(t: Target): Expr {
-  if (t.kind === 'name') return t.id === '___' ? { kind: 'hole' } : t;
+  if (t.kind === 'name') return t.name === '___' ? { kind: 'hole' } : t;
   return t;
 }
 
@@ -288,7 +288,7 @@ export function stateExpr(b: BState | undefined): Expr {
     case 'py_const':
       return { kind: 'const', value: f.VALUE };
     case 'py_name':
-      return f.NAME === '___' ? HOLE : { kind: 'name', id: String(f.NAME) };
+      return f.NAME === '___' ? HOLE : { kind: 'name', name: String(f.NAME) };
     case 'py_binop':
       return { kind: 'binop', op: f.OP, left: at('A'), right: at('B') };
     case 'py_unary':
@@ -344,7 +344,7 @@ export function stateExpr(b: BState | undefined): Expr {
 function stateTarget(b: BState | undefined): Target {
   const e = stateExpr(b);
   if (e.kind === 'name' || e.kind === 'subscript') return e;
-  return { kind: 'name', id: '___' };
+  return { kind: 'name', name: '___' };
 }
 
 export function stateBody(first: BState | undefined): Stmt[] {
