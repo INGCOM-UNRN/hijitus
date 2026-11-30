@@ -1,0 +1,81 @@
+:root {
+  color-scheme: light;
+  --bg: #f6f7f9;
+  --fg: #1d2430;
+  --muted: #5b6573;
+  --border: #d5dae1;
+  --error: #b3261e;
+  --warn: #8a5a00;
+  font-family: system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+}
+body {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+header h1 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+.phase {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(320px, 2fr) 3fr;
+  min-height: 0;
+}
+#text {
+  border-right: 1px solid var(--border);
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+}
+#text .cm-editor {
+  height: 100%;
+  font-size: 14px;
+}
+#blocks {
+  position: relative;
+  min-height: 0;
+}
+#blocks.sync-error .blocklyBlockCanvas {
+  opacity: 0.45;
+}
+footer {
+  padding: 0.3rem 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--muted);
+  display: flex;
+  gap: 1.5rem;
+}
+footer .error {
+  color: var(--error);
+}
+footer .warn {
+  color: var(--warn);
+}
+.cm-sync-error {
+  background: rgba(179, 38, 30, 0.12);
+}
+.cm-divergence {
+  background: rgba(138, 90, 0, 0.12);
+}

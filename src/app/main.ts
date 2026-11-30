@@ -1,0 +1,335 @@
+/**
+ * Prototipo F0(a): CodeMirror 6 (fuente de verdad) ⇄ Blockly (vista).
+ *
+ * - Texto → bloques: debounce de 300 ms, parseo con Tree-sitter, `B`,
+ *   reconciliación de IDs y redibujo (SPEC §2.4). Con error de sintaxis se
+ *   espera la ventana de 600 ms; si persiste, los bloques quedan atenuados y
+ *   en solo lectura (§2.5).
+ * - Bloques → texto: el workspace se lee como modelo y se imprime reusando el
+ *   texto de lo que no cambió; el diff mínimo entra como una transacción de
+ *   CodeMirror (§2.2). Deshacer es siempre el de CodeMirror.
+ */
+import * as Blockly from 'blockly/core';
+import * as Es from 'blockly/msg/es';
+import { EditorView, basicSetup } from 'codemirror';
+import { python } from '@codemirror/lang-python';
+import { Annotation, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state';
+import { Decoration, type DecorationSet } from '@codemirror/view';
+import { redo, undo } from '@codemirror/commands';
+import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
+import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
+
+import { defineBlocks, onShapeChange, toolbox } from '../blocks/defs.js';
+import { moduleStacks, setInteriorFn, stateBody, type BState } from '../blocks/convert.js';
+import type { Module, Range, Stmt } from '../sync/model.js';
+import { walkStmts } from '../sync/model.js';
+import { PyParser } from '../sync/parser.js';
+import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
+import { reconcile } from '../sync/reconcile.js';
+import { toBlocks } from '../sync/toBlocks.js';
+
+const DEBOUNCE_MS = 300;
+const ERROR_WINDOW_MS = 600;
+
+const SAMPLE = `# Promedio de notas
+notas = []
+n = int(input("¿Cuántas notas? "))
+for i in range(n):
+    nota = float(input("Nota: "))
+    notas.append(nota)
+
+
+def promedio(valores):
+    """Devuelve el promedio de una lista no vacía."""
+    return sum(valores) / len(valores)
+
+
+if len(notas) > 0:  # hay datos
+    print("Promedio:", round(promedio(notas), 2))
+else:
+    print("No hay notas")
+`;
+
+// ------------------------------------------------------------------ estado
+
+const fromBlocks = Annotation.define<boolean>();
+let parser: PyParser;
+let model: Module = { body: [] };
+let parsed: Parsed = new Map();
+let idSeq = 0;
+const newId = () => `s${(++idSeq).toString(36)}`;
+/** Las cargas del workspace hechas por la sincronización no se re-sincronizan. */
+let rendering = false;
+let lastEditAt = 0;
+let textTimer: ReturnType<typeof setTimeout> | undefined;
+let blocksTimer: ReturnType<typeof setTimeout> | undefined;
+
+const statusEl = document.getElementById('status')!;
+function status(parts: { text: string; cls?: string }[]) {
+  statusEl.replaceChildren(
+    ...parts.map((p) => {
+      const s = document.createElement('span');
+      s.textContent = p.text;
+      if (p.cls) s.className = p.cls;
+      return s;
+    }),
+  );
+}
+
+// ------------------------------------------------------------------ CodeMirror
+
+const setMarks = StateEffect.define<{ errors: Range[]; divergences: Range[] }>();
+const marks = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setMarks)) continue;
+      const len = tr.state.doc.length;
+      const mk = (r: Range, cls: string) =>
+        Decoration.mark({ class: cls }).range(Math.min(r.from, len), Math.min(Math.max(r.to, r.from + 1), len));
+      const all = [
+        ...e.value.errors.map((r) => mk(r, 'cm-sync-error')),
+        ...e.value.divergences.map((r) => mk(r, 'cm-divergence')),
+      ].filter((r) => r.from < r.to);
+      deco = Decoration.set(all, true);
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
+  if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) {
+    lastEditAt = performance.now();
+    clearTimeout(textTimer);
+    textTimer = setTimeout(syncTextToBlocks, DEBOUNCE_MS);
+  }
+  if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
+});
+
+const view = new EditorView({
+  doc: SAMPLE,
+  extensions: [basicSetup, python(), marks, syncFromEditor],
+  parent: document.getElementById('text')!,
+});
+
+// ------------------------------------------------------------------ Blockly
+
+Blockly.setLocale(Es as unknown as Record<string, string>);
+defineBlocks();
+setInteriorFn(stringInteriorLines);
+
+const ws = Blockly.inject('blocks', {
+  toolbox,
+  renderer: 'zelos',
+  trashcan: true,
+  zoom: { controls: true, wheel: true, startScale: 0.8 },
+  move: { scrollbars: true, drag: true, wheel: false },
+});
+
+// Deshacer unificado (SPEC §2.2.5): Ctrl+Z en los bloques deshace en CodeMirror.
+{
+  const reg = Blockly.ShortcutRegistry.registry;
+  const K = Blockly.utils.KeyCodes;
+  const key = (k: number, mods: number[]) => reg.createSerializedKey(k, mods);
+  const shortcuts = [
+    { name: 'undo', cmd: undo, keys: [key(K.Z, [K.CTRL]), key(K.Z, [K.META])] },
+    { name: 'redo', cmd: redo, keys: [key(K.Z, [K.CTRL, K.SHIFT]), key(K.Z, [K.META, K.SHIFT]), key(K.Y, [K.CTRL])] },
+  ];
+  for (const { name, cmd, keys } of shortcuts) {
+    reg.unregister(name);
+    reg.register({
+      name,
+      preconditionFn: (w) => !w.isReadOnly(),
+      callback: () => cmd(view),
+      keyCodes: keys,
+    });
+  }
+}
+
+ws.addChangeListener((e: Blockly.Events.Abstract) => {
+  if (rendering) return;
+  if (e.type === Blockly.Events.SELECTED) {
+    selectTextOf((e as Blockly.Events.Selected).newElementId ?? null);
+    return;
+  }
+  if (e.isUiEvent) return;
+  scheduleBlocksToText();
+});
+onShapeChange(() => {
+  if (!rendering) scheduleBlocksToText();
+});
+
+function scheduleBlocksToText() {
+  clearTimeout(blocksTimer);
+  blocksTimer = setTimeout(syncBlocksToText, 0);
+}
+
+// ------------------------------------------------------------------ texto → bloques
+
+function syncTextToBlocks() {
+  const text = view.state.doc.toString();
+  const t0 = performance.now();
+  const r = toBlocks(parser.parse(text), text, newId);
+  if (r.errors.length) {
+    const wait = ERROR_WINDOW_MS - (performance.now() - lastEditAt);
+    if (wait > 0) {
+      textTimer = setTimeout(syncTextToBlocks, wait);
+      return;
+    }
+    // Error persistente: se conserva el árbol previo, atenuado y de solo lectura.
+    document.getElementById('blocks')!.classList.add('sync-error');
+    ws.setIsReadOnly(true);
+    view.dispatch({ effects: setMarks.of({ errors: r.errors, divergences: [] }) });
+    const line = view.state.doc.lineAt(Math.min(r.errors[0]!.from, view.state.doc.length)).number;
+    status([{ text: `Error de sintaxis en la línea ${line}: los bloques quedan en solo lectura hasta corregirlo.`, cls: 'error' }]);
+    return;
+  }
+  document.getElementById('blocks')!.classList.remove('sync-error');
+  ws.setIsReadOnly(false);
+  reconcile(model, r.module);
+  model = r.module;
+  parsed = indexParsed(model);
+  render();
+  view.dispatch({ effects: setMarks.of({ errors: [], divergences: r.divergences }) });
+  report(performance.now() - t0, r.divergences.length);
+}
+
+function report(ms: number, divergences: number) {
+  const n = [...walkStmts(model.body)].length;
+  const parts = [
+    { text: `Sincronizado · ${n} sentencias · texto → bloques ${ms.toFixed(1)} ms` },
+  ];
+  if (divergences)
+    parts.push({
+      text: `${divergences} sentencia(s) que Tree-sitter y CPython agrupan distinto quedaron como texto (ver bugs/tree_sitter.md).`,
+      cls: 'warn',
+    } as { text: string; cls?: string });
+  status(parts);
+}
+
+/** Posición guardada de cada pila, por ID de su primer bloque (SPEC §2.6). */
+const positions = new Map<string, { x: number; y: number }>();
+
+function render() {
+  rendering = true;
+  const selected = (Blockly.getSelected() as Blockly.BlockSvg | null)?.id;
+  for (const b of ws.getTopBlocks(false)) positions.set(b.id, b.getRelativeToSurfaceXY());
+  Blockly.Events.disable();
+  try {
+    ws.clear();
+    const stacks = moduleStacks(model);
+    const blocks = stacks.map((s) => Blockly.serialization.blocks.append(s.state as never, ws, { recordUndo: false }) as Blockly.BlockSvg);
+    layout(stacks.map((s) => s.kind), blocks);
+    if (selected) ws.getBlockById(selected)?.select();
+  } finally {
+    Blockly.Events.enable();
+    rendering = false;
+  }
+}
+
+/**
+ * Las pilas se ordenan en el texto por su posición vertical. Se respetan las
+ * posiciones guardadas si siguen ese orden; si no, layout automático:
+ * funciones a la izquierda, código de módulo a la derecha, en orden de texto.
+ */
+function layout(kinds: ('def' | 'code')[], blocks: Blockly.BlockSvg[]) {
+  const saved = blocks.map((b) => positions.get(b.id));
+  const ordered = saved.every((p, i) => p && (i === 0 || p.y > saved[i - 1]!.y));
+  let y = 20;
+  blocks.forEach((b, i) => {
+    if (ordered) b.moveTo(new Blockly.utils.Coordinate(saved[i]!.x, saved[i]!.y));
+    else b.moveTo(new Blockly.utils.Coordinate(kinds[i] === 'def' ? 20 : 460, y));
+    y = Math.max(y, b.getRelativeToSurfaceXY().y + b.getHeightWidth().height + 24);
+  });
+}
+
+// ------------------------------------------------------------------ bloques → texto
+
+function workspaceModel(): Module {
+  const tops = ws.getTopBlocks(true).filter((b) => !b.isInsertionMarker());
+  const body: Stmt[] = [];
+  for (const b of tops) {
+    // Un bloque de valor suelto es un borrador (SPEC §2.5); pendiente: `# [borrador]`.
+    if (!b.previousConnection) continue;
+    const st = Blockly.serialization.blocks.save(b, { addCoordinates: false, saveIds: true }) as unknown as BState;
+    body.push(...stateBody(st));
+  }
+  return { body };
+}
+
+function syncBlocksToText() {
+  if (ws.isDragging()) {
+    scheduleBlocksToText();
+    return;
+  }
+  const text = view.state.doc.toString();
+  const t0 = performance.now();
+  const wsModel = attachRanges(workspaceModel(), parsed);
+  const next = printModule(wsModel, text, parsed);
+  const change = minimalChange(text, next);
+  if (!change) return;
+  view.dispatch({ changes: change, annotations: [fromBlocks.of(true), Transaction.addToHistory.of(true)] });
+  // Re-parseo inmediato para actualizar rangos; los IDs vienen del workspace.
+  const r = toBlocks(parser.parse(next), next, newId);
+  reconcile(wsModel, r.module);
+  const sameShape = JSON.stringify(strip(r.module)) === JSON.stringify(strip(wsModel));
+  model = r.module;
+  parsed = indexParsed(model);
+  // Solo se redibuja si el texto normalizó algo (p. ej. `___`, `...`).
+  if (!sameShape) render();
+  const ms = performance.now() - t0;
+  report(ms, r.divergences.length);
+}
+
+function strip(m: Module): unknown {
+  return JSON.parse(JSON.stringify(m, (k, v) => (k === 'range' ? undefined : v)), (_k, v) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v,
+  );
+}
+
+// ------------------------------------------------------------------ selección cruzada
+
+let selecting = false;
+
+function stmtIdOf(blockId: string): string {
+  return blockId.split('~')[0]!;
+}
+
+function selectTextOf(blockId: string | null) {
+  if (!blockId || selecting) return;
+  const s = parsed.get(stmtIdOf(blockId));
+  if (!s?.range) return;
+  selecting = true;
+  view.dispatch({ selection: { anchor: s.range.from, head: s.range.to }, scrollIntoView: true });
+  selecting = false;
+}
+
+function selectBlockAt(pos: number) {
+  if (selecting) return;
+  let best: Stmt | null = null;
+  for (const { stmt } of walkStmts(model.body)) {
+    if (stmt.range && stmt.range.from <= pos && pos <= stmt.range.to) best = stmt;
+  }
+  const b = best && ws.getBlockById(best.id);
+  if (!b) return;
+  selecting = true;
+  rendering = true;
+  b.select();
+  rendering = false;
+  selecting = false;
+}
+
+// ------------------------------------------------------------------ arranque
+
+PyParser.create({ grammar: grammarUrl, locateRuntime: () => runtimeUrl })
+  .then((p) => {
+    parser = p;
+    lastEditAt = 0;
+    syncTextToBlocks();
+  })
+  .catch((err: unknown) => status([{ text: `No se pudo cargar Tree-sitter: ${String(err)}`, cls: 'error' }]));
+
+// Gancho para las pruebas de punta a punta (solo en desarrollo).
+if (import.meta.env?.DEV) (window as unknown as Record<string, unknown>).__hijitus = { ws, view, Blockly };
