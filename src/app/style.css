@@ -79,3 +79,24 @@ footer .warn {
 .cm-divergence {
   background: rgba(138, 90, 0, 0.12);
 }
+
+.actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.5rem;
+}
+.actions button,
+.actions .button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--fg);
+  cursor: pointer;
+}
+.actions button:hover,
+.actions .button:hover {
+  background: #eef1f5;
+}

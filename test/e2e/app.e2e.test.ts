@@ -263,6 +263,18 @@ describe('IDE en el navegador', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  it('abrir y descargar un .py', async () => {
+    const src = 'for i in range(3):\r\n    print(i)\r\n';
+    await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });
+    await settle();
+    expect(await text()).toBe('for i in range(3):\n    print(i)\n');
+    expect(await blockTypes()).toContain('py_for');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
+    expect(download.suggestedFilename()).toBe('programa.py');
+    const path = await download.path();
+    expect(readFileSync(path, 'utf8')).toBe('for i in range(3):\n    print(i)\n');
+  });
+
   it('error de sintaxis persistente: bloques atenuados y de solo lectura', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;

@@ -453,6 +453,28 @@ function scheduleLayoutSave() {
   }, 500);
 }
 
+// ------------------------------------------------------------------ carga y descarga de .py
+
+document.getElementById('download')!.addEventListener('click', () => {
+  const blob = new Blob([view.state.doc.toString()], { type: 'text/x-python' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'programa.py';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 0);
+});
+
+document.getElementById('open')!.addEventListener('change', async (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  const text = (await file.text()).replace(/\r\n?/g, '\n');
+  // Es una edición más: Ctrl+Z vuelve al programa anterior.
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+  view.focus();
+});
+
 // ------------------------------------------------------------------ arranque
 
 async function start() {

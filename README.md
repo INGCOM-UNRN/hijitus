@@ -20,7 +20,9 @@ Ya funciona:
 
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
 
-Todavía no hay ejecución (Pyodide), depuración, carga y descarga de `.py` ni modos de aislamiento: corresponden a las fases F1 y F2.
+- **Abrir y descargar `.py`** desde la cabecera.
+
+Todavía no hay ejecución (Pyodide), depuración ni modos de aislamiento: corresponden a las fases F1 y F2.
 
 ## Requisitos
 
