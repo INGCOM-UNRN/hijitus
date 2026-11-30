@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { generate } from '../src/sync/generate.js';
+import type { Module, Stmt } from '../src/sync/model.js';
+import { childBodies, walkStmts } from '../src/sync/model.js';
+import { indexParsed, minimalChange, printModule } from '../src/sync/print.js';
+import { blocksOf, judge, loadCorpus } from './helpers.js';
+
+const corpus = loadCorpus();
+
+function clone<T>(x: T): T {
+  return structuredClone(x);
+}
+
+/** Todos los cuerpos del módulo (incluido el del módulo mismo). */
+function allBodies(m: Module): Stmt[][] {
+  const out: Stmt[][] = [m.body];
+  for (const { stmt } of walkStmts(m.body)) out.push(...childBodies(stmt));
+  return out;
+}
+
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('impresión reutilizando el texto fuente (SPEC §2.2)', () => {
+  for (const { name, src } of corpus) {
+    it(`${name}: sin cambios, el texto sale byte a byte igual`, async () => {
+      const m = await blocksOf(src);
+      expect(printModule(m, src, indexParsed(m))).toBe(src);
+    });
+  }
+
+  it('editar un bloque solo cambia las líneas de su sentencia', async () => {
+    for (const { name, src } of corpus) {
+      const parsed = await blocksOf(src);
+      const idx = indexParsed(parsed);
+      for (const { stmt } of walkStmts(parsed.body)) {
+        if (stmt.kind !== 'assign') continue;
+        const m = clone(parsed);
+        const s = [...walkStmts(m.body)].find((x) => x.stmt.id === stmt.id)!.stmt;
+        if (s.kind !== 'assign') continue;
+        s.value = { kind: 'number', raw: '42' };
+        const out = printModule(m, src, idx);
+        const c = minimalChange(src, out)!;
+        const lineStart = src.lastIndexOf('\n', stmt.range!.from - 1) + 1;
+        const lineEnd = src.indexOf('\n', stmt.range!.to);
+        expect(c.from, `${name} @${stmt.range!.from}`).toBeGreaterThanOrEqual(lineStart);
+        expect(c.to, `${name} @${stmt.range!.from}`).toBeLessThanOrEqual(lineEnd < 0 ? src.length : lineEnd);
+      }
+    }
+  });
+
+  it('mutaciones aleatorias: el texto impreso equivale a G del workspace', async () => {
+    const r = rng(7);
+    const pick = <T>(xs: T[]) => xs[Math.floor(r() * xs.length)]!;
+    const cases: { printed: string; canonical: string; what: string }[] = [];
+    let n = 0;
+    for (const { name, src } of corpus) {
+      const parsed = await blocksOf(src);
+      const idx = indexParsed(parsed);
+      for (let k = 0; k < 40; k++) {
+        const m = clone(parsed);
+        const ops: string[] = [];
+        for (let step = 0; step < 1 + Math.floor(r() * 3); step++) {
+          const bodies = allBodies(m).filter((b) => b.length > 0);
+          const op = bodies.length ? Math.floor(r() * 4) : 3;
+          if (op === 0) {
+            // Borrar
+            const b = pick(bodies);
+            b.splice(Math.floor(r() * b.length), 1);
+            ops.push('borrar');
+          } else if (op === 1) {
+            // Mover (corte y pegado) a otro cuerpo, sin meterlo en sí mismo
+            const b = pick(bodies);
+            const i = Math.floor(r() * b.length);
+            const [s] = b.splice(i, 1);
+            const inside = new Set(allBodies({ body: [s!] }).slice(1));
+            const targets = allBodies(m).filter((t) => !inside.has(t));
+            const t = pick(targets);
+            t.splice(Math.floor(r() * (t.length + 1)), 0, s!);
+            ops.push('mover');
+          } else if (op === 2) {
+            // Editar una expresión
+            const all = [...walkStmts(m.body)].map((x) => x.stmt).filter((s) => s.kind === 'assign' || s.kind === 'expr');
+            if (!all.length) continue;
+            const s = pick(all);
+            if (s.kind === 'assign' || s.kind === 'expr') s.value = { kind: 'name', id: 'editado' };
+            ops.push('editar');
+          } else {
+            // Insertar un bloque nuevo (sin rango)
+            const t = pick(allBodies(m));
+            t.splice(Math.floor(r() * (t.length + 1)), 0, {
+              kind: 'expr',
+              id: `nuevo${++n}`,
+              value: { kind: 'call', callee: 'print', args: [{ kind: 'string', raw: '"nuevo"' }], kwargs: [] },
+            });
+            ops.push('insertar');
+          }
+        }
+        cases.push({ printed: printModule(m, src, idx), canonical: generate(m), what: `${name} [${ops.join(', ')}]` });
+      }
+    }
+    const js = judge(cases.flatMap((c) => [c.printed, c.canonical]));
+    cases.forEach((c, i) => {
+      const [p, g] = [js[2 * i]!, js[2 * i + 1]!];
+      expect(p.error, `${c.what}\n${c.printed}`).toBeNull();
+      expect(p.ast, `${c.what}\n${c.printed}`).toBe(g.ast);
+      expect(p.comments, c.what).toEqual(g.comments);
+    });
+  });
+});
