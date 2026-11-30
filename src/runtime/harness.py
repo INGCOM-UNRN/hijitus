@@ -56,6 +56,31 @@ class _State:
         self.cmd = STEP_INTO if mode == "debug" else CONTINUE
         self.depth = 0
         self.seq = 0
+        # Depuración por sentencia (§4): línea → primera línea de su sentencia,
+        # y la última (sentencia, línea) vista en cada frame.
+        self.stmt_of = {}
+        self.last_in_frame = {}
+
+
+def _statement_lines(tree):
+    """Para cada línea que pertenece a una sentencia, la primera línea de
+    esa sentencia. En una sentencia compuesta solo cuenta la cabecera (las
+    líneas hasta su primer cuerpo); el cuerpo se mapea a sus propias
+    sentencias."""
+    out = {}
+    import ast
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.stmt):
+            continue
+        end = node.end_lineno or node.lineno
+        for field in ("body", "orelse", "finalbody", "handlers", "cases"):
+            children = getattr(node, field, None)
+            if children:
+                end = min(end, children[0].lineno - 1)
+        for line in range(node.lineno, max(end, node.lineno) + 1):
+            out.setdefault(line, node.lineno)
+    return out
 
 
 _state = None
@@ -208,6 +233,15 @@ def _on_line(code, line):
         return mon.DISABLE
     st = _state
     frame = sys._getframe(1)
+    # Por sentencia, no por línea (§4): dentro de una sentencia multilínea,
+    # CPython emite LINE en cada cambio de línea (p. ej. 2, 3 y otra vez 2).
+    # Se omiten si la línea actual o la anterior es de continuación; así un
+    # bucle de una sola línea sigue pausando en cada iteración.
+    stmt = st.stmt_of.get(line, line)
+    prev = st.last_in_frame.get(id(frame))
+    st.last_in_frame[id(frame)] = (stmt, line)
+    if prev is not None and prev[0] == stmt and (line != stmt or prev[1] != stmt):
+        return None
     is_bp = line in st.breakpoints
     if st.mode == "run" and not is_bp:
         return mon.DISABLE
@@ -228,10 +262,11 @@ def _on_line(code, line):
 def _on_return(code, offset, retval):
     if code.co_filename != FILENAME:
         return mon.DISABLE
-    if code.co_name == "<module>":
-        return None
     st = _state
     frame = sys._getframe(1)
+    st.last_in_frame.pop(id(frame), None)
+    if code.co_name == "<module>":
+        return None
     depth = len(_student_frames(frame))
     cmd = st.cmd
     # Pausa extra al retornar, mostrando el valor devuelto (§4.2).
@@ -390,6 +425,12 @@ def _run(src, mode, breakpoints_json, limits_json):
         return json.dumps(
             {"status": "error", "error": {"type": "SyntaxError", "message": e.msg, "pos": pos, "traceback": "".join(traceback.format_exception_only(e))}}
         )
+    try:
+        import ast
+
+        _state.stmt_of = _statement_lines(ast.parse(src))
+    except SyntaxError:
+        pass
     ns = {"__name__": "__main__", "__builtins__": builtins}
     events = 0
     if mode == "debug":
