@@ -233,6 +233,36 @@ describe('IDE en el navegador', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  it('persistencia (SPEC §2.6, §6.2): texto, historial y layout sobreviven a una recarga', async () => {
+    const src = 'x = 1\nprint(x)\n\n\ndef f():\n    pass\n';
+    await page.evaluate((x) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+    }, src);
+    await settle();
+    // Mover la pila de la función a un lugar propio (sigue debajo del código en orden vertical).
+    await page.evaluate(() => {
+      const { ws, Blockly } = (window as any).__hijitus;
+      const def = ws.getTopBlocks(true).find((b: any) => b.type === 'py_def');
+      def.moveTo(new Blockly.utils.Coordinate(777, 900));
+    });
+    await page.waitForTimeout(2600);
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'));
+    expect(await text()).toBe(src);
+    const pos = await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const def = ws.getTopBlocks(true).find((b: any) => b.type === 'py_def');
+      const p = def.getRelativeToSurfaceXY();
+      return [Math.round(p.x), Math.round(p.y)];
+    });
+    expect(pos).toEqual([777, 900]);
+    const versions = await page.evaluate(async () => ((await (window as any).__hijitus.versions()) as { text: string }[]).map((v) => v.text));
+    expect(versions.at(-1)).toBe(src);
+    expect(versions.length).toBeLessThanOrEqual(50);
+    expect(consoleErrors).toEqual([]);
+  });
+
   it('error de sintaxis persistente: bloques atenuados y de solo lectura', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;

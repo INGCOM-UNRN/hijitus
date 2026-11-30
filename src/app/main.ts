@@ -20,18 +20,22 @@ import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
 
 import { defineBlocks, onShapeChange, setNameServices, toolbox } from '../blocks/defs.js';
-import { MANUALLY_DISABLED, setInteriorFn, stackBody, type BState, type RunKind } from '../blocks/convert.js';
+import { MANUALLY_DISABLED, moduleRuns, setInteriorFn, stackBody, type BState, type RunKind } from '../blocks/convert.js';
 import { IncrementalRenderer } from '../blocks/render.js';
 import type { Module, Range, Stmt } from '../sync/model.js';
 import { walkStmts } from '../sync/model.js';
 import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
-import { reconcile } from '../sync/reconcile.js';
+import { reconcile, stmtKey } from '../sync/reconcile.js';
+import { Storage } from './storage.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
 import { toBlocks } from '../sync/toBlocks.js';
 
 const DEBOUNCE_MS = 300;
 const ERROR_WINDOW_MS = 600;
+/** Guardado automático tras 2 s sin cambios (SPEC §6.2). */
+const AUTOSAVE_MS = 2000;
+const PROJECT = 'proyecto';
 
 const SAMPLE = `# Promedio de notas
 notas = []
@@ -107,6 +111,7 @@ const marks = StateField.define<DecorationSet>({
 });
 
 const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
+  if (u.docChanged) scheduleSave();
   if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) {
     lastEditAt = performance.now();
     clearTimeout(textTimer);
@@ -157,6 +162,7 @@ const ws = Blockly.inject('blocks', {
 
 ws.addChangeListener((e: Blockly.Events.Abstract) => {
   if (rendering) return;
+  if (e.type === Blockly.Events.BLOCK_MOVE) scheduleLayoutSave();
   if (e.type === Blockly.Events.SELECTED) {
     selectTextOf((e as Blockly.Events.Selected).newElementId ?? null);
     return;
@@ -202,6 +208,7 @@ function syncTextToBlocks() {
   render();
   view.dispatch({ effects: setMarks.of({ errors: [], divergences: r.divergences }) });
   report(performance.now() - t0, r.divergences.length);
+  scheduleLayoutSave();
 }
 
 function report(ms: number, divergences: number) {
@@ -215,6 +222,7 @@ function report(ms: number, divergences: number) {
       text: `${divergences} sentencia(s) que Tree-sitter y CPython agrupan distinto quedaron como texto (ver bugs/tree_sitter.md).`,
       cls: 'warn',
     } as { text: string; cls?: string });
+  if (saveState) parts.push({ text: saveState === 'guardado' ? 'Guardado en este navegador' : saveState });
   status(parts);
 }
 
@@ -394,15 +402,92 @@ function selectBlockAt(pos: number) {
   selecting = false;
 }
 
+// ------------------------------------------------------------------ persistencia (SPEC §2.6, §6.2)
+
+let storage: Storage | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let layoutTimer: ReturnType<typeof setTimeout> | undefined;
+/** Último estado del guardado, para la barra de estado. */
+let saveState = '';
+
+function scheduleSave() {
+  if (!storage) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const text = view.state.doc.toString();
+    storage!
+      .saveText(PROJECT, text)
+      .then(() => (saveState = 'guardado'))
+      .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
+  }, AUTOSAVE_MS);
+}
+
+/**
+ * Clave estable de cada pila (válida entre sesiones, a diferencia de los IDs
+ * de bloque): tipo + hash de la cabecera de su primera sentencia, más el
+ * número de aparición para desambiguar repetidas (SPEC §2.4, §2.6).
+ */
+function stackKeys(m: Module): { id: string; key: string }[] {
+  const seen = new Map<string, number>();
+  return moduleRuns(m).map((r) => {
+    const k = stmtKey(r.stmts[0]!);
+    const n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    return { id: r.stmts[0]!.id, key: `${k}#${n}` };
+  });
+}
+
+function scheduleLayoutSave() {
+  if (!storage) return;
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(() => {
+    const positions: Record<string, { x: number; y: number }> = {};
+    for (const { id, key } of stackKeys(model)) {
+      const b = ws.getBlockById(id);
+      if (b && !b.getParent()) {
+        const p = b.getRelativeToSurfaceXY();
+        positions[key] = { x: p.x, y: p.y };
+      }
+    }
+    void storage!.saveLayout(PROJECT, { positions });
+  }, 500);
+}
+
 // ------------------------------------------------------------------ arranque
 
-PyParser.create({ grammar: grammarUrl, locateRuntime: () => runtimeUrl })
-  .then((p) => {
-    parser = p;
-    lastEditAt = 0;
-    syncTextToBlocks();
-  })
-  .catch((err: unknown) => status([{ text: `No se pudo cargar Tree-sitter: ${String(err)}`, cls: 'error' }]));
+async function start() {
+  try {
+    storage = await Storage.open();
+  } catch {
+    storage = null; // Sin IndexedDB (p. ej. navegación privada estricta): sin persistencia.
+  }
+  const saved = await storage?.loadText(PROJECT).catch(() => null);
+  if (saved !== null && saved !== undefined && saved !== view.state.doc.toString()) {
+    // El texto guardado no entra al historial de deshacer.
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: saved },
+      annotations: [Transaction.addToHistory.of(false)],
+    });
+  }
+  parser = await PyParser.create({ grammar: grammarUrl, locateRuntime: () => runtimeUrl });
+  // Primer parseo: las posiciones guardadas se asocian a las pilas por clave estable.
+  const layoutSaved = await storage?.loadLayout(PROJECT).catch(() => null);
+  if (layoutSaved) {
+    const text = view.state.doc.toString();
+    const first = toBlocks(parser.parse(text), text, newId, snippet).module;
+    for (const { id, key } of stackKeys(first)) {
+      const p = layoutSaved.positions[key];
+      if (p) positions.set(id, p);
+    }
+    // El primer modelo ya tiene IDs: la reconciliación los conserva.
+    model = first;
+  }
+  lastEditAt = 0;
+  clearTimeout(textTimer);
+  syncTextToBlocks();
+}
+
+start().catch((err: unknown) => status([{ text: `No se pudo iniciar: ${String(err)}`, cls: 'error' }]));
 
 // Gancho para las pruebas de punta a punta (solo en desarrollo).
 if (import.meta.env?.DEV) {
@@ -413,5 +498,6 @@ if (import.meta.env?.DEV) {
     /** Workspace leído como modelo vs. modelo del último parseo (sin rangos). */
     snapshot: () => ({ blocks: JSON.stringify(strip(workspaceModel())), text: JSON.stringify(strip(model)) }),
     stats: () => renderer.lastStats(),
+    versions: () => storage?.versions(PROJECT) ?? Promise.resolve([]),
   };
 }
