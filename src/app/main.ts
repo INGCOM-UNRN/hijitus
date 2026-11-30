@@ -13,7 +13,8 @@ import * as Blockly from 'blockly/core';
 import * as Es from 'blockly/msg/es';
 import { EditorView, basicSetup } from 'codemirror';
 import { python } from '@codemirror/lang-python';
-import { Annotation, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state';
+import { accessibleDark } from './darktheme.js';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 import { redo, undo } from '@codemirror/commands';
 import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
@@ -125,9 +126,28 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.transactions.some(changesBreakpoints)) queueMicrotask(refreshBreakpointMarks);
 });
 
+// ------------------------------------------------------------------ tema (SPEC §6.2)
+
+type Theme = 'light' | 'dark';
+const THEME_KEY = 'hijitus-theme';
+const savedTheme = localStorage.getItem(THEME_KEY);
+let theme: Theme =
+  savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+document.documentElement.dataset.theme = theme;
+const editorTheme = new Compartment();
+
 const view = new EditorView({
   doc: SAMPLE,
-  extensions: [breakpointGutter, basicSetup, python(), marks, runMarks, readOnlyExtension, syncFromEditor],
+  extensions: [
+    breakpointGutter,
+    basicSetup,
+    python(),
+    marks,
+    runMarks,
+    readOnlyExtension,
+    syncFromEditor,
+    editorTheme.of(theme === 'dark' ? accessibleDark : []),
+  ],
   parent: document.getElementById('text')!,
 });
 
@@ -137,7 +157,28 @@ Blockly.setLocale(Es as unknown as Record<string, string>);
 defineBlocks();
 setInteriorFn(stringInteriorLines);
 
+/** Tema oscuro de Blockly; los colores de los bloques son los de la paleta (AA). */
+const darkBlocks = Blockly.Theme.defineTheme('hijitus-dark', {
+  name: 'hijitus-dark',
+  base: Blockly.Themes.Classic,
+  componentStyles: {
+    workspaceBackgroundColour: '#1d2127',
+    toolboxBackgroundColour: '#262b33',
+    toolboxForegroundColour: '#e6e9ee',
+    flyoutBackgroundColour: '#262b33',
+    flyoutForegroundColour: '#e6e9ee',
+    flyoutOpacity: 1,
+    scrollbarColour: '#5a6372',
+    scrollbarOpacity: 0.7,
+    insertionMarkerColour: '#ffffff',
+    insertionMarkerOpacity: 0.3,
+    cursorColour: '#d0d0d0',
+  },
+});
+const blocksTheme = (t: Theme) => (t === 'dark' ? darkBlocks : Blockly.Themes.Classic);
+
 const ws = Blockly.inject('blocks', {
+  theme: blocksTheme(theme),
   toolbox,
   renderer: 'zelos',
   // Medios desde el mismo origen: con COEP no se pueden cargar de otro (§3.2).
@@ -643,6 +684,22 @@ document.getElementById('open')!.addEventListener('change', async (e) => {
   view.focus();
 });
 
+// ------------------------------------------------------------------ cambio de tema
+
+const themeButton = document.getElementById('theme') as HTMLButtonElement;
+function applyTheme(t: Theme) {
+  theme = t;
+  document.documentElement.dataset.theme = t;
+  view.dispatch({ effects: editorTheme.reconfigure(t === 'dark' ? accessibleDark : []) });
+  ws.setTheme(blocksTheme(t));
+  themeButton.textContent = t === 'dark' ? 'Tema claro' : 'Tema oscuro';
+  themeButton.setAttribute('aria-pressed', String(t === 'dark'));
+  localStorage.setItem(THEME_KEY, t);
+}
+themeButton.addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
+themeButton.textContent = theme === 'dark' ? 'Tema claro' : 'Tema oscuro';
+themeButton.setAttribute('aria-pressed', String(theme === 'dark'));
+
 // ------------------------------------------------------------------ archivos externos (SPEC §5)
 
 let external = false;
@@ -728,6 +785,7 @@ if (import.meta.env.DEV) {
     stats: () => renderer.lastStats(),
     versions: () => storage?.versions(PROJECT) ?? Promise.resolve([]),
     isExternal: () => external,
+    setTheme: (t: Theme) => applyTheme(t),
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
     detectEnv,
