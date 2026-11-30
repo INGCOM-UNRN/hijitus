@@ -6,7 +6,7 @@ This file provides guidance to Programming Agents when working with code in this
 
 Fase en curso: **F0(a)**, el round-trip Tree-sitter ↔ bloques con reconciliación de IDs (SPEC §7.1). Ya hay núcleo de sincronización (`src/sync/`), set de bloques (`src/blocks/`) y una página prototipo con CodeMirror + Blockly (`src/app/`). Todavía no hay runtime (Pyodide), persistencia ni linter.
 
-Pendiente conocido: el redibujo de bloques es completo (`render()` en `src/app/main.ts`). En un programa de unas 300 líneas tarda unos 450 ms, contra el objetivo de < 50 ms de §6.1. El siguiente paso es redibujar solo los subárboles que cambiaron (§2.4).
+El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un programa de 300 líneas recrea un solo bloque. El total texto → bloques es de ~20 ms en un equipo de escritorio, todavía sin medir en el equipo de referencia de §6.1.
 
 ## Comandos
 

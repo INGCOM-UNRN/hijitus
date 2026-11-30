@@ -229,22 +229,41 @@ export function stmtState(s: Stmt): BState {
   return st;
 }
 
-/** Una pila por `def` y una por cada tramo de código de módulo (SPEC §2.6). */
-export function moduleStacks(m: Module): { kind: 'def' | 'code'; first: Stmt; state: BState }[] {
-  const out: { kind: 'def' | 'code'; first: Stmt; state: BState }[] = [];
+/** Cuerpos de una sentencia compuesta, con el nombre de su input de Blockly. */
+export function bodyInputs(s: Stmt): [string, Stmt[]][] {
+  switch (s.kind) {
+    case 'if':
+      return [...s.clauses.map((c, i): [string, Stmt[]] => [`DO${i}`, c.body]), ...(s.orelse ? [['ELSE', s.orelse] as [string, Stmt[]]] : [])];
+    case 'while':
+    case 'for':
+    case 'def':
+      return [['DO', s.body]];
+    default:
+      return [];
+  }
+}
+
+/** Tramos del módulo: un `def` por pila, y el código de módulo agrupado (SPEC §2.6). */
+export function moduleRuns(m: Module): { kind: 'def' | 'code'; stmts: Stmt[] }[] {
+  const out: { kind: 'def' | 'code'; stmts: Stmt[] }[] = [];
   let run: Stmt[] = [];
   const flush = () => {
-    if (run.length) out.push({ kind: 'code', first: run[0]!, state: chain(run)!.block! });
+    if (run.length) out.push({ kind: 'code', stmts: run });
     run = [];
   };
   for (const s of m.body) {
     if (s.kind === 'def') {
       flush();
-      out.push({ kind: 'def', first: s, state: stmtState(s) });
+      out.push({ kind: 'def', stmts: [s] });
     } else run.push(s);
   }
   flush();
   return out;
+}
+
+/** Una pila por `def` y una por cada tramo de código de módulo (SPEC §2.6). */
+export function moduleStacks(m: Module): { kind: 'def' | 'code'; first: Stmt; state: BState }[] {
+  return moduleRuns(m).map((r) => ({ kind: r.kind, first: r.stmts[0]!, state: chain(r.stmts)!.block! }));
 }
 
 // ---------------------------------------------------------------- JSON → modelo

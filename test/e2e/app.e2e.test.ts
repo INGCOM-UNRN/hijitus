@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromium, type Browser, type Page } from 'playwright-core';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;
@@ -107,7 +108,61 @@ describe('IDE en el navegador', () => {
     expect(t.trimEnd().endsWith('notas.append(nota)')).toBe(true);
   });
 
+  it('redibujo incremental: tras cada edición el workspace coincide con el texto', async () => {
+    const files = readdirSync('test/corpus').filter((f) => f.endsWith('.py')).sort();
+    const replaceAll = (t: string) =>
+      page.evaluate((x) => {
+        const v = (window as any).__hijitus.view;
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+      }, t);
+    for (const f of files) {
+      const src = readFileSync(`test/corpus/${f}`, 'utf8');
+      await replaceAll(src);
+      await settle();
+      // Ediciones locales: borrar una línea del medio y agregar una al final.
+      const lines = src.split('\n');
+      const mid = Math.floor(lines.length / 2);
+      await replaceAll([...lines.slice(0, mid), ...lines.slice(mid + 1)].join('\n') + 'print("fin")\n');
+      await settle();
+      const snap = await page.evaluate(() => (window as any).__hijitus.snapshot());
+      const ro = await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly());
+      if (!ro) expect(snap.blocks, f).toBe(snap.text);
+    }
+  });
+
+  it('rendimiento: editar una línea de un programa de 300 líneas recrea pocos bloques', async () => {
+    const src = readFileSync('test/corpus/11_anidado.py', 'utf8');
+    let prog = '';
+    while (prog.split('\n').length < 300) prog += src.replace(/busca/g, `busca${prog.length}`) + '\n';
+    await page.evaluate((p) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: p } });
+    }, prog);
+    await settle(1500);
+    const times: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      await page.evaluate(() => {
+        const v = (window as any).__hijitus.view;
+        const at = v.state.doc.toString().indexOf('contador = 0');
+        v.dispatch({ changes: { from: at, to: at + 'contador = 0'.length, insert: `contador = ${Math.random() < 2 ? 1 : 0}` } });
+      });
+      await settle();
+      const st = await page.evaluate(() => (window as any).__hijitus.stats());
+      expect(st.created).toBeLessThanOrEqual(2);
+      times.push(st.ms);
+      console.log(await page.locator("#status").innerText());
+      const snap = await page.evaluate(() => (window as any).__hijitus.snapshot());
+      expect(snap.blocks).toBe(snap.text);
+    }
+    console.log(`redibujo incremental, 300 líneas: ${times.map((t) => t.toFixed(1)).join(', ')} ms`);
+  });
+
   it('error de sintaxis persistente: bloques atenuados y de solo lectura', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'notas = []\nif len(notas) > 0:\n    pass\n' } });
+    });
+    await settle();
     await setText('if len(notas) > 0:', 'if len(notas) > 0');
     await settle(900);
     const ro = await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly());

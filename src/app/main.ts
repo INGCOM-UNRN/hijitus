@@ -20,7 +20,8 @@ import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
 
 import { defineBlocks, onShapeChange, toolbox } from '../blocks/defs.js';
-import { moduleStacks, setInteriorFn, stateBody, type BState } from '../blocks/convert.js';
+import { setInteriorFn, stateBody, type BState } from '../blocks/convert.js';
+import { IncrementalRenderer } from '../blocks/render.js';
 import type { Module, Range, Stmt } from '../sync/model.js';
 import { walkStmts } from '../sync/model.js';
 import { PyParser } from '../sync/parser.js';
@@ -198,8 +199,9 @@ function syncTextToBlocks() {
 
 function report(ms: number, divergences: number) {
   const n = [...walkStmts(model.body)].length;
+  const r = renderer.lastStats();
   const parts = [
-    { text: `Sincronizado · ${n} sentencias · texto → bloques ${ms.toFixed(1)} ms` },
+    { text: `Sincronizado · ${n} sentencias · ${ms.toFixed(1)} ms (redibujo: ${r.created} nuevos, ${r.reused} reutilizados)` },
   ];
   if (divergences)
     parts.push({
@@ -212,17 +214,18 @@ function report(ms: number, divergences: number) {
 /** Posición guardada de cada pila, por ID de su primer bloque (SPEC §2.6). */
 const positions = new Map<string, { x: number; y: number }>();
 
+const renderer = new IncrementalRenderer(ws);
+
 function render() {
   rendering = true;
-  const selected = (Blockly.getSelected() as Blockly.BlockSvg | null)?.id;
   for (const b of ws.getTopBlocks(false)) positions.set(b.id, b.getRelativeToSurfaceXY());
   Blockly.Events.disable();
   try {
-    ws.clear();
-    const stacks = moduleStacks(model);
-    const blocks = stacks.map((s) => Blockly.serialization.blocks.append(s.state as never, ws, { recordUndo: false }) as Blockly.BlockSvg);
-    layout(stacks.map((s) => s.kind), blocks);
-    if (selected) ws.getBlockById(selected)?.select();
+    const stacks = renderer.render(model);
+    layout(
+      stacks.map((s) => s.kind),
+      stacks.map((s) => s.block),
+    );
   } finally {
     Blockly.Events.enable();
     rendering = false;
@@ -278,7 +281,8 @@ function syncBlocksToText() {
   model = r.module;
   parsed = indexParsed(model);
   // Solo se redibuja si el texto normalizó algo (p. ej. `___`, `...`).
-  if (!sameShape) render();
+  if (sameShape) renderer.remember(model);
+  else render();
   const ms = performance.now() - t0;
   report(ms, r.divergences.length);
 }
@@ -332,4 +336,13 @@ PyParser.create({ grammar: grammarUrl, locateRuntime: () => runtimeUrl })
   .catch((err: unknown) => status([{ text: `No se pudo cargar Tree-sitter: ${String(err)}`, cls: 'error' }]));
 
 // Gancho para las pruebas de punta a punta (solo en desarrollo).
-if (import.meta.env?.DEV) (window as unknown as Record<string, unknown>).__hijitus = { ws, view, Blockly };
+if (import.meta.env?.DEV) {
+  (window as unknown as Record<string, unknown>).__hijitus = {
+    ws,
+    view,
+    Blockly,
+    /** Workspace leído como modelo vs. modelo del último parseo (sin rangos). */
+    snapshot: () => ({ blocks: JSON.stringify(strip(workspaceModel())), text: JSON.stringify(strip(model)) }),
+    stats: () => renderer.lastStats(),
+  };
+}
