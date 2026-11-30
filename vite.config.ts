@@ -1,0 +1,72 @@
+import { createReadStream, cpSync, existsSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * Aislamiento entre orígenes (SPEC §3.2, Modo A): con COOP/COEP la página es
+ * `crossOriginIsolated` y puede usar SharedArrayBuffer + Atomics.
+ */
+const isolation = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+};
+
+const TYPES: Record<string, string> = {
+  '.wasm': 'application/wasm',
+  '.mjs': 'text/javascript',
+  '.js': 'text/javascript',
+  '.json': 'application/json',
+  '.zip': 'application/zip',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.cur': 'image/x-icon',
+};
+
+/**
+ * Recursos servidos desde el mismo origen, sin CDN (§3.2: con COEP, todo
+ * recurso de otro origen necesitaría CORP o CORS): Pyodide y los medios de
+ * Blockly (que por defecto se cargan de otro origen).
+ */
+const ASSETS: { url: string; dir: string; files?: string[] }[] = [
+  {
+    url: '/pyodide/',
+    dir: path.resolve('node_modules/pyodide'),
+    files: ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'],
+  },
+  { url: '/blockly-media/', dir: path.resolve('node_modules/blockly/media') },
+];
+
+function localAssets(): Plugin {
+  return {
+    name: 'hijitus-assets',
+    configureServer(server) {
+      for (const { url, dir } of ASSETS) {
+        server.middlewares.use(url, (req, res, next) => {
+          const file = path.join(dir, decodeURIComponent((req.url ?? '').split('?')[0]!));
+          if (!file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) return next();
+          res.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+          for (const [k, v] of Object.entries(isolation)) res.setHeader(k, v);
+          createReadStream(file).pipe(res);
+        });
+      }
+    },
+    closeBundle() {
+      for (const { url, dir, files } of ASSETS) {
+        const out = path.resolve('dist' + url);
+        if (files) for (const f of files) cpSync(path.join(dir, f), path.join(out, f));
+        else cpSync(dir, out, { recursive: true });
+      }
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [localAssets()],
+  server: { headers: isolation },
+  preview: { headers: isolation },
+  worker: { format: 'es' },
+});

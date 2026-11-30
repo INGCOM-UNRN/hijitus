@@ -137,6 +137,8 @@ const ws = Blockly.inject('blocks', {
   renderer: 'zelos',
   trashcan: true,
   zoom: { controls: true, wheel: true, startScale: 0.8 },
+  // Medios desde el mismo origen: con COEP no se pueden cargar de otro (§3.2).
+  media: '/blockly-media/',
   move: { scrollbars: true, drag: true, wheel: false },
 });
 
