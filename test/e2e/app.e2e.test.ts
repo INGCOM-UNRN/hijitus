@@ -263,6 +263,32 @@ describe('IDE en el navegador', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  it('más de 1000 líneas: los bloques no se actualizan solos y se ofrece sincronizar (§6.2)', async () => {
+    const big = Array.from({ length: 1100 }, (_, i) => `v${i} = ${i}`).join('\n') + '\n';
+    await page.evaluate((t) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } });
+    }, big);
+    await settle();
+    expect(await page.evaluate(() => (window as any).__hijitus.blocksStale())).toBe(true);
+    expect(await page.locator('#manual-sync').isVisible()).toBe(true);
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(true);
+    expect(await page.locator('#status').innerText()).toContain('más de 1000 líneas');
+    await page.click('#manual-sync');
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'));
+    expect(await page.evaluate(() => (window as any).__hijitus.blocksStale())).toBe(false);
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.getTopBlocks(true)[0].type)).toBe('py_assign');
+    // De vuelta a un programa chico: la sincronización en vivo vuelve sola.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'x = 1\n' } });
+    });
+    await settle();
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
+    expect(await page.evaluate(() => (window as any).__hijitus.blocksStale())).toBe(false);
+    expect(await page.locator('#manual-sync').isVisible()).toBe(false);
+  });
+
   it('abrir y descargar un .py', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });

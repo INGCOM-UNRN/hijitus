@@ -37,6 +37,12 @@ import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings,
 import { toBlocks } from '../sync/toBlocks.js';
 
 const DEBOUNCE_MS = 300;
+/**
+ * La sincronización en vivo está diseñada para hasta 1000 líneas (§6.2); por
+ * encima, los bloques no se actualizan mientras se escribe y se ofrece
+ * sincronizar a mano.
+ */
+const LIVE_SYNC_MAX_LINES = 1000;
 const ERROR_WINDOW_MS = 600;
 /** Guardado automático tras 2 s sin cambios (SPEC §6.2). */
 const AUTOSAVE_MS = 2000;
@@ -120,7 +126,13 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) {
     lastEditAt = performance.now();
     clearTimeout(textTimer);
-    textTimer = setTimeout(syncTextToBlocks, DEBOUNCE_MS);
+    if (u.state.doc.lines > LIVE_SYNC_MAX_LINES) {
+      // Programa grande: los bloques quedan desactualizados hasta sincronizar a mano.
+      textTimer = undefined;
+      markBlocksStale(true);
+    } else {
+      textTimer = setTimeout(syncTextToBlocks, DEBOUNCE_MS);
+    }
   }
   if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
   if (u.transactions.some(changesBreakpoints)) queueMicrotask(refreshBreakpointMarks);
@@ -230,8 +242,33 @@ function scheduleBlocksToText() {
 
 // ------------------------------------------------------------------ texto → bloques
 
+const manualSync = document.getElementById('manual-sync') as HTMLButtonElement;
+let blocksStale = false;
+
+function markBlocksStale(on: boolean) {
+  blocksStale = on;
+  manualSync.hidden = !on;
+  document.getElementById('blocks')!.classList.toggle('sync-error', on);
+  ws.setIsReadOnly(on);
+  if (on) {
+    status([
+      {
+        text: `El programa tiene más de ${LIVE_SYNC_MAX_LINES} líneas: los bloques no se actualizan mientras escribís.`,
+        cls: 'warn',
+      },
+    ]);
+  }
+}
+
+manualSync.addEventListener('click', () => {
+  lastEditAt = 0;
+  markBlocksStale(false);
+  syncTextToBlocks();
+});
+
 function syncTextToBlocks() {
   textTimer = undefined;
+  if (blocksStale) markBlocksStale(false);
   const text = view.state.doc.toString();
   const t0 = performance.now();
   const r = toBlocks(parser.parse(text), text, newId, snippet);
@@ -505,7 +542,12 @@ function scheduleSave() {
     const text = view.state.doc.toString();
     storage!
       .saveText(PROJECT, text, external)
-      .then(() => (saveState = 'guardado'))
+      .then((pruned) => {
+        saveState =
+          pruned > 0
+            ? `guardado (se llenó el espacio del navegador: se borraron ${pruned} versiones viejas del historial)`
+            : 'guardado';
+      })
       .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
   }, AUTOSAVE_MS);
 }
@@ -615,6 +657,10 @@ function onRunState(s: RunState) {
 
 /** El modelo al día con el texto: si hay una sincronización pendiente, se hace ya. */
 function currentModel(): Module {
+  if (blocksStale && parser) {
+    markBlocksStale(false);
+    syncTextToBlocks();
+  }
   if (textTimer !== undefined && parser) {
     clearTimeout(textTimer);
     textTimer = undefined;
@@ -787,6 +833,7 @@ if (import.meta.env.DEV) {
     isExternal: () => external,
     setTheme: (t: Theme) => applyTheme(t),
     setBreakpoint: (line: number, on = true) => setBreakpoint(view, line, on),
+    blocksStale: () => blocksStale,
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
     detectEnv,

@@ -181,6 +181,23 @@ body.session #text .cm-editor {
 #blocks.sync-error .blocklyBlockCanvas {
   opacity: 0.45;
 }
+#status {
+  display: flex;
+  gap: 1.5rem;
+}
+#manual-sync {
+  margin-left: auto;
+  font: inherit;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+#manual-sync[hidden] {
+  display: none;
+}
 footer {
   padding: 0.3rem 1rem;
   border-top: 1px solid var(--border);
