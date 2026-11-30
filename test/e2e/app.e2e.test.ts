@@ -85,7 +85,7 @@ describe('IDE en el navegador', () => {
   });
 
   it('Ctrl+Z en los bloques deshace con el historial de CodeMirror', async () => {
-    await page.click('#blocks .blocklySvg', { position: { x: 300, y: 600 } });
+    await page.click('#blocks .blocklySvg', { position: { x: 300, y: 300 } });
     await page.keyboard.press('Control+z');
     await settle();
     expect(await text()).toContain('"No hay notas"');

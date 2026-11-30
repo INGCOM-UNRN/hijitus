@@ -1,0 +1,290 @@
+/**
+ * Ejecución y depuración en la interfaz (SPEC §4, §6.2).
+ *
+ * - Durante una sesión, ambas vistas quedan en solo lectura; "Terminar y
+ *   editar" la corta (§4.4).
+ * - La sentencia activa se resalta en el texto y en los bloques usando el
+ *   mapa de posiciones, congelado al empezar (§4.3).
+ * - `RUN` se niega a ejecutar si hay huecos `___` (§2.5).
+ */
+import * as Blockly from 'blockly/core';
+import type { EditorView } from '@codemirror/view';
+import type { Module, Stmt } from '../sync/model.js';
+import { explain } from '../runtime/errors.js';
+import { Cmd, type Frame, type PyPos, type RunMode, type Value } from '../runtime/protocol.js';
+import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
+import type { Runtime } from '../runtime/host.js';
+import { breakpointLines, markActive, markError, setReadOnly } from './debugui.js';
+
+/** Líneas que conserva la consola (§4.9). */
+const MAX_LINES = 10_000;
+
+export type RunState = 'loading' | 'unavailable' | 'idle' | 'running' | 'paused' | 'input';
+
+export interface RunnerDeps {
+  view: EditorView;
+  ws: Blockly.WorkspaceSvg;
+  runtime: Runtime | null;
+  /** Modelo sincronizado con el texto actual. */
+  model(): Module;
+  /** Avisa cambios de estado (para habilitar botones). */
+  onState(s: RunState): void;
+  /** Mientras corre, la sincronización desde los bloques no debe actuar. */
+  setLocked(on: boolean): void;
+}
+
+/** ¿Hay huecos `___` en código que se ejecuta? (los borradores no cuentan) */
+function hasHole(m: Module): boolean {
+  const json = JSON.stringify(m.body, (_k, v: unknown) => ((v as { kind?: string } | null)?.kind === 'draft' ? undefined : v));
+  return json.includes('"kind":"hole"');
+}
+
+export class Runner {
+  private state: RunState;
+  private frozenText = '';
+  private frozenModel: Module = { body: [] };
+  private starts: number[] = [];
+  private highlighted: Blockly.BlockSvg | null = null;
+  private lines = 0;
+  private dropped = false;
+  private readonly out: HTMLElement;
+  private readonly vars: HTMLElement;
+  private readonly inputRow: HTMLElement;
+  private readonly inputField: HTMLInputElement;
+
+  constructor(private readonly d: RunnerDeps) {
+    this.out = document.getElementById('console-out')!;
+    this.vars = document.getElementById('vars')!;
+    this.inputRow = document.getElementById('console-input')!;
+    this.inputField = this.inputRow.querySelector('input')!;
+    this.inputField.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || this.state !== 'input') return;
+      const text = this.inputField.value;
+      this.inputField.value = '';
+      this.print(text + '\n', 'echo');
+      this.inputRow.hidden = true;
+      this.set('running');
+      d.runtime!.provideInput(text);
+    });
+    this.state = d.runtime ? 'loading' : 'unavailable';
+    if (d.runtime) {
+      d.runtime.on((e) => this.onEvent(e));
+      d.runtime.ready.then(
+        () => this.set('idle'),
+        (err: unknown) => {
+          this.print(`No se pudo cargar Python: ${String(err)}\n`, 'err');
+          this.set('unavailable');
+        },
+      );
+    }
+    d.onState(this.state);
+  }
+
+  get current(): RunState {
+    return this.state;
+  }
+
+  private set(s: RunState) {
+    this.state = s;
+    this.d.onState(s);
+  }
+
+  // ------------------------------------------------------------------ comandos
+
+  start(mode: RunMode) {
+    if (this.state !== 'idle' || !this.d.runtime) return;
+    const model = this.d.model();
+    markError(this.d.view, null);
+    if (hasHole(model)) {
+      const at = this.d.view.state.doc.toString().search(/\b___\b/);
+      if (at >= 0) markError(this.d.view, { from: at, to: at + 3 });
+      this.clearConsole();
+      this.print('Hay huecos vacíos (___) en el programa: completalos antes de ejecutar.\n', 'err');
+      return;
+    }
+    this.frozenText = this.d.view.state.doc.toString();
+    this.frozenModel = structuredClone(model);
+    this.starts = lineStarts(this.frozenText);
+    this.clearConsole();
+    this.vars.replaceChildren();
+    this.lock(true);
+    this.set('running');
+    this.d.runtime.start(this.frozenText, mode, breakpointLines(this.d.view.state));
+  }
+
+  command(cmd: (typeof Cmd)[keyof typeof Cmd]) {
+    if (this.state !== 'paused') return;
+    this.set('running');
+    this.d.runtime!.command(cmd);
+  }
+
+  stop() {
+    if (this.state === 'running' || this.state === 'paused' || this.state === 'input') this.d.runtime!.stop();
+  }
+
+  private lock(on: boolean) {
+    setReadOnly(this.d.view, on);
+    this.d.ws.setIsReadOnly(on);
+    this.d.setLocked(on);
+    document.body.classList.toggle('session', on);
+  }
+
+  // ------------------------------------------------------------------ eventos
+
+  private onEvent(e: Parameters<Parameters<Runtime['on']>[0]>[0]) {
+    switch (e.type) {
+      case 'stdout':
+        this.print(e.text);
+        break;
+      case 'stderr':
+        this.print(e.text, 'err');
+        break;
+      case 'input_request':
+        this.set('input');
+        this.inputRow.hidden = false;
+        this.inputField.focus();
+        break;
+      case 'paused':
+        this.set('paused');
+        this.showPosition(e.pos);
+        this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated);
+        break;
+      case 'restarted':
+        this.print(`(Se reinició el intérprete: ${e.reason}.)\n`, 'note');
+        break;
+      case 'finished':
+        this.inputRow.hidden = true;
+        this.clearHighlight();
+        this.lock(false);
+        if (e.status === 'stopped') this.print('\n(Ejecución detenida.)\n', 'note');
+        if (e.status === 'error' && e.error) this.showError(e.error);
+        if (this.state !== 'unavailable') this.set('idle');
+        break;
+      default:
+        break;
+    }
+  }
+
+  private stmtFor(p: PyPos): { stmt: Stmt | null; range: { from: number; to: number } } {
+    const r = pyPosToRange(this.frozenText, this.starts, p);
+    return { stmt: stmtAt(this.frozenModel, r.from), range: r };
+  }
+
+  private showPosition(p: PyPos) {
+    const { stmt, range } = this.stmtFor(p);
+    this.highlighted?.setHighlighted(false);
+    this.highlighted = null;
+    markActive(this.d.view, stmt?.range ? highlightRange(this.frozenText, stmt) : range);
+    const b = stmt ? (this.d.ws.getBlockById(stmt.id) as Blockly.BlockSvg | null) : null;
+    if (b) {
+      b.setHighlighted(true);
+      this.highlighted = b;
+      this.d.ws.centerOnBlock(b.id);
+    }
+  }
+
+  private clearHighlight() {
+    markActive(this.d.view, null);
+    this.highlighted?.setHighlighted(false);
+    this.highlighted = null;
+  }
+
+  private showError(err: { type: string; message: string; pos: PyPos | null; traceback: string }) {
+    const why = explain(err.type);
+    if (why) this.print(`\n${why}\n`, 'explain');
+    // El mensaje original de Python queda visible debajo (§4.8).
+    this.print(err.traceback.endsWith('\n') ? err.traceback : err.traceback + '\n', 'err');
+    if (!err.pos) return;
+    const { stmt, range } = this.stmtFor(err.pos);
+    // La subexpresión exacta que falló (PEP 657).
+    markError(this.d.view, range);
+    const b = stmt ? (this.d.ws.getBlockById(stmt.id) as Blockly.BlockSvg | null) : null;
+    if (b) {
+      // setSelected (no select()): deselecciona el bloque anterior.
+      Blockly.common.setSelected(b);
+      this.d.ws.centerOnBlock(b.id);
+    }
+  }
+
+  // ------------------------------------------------------------------ consola
+
+  private clearConsole() {
+    this.out.replaceChildren();
+    this.lines = 0;
+    this.dropped = false;
+  }
+
+  /** Agrega texto a la consola. Nunca se interpreta como HTML (§5). */
+  print(text: string, cls?: string) {
+    const span = document.createElement('span');
+    if (cls) span.className = cls;
+    span.textContent = text;
+    this.out.appendChild(span);
+    this.lines += (text.match(/\n/g) ?? []).length;
+    while (this.lines > MAX_LINES && this.out.firstChild) {
+      const first = this.out.firstChild as HTMLElement;
+      this.lines -= (first.textContent?.match(/\n/g) ?? []).length;
+      first.remove();
+      if (!this.dropped) {
+        this.dropped = true;
+        const note = document.createElement('span');
+        note.className = 'note';
+        note.textContent = `(Se descartaron líneas viejas: la consola guarda las últimas ${MAX_LINES}.)\n`;
+        this.out.prepend(note);
+      }
+    }
+    this.out.scrollTop = this.out.scrollHeight;
+  }
+
+  // ------------------------------------------------------------------ inspector (§4.7)
+
+  private showVars(stack: Frame[], ret: Value | undefined, truncated: boolean) {
+    const labels = new Map<number, string>();
+    const label = (id: number) => labels.get(id) ?? (labels.set(id, `#${labels.size + 1}`), labels.get(id)!);
+    const fmt = (v: Value): string => {
+      switch (v.t) {
+        case 'str':
+          return JSON.stringify(v.v) + (v.cut ? '…' : '');
+        case 'list':
+        case 'tuple':
+        case 'set':
+        case 'dict': {
+          const [o, c] = v.t === 'list' ? ['[', ']'] : v.t === 'tuple' ? ['(', ')'] : ['{', '}'];
+          const items = v.items.map((x) => (Array.isArray(x) ? `${fmt(x[0])}: ${fmt(x[1])}` : fmt(x as Value)));
+          if (v.cut) items.push(`… +${v.cut}`);
+          return `${o}${items.join(', ')}${c} ${label(v.id)}`;
+        }
+        case 'ref':
+          return `→ ${label(v.id)} (el mismo objeto)`;
+        default:
+          return v.v;
+      }
+    };
+    const rows: HTMLElement[] = [];
+    if (ret) {
+      const r = document.createElement('div');
+      r.className = 'ret';
+      r.textContent = `devuelve ${fmt(ret)}`;
+      rows.push(r);
+    }
+    for (const f of stack) {
+      const h = document.createElement('div');
+      h.className = 'frame';
+      h.textContent = f.name === '<módulo>' ? 'Variables globales' : `En ${f.name}() · línea ${f.line}`;
+      rows.push(h);
+      for (const [name, v] of f.vars) {
+        const r = document.createElement('div');
+        r.className = 'var';
+        r.textContent = `${name} = ${fmt(v)}`;
+        rows.push(r);
+      }
+    }
+    if (truncated) {
+      const t = document.createElement('div');
+      t.className = 'note';
+      t.textContent = '(Se muestran valores recortados.)';
+      rows.push(t);
+    }
+    this.vars.replaceChildren(...rows);
+  }
+}

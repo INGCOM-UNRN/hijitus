@@ -28,6 +28,8 @@ import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { Storage } from './storage.js';
+import { breakpointGutter, readOnlyExtension, runMarks } from './debugui.js';
+import { Runner, type RunState } from './run.js';
 import { modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
@@ -124,7 +126,7 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
 
 const view = new EditorView({
   doc: SAMPLE,
-  extensions: [basicSetup, python(), marks, syncFromEditor],
+  extensions: [breakpointGutter, basicSetup, python(), marks, runMarks, readOnlyExtension, syncFromEditor],
   parent: document.getElementById('text')!,
 });
 
@@ -179,6 +181,7 @@ onShapeChange(() => {
 });
 
 function scheduleBlocksToText() {
+  if (sessionLocked) return;
   clearTimeout(blocksTimer);
   blocksTimer = setTimeout(syncBlocksToText, 0);
 }
@@ -186,6 +189,7 @@ function scheduleBlocksToText() {
 // ------------------------------------------------------------------ texto → bloques
 
 function syncTextToBlocks() {
+  textTimer = undefined;
   const text = view.state.doc.toString();
   const t0 = performance.now();
   const r = toBlocks(parser.parse(text), text, newId, snippet);
@@ -401,7 +405,7 @@ function selectBlockAt(pos: number) {
   if (!b) return;
   selecting = true;
   rendering = true;
-  b.select();
+  Blockly.common.setSelected(b);
   rendering = false;
   selecting = false;
 }
@@ -456,6 +460,77 @@ function scheduleLayoutSave() {
     void storage!.saveLayout(PROJECT, { positions });
   }, 500);
 }
+
+// ------------------------------------------------------------------ ejecución y depuración (SPEC §4)
+
+const runtime = modeAAvailable() ? new Runtime('/pyodide/') : null;
+const buttons = {
+  run: document.getElementById('btn-run') as HTMLButtonElement,
+  debug: document.getElementById('btn-debug') as HTMLButtonElement,
+  over: document.getElementById('btn-over') as HTMLButtonElement,
+  into: document.getElementById('btn-into') as HTMLButtonElement,
+  out: document.getElementById('btn-out') as HTMLButtonElement,
+  stop: document.getElementById('btn-stop') as HTMLButtonElement,
+};
+const modeLabel = document.getElementById('run-mode')!;
+
+function onRunState(s: RunState) {
+  buttons.run.disabled = !(s === 'idle' || s === 'paused');
+  buttons.run.textContent = s === 'paused' ? '▶ Continuar' : '▶ Ejecutar';
+  buttons.debug.disabled = s !== 'idle';
+  for (const b of [buttons.over, buttons.into, buttons.out]) b.disabled = s !== 'paused';
+  buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
+  modeLabel.textContent =
+    s === 'unavailable'
+      ? 'Ejecución no disponible: falta aislamiento entre orígenes (Modo A)'
+      : s === 'loading'
+        ? 'Cargando Python…'
+        : 'Modo A';
+}
+
+/** El modelo al día con el texto: si hay una sincronización pendiente, se hace ya. */
+function currentModel(): Module {
+  if (textTimer !== undefined && parser) {
+    clearTimeout(textTimer);
+    textTimer = undefined;
+    syncTextToBlocks();
+  }
+  return model;
+}
+
+const runner = new Runner({
+  view,
+  ws,
+  runtime,
+  model: currentModel,
+  onState: onRunState,
+  setLocked: (on) => {
+    sessionLocked = on;
+  },
+});
+let sessionLocked = false;
+
+const continueOrRun = () => (runner.current === 'paused' ? runner.command(Cmd.CONTINUE) : runner.start('run'));
+buttons.run.addEventListener('click', continueOrRun);
+buttons.debug.addEventListener('click', () => runner.start('debug'));
+buttons.over.addEventListener('click', () => runner.command(Cmd.STEP_OVER));
+buttons.into.addEventListener('click', () => runner.command(Cmd.STEP_INTO));
+buttons.out.addEventListener('click', () => runner.command(Cmd.STEP_OUT));
+buttons.stop.addEventListener('click', () => runner.stop());
+
+// Atajos de VS Code (§6.2), los que el alumno va a encontrar después.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    const k = e.key;
+    if (k !== 'F5' && k !== 'F10' && k !== 'F11') return;
+    e.preventDefault();
+    if (k === 'F5') e.shiftKey ? runner.stop() : continueOrRun();
+    else if (k === 'F10') runner.command(Cmd.STEP_OVER);
+    else runner.command(e.shiftKey ? Cmd.STEP_OUT : Cmd.STEP_INTO);
+  },
+  { capture: true },
+);
 
 // ------------------------------------------------------------------ carga y descarga de .py
 
@@ -526,5 +601,6 @@ if (import.meta.env?.DEV) {
     stats: () => renderer.lastStats(),
     versions: () => storage?.versions(PROJECT) ?? Promise.resolve([]),
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
+    runner: () => runner,
   };
 }

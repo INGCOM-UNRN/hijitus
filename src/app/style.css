@@ -40,7 +40,101 @@ header h1 {
 main {
   display: grid;
   grid-template-columns: minmax(320px, 2fr) 3fr;
+  grid-template-rows: 1fr minmax(120px, 28%);
   min-height: 0;
+}
+#console {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  background: #1e2228;
+  color: #e6e6e6;
+  min-height: 0;
+}
+#console-out {
+  flex: 1;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  overflow: auto;
+  font: 13px/1.4 ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+#console-out .err {
+  color: #ff8a80;
+}
+#console-out .explain {
+  color: #ffd180;
+}
+#console-out .note {
+  color: #9aa4b2;
+  font-style: italic;
+}
+#console-out .echo {
+  color: #80d8ff;
+}
+#console-input {
+  padding: 0.3rem 0.6rem;
+  border-top: 1px solid #333a44;
+  font: 13px ui-monospace, monospace;
+}
+#console-input input {
+  font: inherit;
+  width: 70%;
+}
+#vars {
+  border-top: 1px solid var(--border);
+  overflow: auto;
+  padding: 0.4rem 0.6rem;
+  font: 13px/1.5 ui-monospace, monospace;
+  background: #fff;
+}
+#vars .frame {
+  font-weight: 600;
+  margin-top: 0.3rem;
+}
+#vars .ret {
+  color: #6a1b9a;
+}
+.run {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.run button {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+}
+.run button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.run .mode {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+body.session #text .cm-editor {
+  background: #fbfbf4;
+}
+.cm-run-active {
+  background: rgba(255, 213, 79, 0.45);
+}
+.cm-run-error {
+  background: rgba(179, 38, 30, 0.18);
+  text-decoration: underline wavy #b3261e;
+}
+.cm-breakpoint-gutter {
+  width: 1.1em;
+  cursor: pointer;
+}
+.cm-breakpoint {
+  color: #d32f2f;
+  font-size: 0.8em;
 }
 #text {
   border-right: 1px solid var(--border);

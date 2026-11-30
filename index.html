@@ -10,7 +10,16 @@
   <body>
     <header>
       <h1>hijitus</h1>
-      <span class="phase">Prototipo F0(a): sincronización texto ↔ bloques</span>
+      <span class="phase">Prototipo F0: sincronización texto ↔ bloques y depuración</span>
+      <span class="run" role="toolbar" aria-label="Ejecución">
+        <button id="btn-run" type="button" title="Ejecutar o continuar (F5)">▶ Ejecutar</button>
+        <button id="btn-debug" type="button" title="Depurar paso a paso">Depurar</button>
+        <button id="btn-over" type="button" title="Paso (F10)">Paso</button>
+        <button id="btn-into" type="button" title="Entrar (F11)">Entrar</button>
+        <button id="btn-out" type="button" title="Salir de la función (Shift+F11)">Salir</button>
+        <button id="btn-stop" type="button" title="Detener (Shift+F5)">■ Terminar y editar</button>
+        <span id="run-mode" class="mode"></span>
+      </span>
       <span class="actions">
         <label class="button">Abrir .py<input id="open" type="file" accept=".py,text/x-python" hidden /></label>
         <button id="download" type="button">Descargar .py</button>
@@ -19,6 +28,11 @@
     <main>
       <section id="text" aria-label="Código Python"></section>
       <section id="blocks" aria-label="Bloques"></section>
+      <section id="console" aria-label="Consola">
+        <pre id="console-out" aria-live="polite"></pre>
+        <div id="console-input" hidden><label>Entrada: <input type="text" autocomplete="off" /></label></div>
+      </section>
+      <section id="vars" aria-label="Variables"></section>
     </main>
     <footer id="status" role="status" aria-live="polite">Cargando el parser…</footer>
     <script type="module" src="/src/app/main.ts"></script>

@@ -1,0 +1,135 @@
+/**
+ * Ejecución y depuración desde la interfaz (SPEC §4, §6.2).
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { chromium, type Browser, type Page } from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+const errors: string[] = [];
+
+const setText = (t: string) =>
+  page.evaluate((x) => {
+    const v = (window as any).__hijitus.view;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+  }, t);
+const consoleText = () => page.locator('#console-out').innerText();
+const idle = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 30_000 });
+const paused = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'paused', null, { timeout: 10_000 });
+const activeText = () => page.locator('.cm-run-active').allInnerTexts();
+
+beforeAll(async () => {
+  server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
+  await server.listen();
+  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(server.resolvedUrls!.local[0]!);
+  await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'));
+  await idle();
+}, 120_000);
+
+afterAll(async () => {
+  if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: process.env.E2E_SCREENSHOT });
+  await browser?.close();
+  await server?.close();
+});
+
+describe('ejecución desde la interfaz', () => {
+  it('Ejecutar con input() desde la consola', async () => {
+    await setText('n = int(input("¿Cuántos? "))\nfor i in range(n):\n    print("hola", i)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await page.locator('#console-input input').waitFor({ state: 'visible' });
+    await page.fill('#console-input input', '2');
+    await page.press('#console-input input', 'Enter');
+    await idle();
+    expect(await consoleText()).toBe('¿Cuántos? 2\nhola 0\nhola 1\n');
+  });
+
+  it('Depurar con F10/F11: resalta la sentencia en el texto y en los bloques, en solo lectura', async () => {
+    await setText('def doble(x):\n    return x * 2\n\na = 1\nb = doble(a)\nprint(b)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    expect(await activeText()).toEqual(['def doble(x):']);
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(true);
+    await page.keyboard.press('F10');
+    await paused();
+    expect(await activeText()).toEqual(['a = 1']);
+    // Solo el bloque de la sentencia activa está resaltado y seleccionado en el lienzo.
+    expect(await page.locator('#blocks .blocklyHighlighted').count()).toBe(1);
+    expect(await page.locator('#blocks .blocklySelected').count()).toBe(1);
+    await page.keyboard.press('F10');
+    await paused();
+    await page.keyboard.press('F11'); // entra en doble
+    await paused();
+    expect(await activeText()).toEqual(['return x * 2']);
+    expect(await page.locator('#vars').innerText()).toContain('x = 1');
+    await page.keyboard.press('F10'); // pausa de retorno
+    await paused();
+    expect(await page.locator('#vars').innerText()).toContain('devuelve 2');
+    await page.keyboard.press('F5'); // continuar
+    await idle();
+    expect(await consoleText()).toBe('2\n');
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
+  });
+
+  it('un breakpoint en el margen pausa la ejecución normal', async () => {
+    await setText('total = 0\nfor i in range(5):\n    total += i\nprint(total)\n');
+    await page.waitForTimeout(400);
+    // Clic en el margen de breakpoints, a la altura de la línea 4.
+    const clickGutter = async (line: number) => {
+      const [x, y] = await page.evaluate((n) => {
+        const v = (window as any).__hijitus.view;
+        const c = v.coordsAtPos(v.state.doc.line(n).from);
+        const g = document.querySelector('.cm-breakpoint-gutter')!.getBoundingClientRect();
+        return [g.x + g.width / 2, (c.top + c.bottom) / 2];
+      }, line);
+      await page.mouse.click(x, y);
+    };
+    await clickGutter(4);
+    expect(await page.locator('.cm-breakpoint >> visible=true').count()).toBe(1);
+    await page.click('#btn-run');
+    await paused();
+    expect(await activeText()).toEqual(['print(total)']);
+    expect(await page.locator('#vars').innerText()).toContain('total = 10');
+    await page.click('#btn-run'); // Continuar
+    await idle();
+    await clickGutter(4); // quitar el breakpoint
+    expect(await page.locator('.cm-breakpoint >> visible=true').count()).toBe(0);
+  });
+
+  it('un error resalta la subexpresión y explica en español, con el mensaje original debajo', async () => {
+    await setText('notas = [7, 8]\nprint(notas[0] + notas[2])\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await idle();
+    const out = await consoleText();
+    expect(out).toContain('El índice está fuera de la lista');
+    expect(out).toContain('IndexError: list index out of range');
+    expect(await page.locator('.cm-run-error').allInnerTexts()).toEqual(['notas[2]']);
+  });
+
+  it('RUN se niega a ejecutar con huecos ___', async () => {
+    await setText('x = ___\nprint(x)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    expect(await consoleText()).toContain('Hay huecos vacíos');
+    expect(await page.locator('.cm-run-error').allInnerTexts()).toEqual(['___']);
+  });
+
+  it('Terminar y editar corta un bucle infinito y vuelve a habilitar la edición', async () => {
+    await setText('while True:\n    pass\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await page.waitForTimeout(300);
+    await page.click('#btn-stop');
+    await idle();
+    expect(await consoleText()).toContain('Ejecución detenida');
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
+    expect(errors).toEqual([]);
+  });
+});
