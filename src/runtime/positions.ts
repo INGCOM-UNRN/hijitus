@@ -44,15 +44,26 @@ export function stmtAt(m: Module, offset: number): Stmt | null {
   return best;
 }
 
+/** La línea de `text` que contiene `pos`, sin la sangría. */
+function lineAround(text: string, pos: number): Range {
+  const start = text.lastIndexOf('\n', pos - 1) + 1;
+  const nl = text.indexOf('\n', pos);
+  const end = nl < 0 ? text.length : nl;
+  const indent = /^[ \t]*/.exec(text.slice(start, end))![0].length;
+  return { from: start + indent, to: end };
+}
+
 /**
- * Rango a resaltar de una sentencia: la cabecera si es compuesta (para un
- * bucle se resalta solo la cabecera, SPEC §4.2) o la sentencia entera.
+ * Rango a resaltar para la sentencia `s` cuando la ejecución está en `at`:
+ * - sentencia simple: la sentencia entera;
+ * - compuesta: la línea que se ejecuta (la cabecera, o la de un `elif`/`else`
+ *   al evaluar esa cláusula). En un bucle se resalta solo la cabecera (§4.2);
+ * - opaca (p. ej. un `try`): la línea que se ejecuta, no el bloque entero.
  */
-export function highlightRange(text: string, s: Stmt): Range {
+export function highlightRange(text: string, s: Stmt, at?: number): Range {
   const r = s.range!;
-  if (s.kind === 'if' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def') {
-    const nl = text.indexOf('\n', r.from);
-    return { from: r.from, to: nl < 0 || nl > r.to ? r.to : nl };
+  if (s.kind === 'if' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def' || s.kind === 'opaque') {
+    return lineAround(text, at !== undefined && at >= r.from && at <= r.to ? at : r.from);
   }
   return r;
 }

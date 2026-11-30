@@ -106,6 +106,9 @@ export class Runner {
 
   private detach: (() => void) | undefined;
 
+  /** Última pausa (para las trazas de referencia del depurador). */
+  lastPause: Extract<Parameters<Parameters<Runtime['on']>[0]>[0], { type: 'paused' }> | null = null;
+
   /** Modo del entorno, si ya se conoce. */
   get env() {
     return this.rt?.env ?? null;
@@ -179,6 +182,7 @@ export class Runner {
         this.inputField.focus();
         break;
       case 'paused':
+        this.lastPause = e;
         this.set('paused');
         this.showPosition(e.pos);
         this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated, e.exception);
@@ -222,7 +226,7 @@ export class Runner {
   private showPosition(p: PyPos) {
     const { stmt, range } = this.stmtFor(p);
     this.unhighlightBlock();
-    markActive(this.d.view, stmt?.range ? highlightRange(this.frozenText, stmt) : range);
+    markActive(this.d.view, stmt?.range ? highlightRange(this.frozenText, stmt, range.from) : range);
     const b = stmt ? (this.d.ws.getBlockById(stmt.id) as Blockly.BlockSvg | null) : null;
     if (b) {
       this.highlightBlock(b);
