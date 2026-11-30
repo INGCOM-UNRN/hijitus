@@ -786,6 +786,7 @@ if (import.meta.env.DEV) {
     versions: () => storage?.versions(PROJECT) ?? Promise.resolve([]),
     isExternal: () => external,
     setTheme: (t: Theme) => applyTheme(t),
+    setBreakpoint: (line: number, on = true) => setBreakpoint(view, line, on),
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
     detectEnv,
