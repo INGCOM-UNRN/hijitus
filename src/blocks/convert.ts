@@ -117,6 +117,8 @@ function exprState(e: Expr, id: string): BState | undefined {
         extraState: { n: e.entries.length },
         inputs: inputs(e.entries.flatMap((x, i): [string, Expr][] => [[`K${i}`, x.key], [`V${i}`, x.value]])),
       };
+    case 'ifexp':
+      return { type: 'py_ifexp', id, inputs: inputs([['BODY', e.body], ['TEST', e.test], ['ORELSE', e.orelse]]) };
     case 'fstring': {
       const fields: Record<string, string> = {};
       const ins: [string, Expr | null][] = [];
@@ -412,6 +414,7 @@ const EXPR_TYPES = new Set([
   'py_tuple',
   'py_dict',
   'py_fstring',
+  'py_ifexp',
   'py_opaque_expr',
 ]);
 export function isExprType(type: string): boolean {
@@ -485,6 +488,8 @@ export function stateExpr(b: BState | undefined): Expr {
         kind: 'dict',
         entries: Array.from({ length: n }, (_, i) => ({ key: at(`K${i}`), value: at(`V${i}`) })),
       };
+    case 'py_ifexp':
+      return { kind: 'ifexp', body: at('BODY'), test: at('TEST'), orelse: at('ORELSE') };
     case 'py_fstring': {
       const kinds = (b.extraState?.parts as ('t' | 'f')[] | undefined) ?? [];
       return {

@@ -79,7 +79,8 @@ export class Gen {
         return { kind: 'dict', entries: Array.from({ length: this.int(3) }, () => ({ key: sub(), value: sub() })) };
       case 11:
         if (this.chance(0.3)) return this.fstring();
-        return { kind: 'opaque', text: this.pick(['[v * 2 for v in lista]', 'lambda: 0', 'x if y else n', '{1, 2}', 'f"{x!r}"']) };
+        if (this.chance(0.3)) return { kind: 'ifexp', body: sub(), test: sub(), orelse: sub() };
+        return { kind: 'opaque', text: this.pick(['[v * 2 for v in lista]', 'lambda: 0', '{1, 2}', 'f"{x!r}"']) };
       default:
         return { kind: 'attribute', module: 'math', attr: this.pick(['pi', 'e']) };
     }

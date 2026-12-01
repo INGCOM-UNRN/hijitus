@@ -14,7 +14,9 @@ export const INDENT = '    ';
 // Precedencias (mayor = liga más fuerte), según la gramática de Python.
 const P_NAMED = -1; // walrus: siempre entre paréntesis
 const P_TUPLE = 0;
-const P_LOW = 1; // lambda, ternario y opacos de precedencia desconocida
+/** Ternario; también lambda y los opacos de precedencia desconocida. */
+const P_COND = 0.5;
+const P_LOW = P_COND;
 const P_OR = 1;
 const P_AND = 2;
 const P_NOT = 3;
@@ -26,9 +28,13 @@ const P_POW = 12;
 const P_PRIMARY = 14;
 const P_ATOM = 15;
 
-/** Contexto de posición: en la raíz de una sentencia vs. dentro de listas/argumentos. */
+/**
+ * Contexto de posición: en la raíz de una sentencia vs. dentro de listas o
+ * argumentos. En un argumento, una tupla necesita paréntesis pero un ternario
+ * o un lambda no: `f(a if b else c)`.
+ */
 const CTX_TOP = 0;
-const CTX_ITEM = 1;
+const CTX_ITEM = 0.25;
 
 const BIN_PREC: Record<string, number> = {
   '+': P_ADD,
@@ -124,6 +130,8 @@ function prec(e: Expr): number {
       return P_CMP;
     case 'tuple':
       return e.items.length === 0 ? P_ATOM : P_TUPLE;
+    case 'ifexp':
+      return P_COND;
     case 'opaque':
       return opaquePrec(e.text);
   }
@@ -195,6 +203,9 @@ function genBare(e: Expr): string {
       if (e.items.length === 0) return '()';
       if (e.items.length === 1) return `${genExpr(e.items[0]!, CTX_ITEM)},`;
       return items(e.items);
+    case 'ifexp':
+      // Cuerpo y condición son de nivel `or`; la rama else puede ser otro ternario.
+      return `${genExpr(e.body, P_OR)} if ${genExpr(e.test, P_OR)} else ${genExpr(e.orelse, P_COND)}`;
     case 'fstring':
       return (
         e.prefix +

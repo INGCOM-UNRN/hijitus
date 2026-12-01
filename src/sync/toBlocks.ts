@@ -606,6 +606,11 @@ class Converter {
           rest: operands.slice(1).map((x) => this.expr(x)),
         };
       }
+      case 'conditional_expression': {
+        const k = this.named(n);
+        if (k.length !== 3) fail();
+        return { kind: 'ifexp', body: this.expr(k[0]!), test: this.expr(k[1]!), orelse: this.expr(k[2]!) };
+      }
       case 'call':
         return this.call(n);
       case 'attribute': {

@@ -34,6 +34,8 @@ export type Expr =
   | { kind: 'slice'; value: Expr; lower: Expr | null; upper: Expr | null }
   | { kind: 'list'; items: Expr[] }
   | { kind: 'dict'; entries: { key: Expr; value: Expr }[] }
+  /** Operador ternario `body if test else orelse` (v2, §1.1). */
+  | { kind: 'ifexp'; body: Expr; test: Expr; orelse: Expr }
   /** Solo como valor de `return a, b` o del lado derecho de un unpacking. */
   | { kind: 'tuple'; items: Expr[] }
   /**

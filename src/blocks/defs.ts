@@ -358,6 +358,17 @@ export function defineBlocks() {
     colour: HUE.math,
     build: (b) => void b.appendValueInput('X').appendField(dd(['-', '+']), 'OP'),
   });
+  define('py_ifexp', {
+    kind: 'expr',
+    colour: HUE.logic,
+    tooltip: 'Operador ternario: el valor de la izquierda si la condición es verdadera; si no, el de la derecha.',
+    build(b) {
+      b.appendValueInput('BODY');
+      b.appendValueInput('TEST').appendField('if');
+      b.appendValueInput('ORELSE').appendField('else');
+    },
+  });
+
   define('py_not', { kind: 'expr', colour: HUE.logic, build: (b) => void b.appendValueInput('X').appendField('not') });
 
   define('py_boolop', {
@@ -561,7 +572,7 @@ export const toolbox = {
       kind: 'category',
       name: 'Valores',
       colour: String(HUE.math),
-      contents: ['py_number', 'py_string', 'py_fstring', 'py_const', 'py_binop', 'py_unary', 'py_compare', 'py_boolop', 'py_not', 'py_attribute'].map(
+      contents: ['py_number', 'py_string', 'py_fstring', 'py_const', 'py_binop', 'py_unary', 'py_compare', 'py_boolop', 'py_not', 'py_ifexp', 'py_attribute'].map(
         (type) => ({ kind: 'block', type }),
       ),
     },
