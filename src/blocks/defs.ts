@@ -270,16 +270,36 @@ export function defineBlocks() {
   define('py_def', {
     kind: 'stmt',
     colour: HUE.fn,
-    init: { n: 0, doc: false },
+    init: { n: 0, doc: false, defaults: 0 },
     build(b) {
-      const head = b.appendEndRowInput('HEAD').appendField('def').appendField(txt('f'), 'NAME').appendField('(');
       const n = b.st.n ?? 0;
-      for (let i = 0; i < n; i++) head.appendField(i === 0 ? '' : ',').appendField(txt(`p${i}`), `P${i}`);
-      head.appendField('):');
+      // Los últimos `defaults` parámetros tienen valor por defecto (v2): `p=valor`.
+      const withDefault = (i: number) => i >= n - Math.min(b.st.defaults ?? 0, n);
+      b.appendDummyInput('HEAD').appendField('def').appendField(txt('f'), 'NAME').appendField('(');
+      for (let i = 0; i < n; i++) {
+        const sep = i === 0 ? '' : ',';
+        if (withDefault(i)) b.appendValueInput(`D${i}`).appendField(sep).appendField(txt(`p${i}`), `P${i}`).appendField('=');
+        else b.appendDummyInput(`PR${i}`).appendField(sep).appendField(txt(`p${i}`), `P${i}`);
+      }
+      b.appendEndRowInput('CLOSE').appendField('):');
       if (b.st.doc) b.appendDummyInput('DOC_ROW').appendField(new FieldMultilineInput('"""Descripción."""'), 'DOC');
       b.appendStatementInput('DO');
     },
-    menu: (b) => [...counter(b, 'n', 'parámetro', 0), toggle(b, 'doc', '＋ docstring', '− docstring')],
+    menu: (b) => {
+      const n = b.st.n ?? 0;
+      const k = Math.min(b.st.defaults ?? 0, n);
+      const setDefaults = (v: number) => {
+        b.st.defaults = v;
+        b.rebuild();
+        shapeChanged(b);
+      };
+      return [
+        ...counter(b, 'n', 'parámetro', 0),
+        { text: '＋ valor por defecto', enabled: k < n, callback: () => setDefaults(k + 1) },
+        { text: '− valor por defecto', enabled: k > 0, callback: () => setDefaults(k - 1) },
+        toggle(b, 'doc', '＋ docstring', '− docstring'),
+      ];
+    },
   });
 
   define('py_return', {

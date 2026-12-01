@@ -303,9 +303,10 @@ export function stmtState(s: Stmt): BState {
       break;
     case 'def':
       st.type = 'py_def';
-      extra = { n: s.params.length, doc: s.doc !== null };
+      extra = { n: s.params.length, doc: s.doc !== null, defaults: s.defaults.filter((d) => d !== null).length };
       fields.NAME = s.name;
       s.params.forEach((p, i) => (fields[`P${i}`] = p));
+      s.defaults.forEach((d, i) => d && put(`D${i}`, d));
       if (s.doc !== null) fields.DOC = s.doc;
       body('DO', s.body);
       break;
@@ -610,6 +611,8 @@ export function stateStmt(b: BState): Stmt {
         id,
         name: String(f.NAME),
         params: Array.from({ length: n }, (_, i) => String(f[`P${i}`])),
+        // Los valores por defecto son un sufijo de los parámetros.
+        defaults: Array.from({ length: n }, (_, i) => (i >= n - ((x.defaults as number | undefined) ?? 0) ? at(`D${i}`) : null)),
         doc: x.doc ? String(f.DOC) : null,
         body: body('DO'),
       };

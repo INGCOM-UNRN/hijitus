@@ -444,7 +444,13 @@ class Converter {
     if (n.children.some((c) => c.type === 'async')) fail();
     if (n.childForFieldName('return_type') || n.childForFieldName('type_parameters')) fail();
     const params = this.named(field(n, 'parameters'));
-    if (params.some((p) => p.type !== 'identifier')) fail();
+    if (params.some((p) => p.type !== 'identifier' && p.type !== 'default_parameter')) fail();
+    const names = params.map((p) => (p.type === 'identifier' ? p.text : field(p, 'name').text));
+    const defaults = params.map((p) => {
+      if (p.type !== 'default_parameter') return null;
+      this.named(p);
+      return this.expr(field(p, 'value'));
+    });
     const { body, header } = this.clauseBody(n, 'body');
     let doc: string | null = null;
     const d = body[0];
@@ -459,7 +465,7 @@ class Converter {
       body.shift();
     }
     return withHeader(
-      { kind: 'def', name: field(n, 'name').text, params: params.map((p) => p.text), doc, body },
+      { kind: 'def', name: field(n, 'name').text, params: names, defaults, doc, body },
       header,
     );
   }

@@ -177,7 +177,12 @@ export class Gen {
       () => ({
         kind: 'def',
         name: this.pick(['f', 'calcula', 'señal']),
-        params: Array.from({ length: this.int(3) }, (_, i) => `p${i}`),
+        ...(() => {
+          const params = Array.from({ length: this.int(3) }, (_, i) => `p${i}`);
+          // Los valores por defecto son un sufijo (como en Python).
+          const k = this.int(params.length + 1);
+          return { params, defaults: params.map((_, i) => (i >= params.length - k ? this.expr(1) : null)) };
+        })(),
         doc: this.chance(0.3) ? '"""Documentación."""' : null,
         body: body({ inLoop: false, inDef: true }),
       }),

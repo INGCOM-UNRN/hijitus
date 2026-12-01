@@ -354,6 +354,34 @@ describe('IDE en el navegador', () => {
     await page.waitForFunction(() => document.getElementById('status')!.textContent!.includes('No se puede formatear'));
   });
 
+  it('valores por defecto: se ven y se editan en el bloque de la función (v2)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'def f(a, b=2):\n    return a + b\n' } });
+    });
+    await settle();
+    const ok = await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const def = ws.getAllBlocks(true).find((b: any) => b.type === 'py_def');
+      const d = def.getInputTargetBlock('D1');
+      d.setFieldValue('3', 'RAW');
+      return def.getInput('D0') === null && d.type === 'py_number';
+    });
+    expect(ok).toBe(true);
+    await settle(100);
+    expect(await text()).toBe('def f(a, b=3):\n    return a + b\n');
+    // Desde el menú: un valor por defecto más (sufijo) agrega un hueco ___.
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const def = ws.getAllBlocks(true).find((b: any) => b.type === 'py_def');
+      const opts: any[] = [];
+      def.customContextMenu(opts);
+      opts.find((o) => o.text === '＋ valor por defecto').callback();
+    });
+    await settle(100);
+    expect(await text()).toBe('def f(a=___, b=3):\n    return a + b\n');
+  });
+
   it('abrir y descargar un .py', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });

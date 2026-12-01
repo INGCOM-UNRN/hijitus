@@ -207,6 +207,8 @@ export function renameInScope(m: Module, info: ScopeInfo, scope: string, from: s
             break;
           case 'def':
             if (s.name === from) s.name = to;
+            // Los valores por defecto se evalúan en el ámbito que contiene a la función.
+            s.defaults.forEach((d) => d && renameExpr(d, from, to));
             break;
           case 'return':
             if (s.value) renameExpr(s.value, from, to);

@@ -70,7 +70,11 @@ export type StmtBody =
   | { kind: 'if'; clauses: { test: Expr; body: Stmt[]; headerComment?: string }[]; orelse: Stmt[] | null; elseComment?: string }
   | { kind: 'while'; test: Expr; body: Stmt[] }
   | { kind: 'for'; targets: string[]; iter: Expr; body: Stmt[] }
-  | { kind: 'def'; name: string; params: string[]; doc: string | null; body: Stmt[] }
+  /**
+   * `defaults[i]` es el valor por defecto del parámetro `params[i]`, o null
+   * (v2, §1.1). Como en Python, los que tienen valor van al final.
+   */
+  | { kind: 'def'; name: string; params: string[]; defaults: (Expr | null)[]; doc: string | null; body: Stmt[] }
   | { kind: 'return'; value: Expr | null }
   | { kind: 'break' }
   | { kind: 'continue' }

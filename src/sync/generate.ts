@@ -285,7 +285,7 @@ export function genHeader(s: Stmt, opts: GenOptions = {}): string {
     case 'for':
       return `for ${s.targets.join(', ')} in ${genExpr(s.iter)}:`;
     case 'def':
-      return `def ${s.name}(${s.params.join(', ')}):`;
+      return `def ${s.name}(${s.params.map((p, i) => (s.defaults[i] ? `${p}=${genExpr(s.defaults[i]!, CTX_ITEM)}` : p)).join(', ')}):`;
     case 'return':
       return s.value ? `return ${topValue(s.value)}` : 'return';
     case 'break':
