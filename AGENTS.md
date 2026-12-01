@@ -61,6 +61,12 @@ Los nombres siguen el contrato de SPEC §1.2:
 - `src/app/format.ts`: `ruff format` con `@astral-sh/ruff-wasm-web`, cargado de forma diferida (~10 MB).
 - `src/app/memory.ts`: la vista de memoria (HTML más una capa SVG con las flechas, redibujada con `ResizeObserver`).
 - **Lienzo (§3.3):** el módulo lo crea `harness.py` (`_make_lienzo`). Las operaciones viajan como mensajes `draw` en lotes, que `protocol.validDrawOp` valida, y la UI las dibuja en `#lienzo`. Desvío consciente de la spec: no se transfiere un `OffscreenCanvas` al Worker, porque no presenta cuadros mientras el Worker está bloqueado en `Atomics.wait`, no sobrevive a un `terminate()` y no se puede pasar al `iframe` aislado. `esperar` y `time.sleep` usan `host.sleep` según el modo.
+- **v2:**
+  - `try` es una sentencia compuesta (`kind: 'try'`, bloque `py_try`); `except*` sigue opaco.
+  - `def` tiene `defaults` (sufijo de `params`, evaluados en el ámbito de afuera).
+  - El ternario es `kind: 'ifexp'`, con precedencia `P_COND`. `CTX_ITEM` es 0,25 para que `f(a if b else c)` no lleve paréntesis.
+  - Los valores intermedios los calcula `_subexprs` en `harness.py` con `ast`, sin evaluar llamadas ni otras construcciones con efectos, y respetando el cortocircuito. Llegan en `paused.subexprs`.
+- **Exhaustividad:** `stmtState` y `exprState` de `convert.ts` fallan ante un tipo sin bloque. Un `kind` nuevo en el modelo necesita su bloque.
 - `test/e2e/traces.e2e.test.ts`: trazas de referencia del depurador (§6.3), escritas a mano. Si un cambio las rompe, revisá la semántica de `sys.monitoring` antes de tocar las expectativas.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
 - `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.

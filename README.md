@@ -33,6 +33,9 @@ Ya funciona:
 - **Bloques opacos:** muestran su código coloreado y se editan en un mini editor con Python (§1.3).
 - **Formatear:** aplica `ruff format` (WASM, se carga solo a pedido) y se puede deshacer.
 - **Vista de memoria** estilo Python Tutor: variables a la izquierda, objetos a la derecha y flechas que muestran el aliasing.
+- **v2 (§7.1):**
+  - `try/except/else/finally`, los valores por defecto de los parámetros y el operador ternario tienen bloque propio;
+  - al depurar, el panel muestra los valores intermedios de cada subexpresión de la sentencia que está por ejecutarse. Si algo va a fallar, se ve antes de ejecutar.
 - **Módulo `lienzo`** para dibujar: `linea`, `rect`, `circulo`, `texto`, `limpiar` y `esperar(segundos)`. Tiene su categoría de bloques y una pestaña "Lienzo" que se actualiza en cada paso del depurador.
 - **Ejecutar y depurar** en Pyodide, dentro de un Worker:
   - consola con `input()` interactivo;
