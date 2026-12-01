@@ -22,6 +22,14 @@ function shallow(s: Stmt): Stmt {
   switch (s.kind) {
     case 'if':
       return { ...s, clauses: s.clauses.map((c) => ({ ...c, body: [] })), orelse: s.orelse ? [] : null };
+    case 'try':
+      return {
+        ...s,
+        body: [],
+        handlers: s.handlers.map((h) => ({ ...h, body: [] })),
+        orelse: s.orelse ? [] : null,
+        finalbody: s.finalbody ? [] : null,
+      };
     case 'while':
     case 'for':
     case 'def':
@@ -47,6 +55,12 @@ export class IncrementalRenderer {
 
   /** Clave de `s` (calcula y memoriza la de sus descendientes en `next`). */
   private key(s: Stmt): string {
+    if (s.kind === 'draft') {
+      // Un borrador no es un bloque: su clave es su contenido.
+      const k = `draft|${JSON.stringify(s.lines)}|${JSON.stringify(s.value)}`;
+      this.next.set(s.id, k);
+      return k;
+    }
     const own = JSON.stringify(stmtState(shallow(s)));
     const kids = bodyInputs(s).map(([name, body]) => `${name}:${body.map((c) => this.key(c)).join(',')}`);
     const k = `${own}|${kids.join(';')}`;
