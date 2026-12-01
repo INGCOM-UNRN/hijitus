@@ -347,6 +347,51 @@ describe('runtime en Pyodide (Modo A)', () => {
     expect(Date.now() - t1).toBeLessThan(1500);
   });
 
+  it('valores intermedios (v2): subexpresiones en orden, error previsto, llamadas pendientes y cortocircuito', async () => {
+    const code = [
+      'lista = [3, 4]', //                                   1
+      'i = 1', //                                            2
+      'total = 10', //                                       3
+      'total = total + lista[i] * 2', //                     4
+      'x = len(lista) + 1', //                               5
+      'ok = i == 0 and 10 / i', //                           6
+      'r = total / (i - 1)', //                              7
+    ].join('\n');
+    const n = await count();
+    await start(code, 'debug');
+    let at = n;
+    const pauseAt = async (line: number) => {
+      for (;;) {
+        const p = await waitEvent('paused', at);
+        at = p.i + 1;
+        if (p.e.pos.line === line) return p.e;
+        await cmd('STEP_OVER');
+      }
+    };
+    const fmt = (s: any) => `${s.text} = ${s.error ?? (s.pending ? '…' : s.value?.v)}`;
+    let p = await pauseAt(4);
+    expect(p.subexprs.map(fmt)).toEqual(['total = 10', 'lista = undefined', 'i = 1', 'lista[i] = 4', 'lista[i] * 2 = 8', 'total + lista[i] * 2 = 18']);
+    expect(p.subexprs[1].value.t).toBe('list');
+    await cmd('STEP_OVER');
+    p = await pauseAt(5);
+    // len(...) es una llamada: no se evalúa por adelantado.
+    expect(p.subexprs.map((x: any) => `${x.text}${x.pending ? ' …' : ''}`)).toEqual(['lista', 'len(lista) …', 'len(lista) + 1 …']);
+    await cmd('STEP_OVER');
+    p = await pauseAt(6);
+    // Cortocircuito: `10 / i` no se evalúa por separado.
+    expect(p.subexprs.map((s: any) => s.text)).toEqual(['i', 'i == 0', 'i == 0 and 10 / i']);
+    await cmd('STEP_OVER');
+    p = await pauseAt(7);
+    // El error se ve antes de ejecutar la sentencia.
+    expect(p.subexprs.map(fmt).at(-1)).toBe('total / (i - 1) = ZeroDivisionError: division by zero');
+    await cmd('CONTINUE');
+    // La división por cero no está atrapada: pausa ante la excepción y después termina.
+    const ex = await waitEvent('paused', at);
+    expect(ex.e.reason).toBe('exception');
+    await cmd('CONTINUE');
+    await waitEvent('finished', ex.i);
+  });
+
   it('gancho de importación (§5): el programa no puede importar js ni pyodide', async () => {
     for (const code of ['import js\n', 'from js import fetch\n', 'import pyodide.ffi\n', 'import micropip\n', 'import _hijitus_js\n']) {
       const n = await count();

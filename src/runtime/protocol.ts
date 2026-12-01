@@ -79,6 +79,19 @@ export type Value =
   | { t: 'ref'; id: number; of: string }
   | { t: 'func' | 'module' | 'other'; v: string };
 
+/**
+ * Valor intermedio de una subexpresión, calculado al pausar y antes de
+ * ejecutar la sentencia. `pending`: tiene una llamada (u otro efecto) y se
+ * calcula recién al ejecutar; `error`: lo que va a fallar.
+ */
+export interface Subexpr {
+  text: string;
+  pos: PyPos;
+  value?: Value;
+  error?: string;
+  pending?: boolean;
+}
+
 export interface Frame {
   name: string;
   line: number;
@@ -145,6 +158,8 @@ export type FromWorker =
       returnValue?: Value;
       /** Con reason 'exception': la excepción que nadie va a atrapar. */
       exception?: { type: string; message: string };
+      /** Valores intermedios de la sentencia que está por ejecutarse (v2). */
+      subexprs?: Subexpr[];
       truncated: boolean;
     }
   | { type: 'stdout' | 'stderr'; text: string }

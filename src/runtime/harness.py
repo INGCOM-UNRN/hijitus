@@ -60,6 +60,8 @@ class _State:
         # y la última (sentencia, línea) vista en cada frame.
         self.stmt_of = {}
         self.last_in_frame = {}
+        self.source = ""
+        self.tree = None
 
 
 def _statement_lines(tree):
@@ -209,6 +211,97 @@ def _stack(frame, limits):
     return frames, snap
 
 
+# ------------------------------------------------------------------ subexpresiones (v2)
+
+import ast as _ast
+
+# Nodos que no se evalúan por adelantado: pueden tener efectos (llamadas,
+# input(), append...) o introducen su propio ámbito.
+_NO_EVAL = (_ast.Call, _ast.Await, _ast.Yield, _ast.YieldFrom, _ast.NamedExpr, _ast.Lambda, _ast.ListComp, _ast.SetComp, _ast.DictComp, _ast.GeneratorExp)
+_MAX_SUBEXPRS = 25
+
+
+def _has_effects(node):
+    return any(isinstance(n, _NO_EVAL) for n in _ast.walk(node))
+
+
+def _expr_roots(stmt):
+    """Expresiones de la sentencia que se van a evaluar al ejecutarla (no los
+    destinos de una asignación ni los cuerpos de una compuesta)."""
+    if isinstance(stmt, (_ast.If, _ast.While)):
+        return [stmt.test]
+    if isinstance(stmt, _ast.For):
+        return [stmt.iter]
+    if isinstance(stmt, (_ast.Return, _ast.Expr)):
+        return [stmt.value] if stmt.value is not None else []
+    if isinstance(stmt, _ast.Assign):
+        return [stmt.value]
+    if isinstance(stmt, _ast.AugAssign):
+        return [stmt.target, stmt.value] if isinstance(stmt.target, _ast.Name) else [stmt.value]
+    return []
+
+
+def _postorder(node, out):
+    """Subexpresiones en orden de evaluación. En `and`/`or` y en el ternario
+    solo se baja al primer operando: los demás pueden no evaluarse."""
+    if isinstance(node, _ast.Constant):
+        return
+    if isinstance(node, _ast.BoolOp):
+        _postorder(node.values[0], out)
+    elif isinstance(node, _ast.IfExp):
+        _postorder(node.test, out)
+    elif isinstance(node, _ast.JoinedStr):
+        pass
+    elif isinstance(node, _ast.Call):
+        # El nombre de la función no aporta (sería `<built-in function len>`):
+        # solo los argumentos.
+        for a in [*node.args, *(k.value for k in node.keywords)]:
+            _postorder(a, out)
+    else:
+        for child in _ast.iter_child_nodes(node):
+            if isinstance(child, _ast.expr):
+                _postorder(child, out)
+    out.append(node)
+
+
+def _subexprs(frame, pos, snap):
+    st = _state
+    src, tree = st.source, st.tree
+    if tree is None:
+        return []
+    line = st.stmt_of.get(pos["line"], pos["line"])
+    candidates = [n for n in _ast.walk(tree) if isinstance(n, _ast.stmt) and n.lineno == line]
+    if not candidates:
+        return []
+    col = pos.get("col")
+    stmt = next((n for n in candidates if col is not None and n.col_offset <= col <= (n.end_col_offset or 1 << 30)), candidates[0])
+    nodes = []
+    for root in _expr_roots(stmt):
+        _postorder(root, nodes)
+    out, seen = [], set()
+    for node in nodes:
+        text = _ast.get_source_segment(src, node)
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        entry = {
+            "text": text,
+            "pos": {"line": node.lineno, "endLine": node.end_lineno, "col": node.col_offset, "endCol": node.end_col_offset},
+        }
+        if _has_effects(node):
+            entry["pending"] = True
+        else:
+            try:
+                value = eval(compile(_ast.Expression(node), FILENAME, "eval"), frame.f_globals, frame.f_locals)
+                entry["value"] = snap.value(value)
+            except Exception as e:  # noqa: BLE001 — se muestra el error previsto
+                entry["error"] = f"{type(e).__name__}: {e}"
+        out.append(entry)
+        if len(out) >= _MAX_SUBEXPRS:
+            break
+    return out
+
+
 # ------------------------------------------------------------------ pausa
 
 
@@ -221,6 +314,14 @@ def _pause(reason, frame, pos, return_value=None, exception=None):
         msg["returnValue"] = snap.value(return_value[0])
     if exception is not None:
         msg["exception"] = exception
+    if reason in ("step", "breakpoint"):
+        # Valores intermedios de la sentencia que está por ejecutarse (v2).
+        try:
+            subs = _subexprs(frame, pos, _Snapshot(st.limits))
+        except Exception:  # noqa: BLE001 — nunca debe romper la pausa
+            subs = []
+        if subs:
+            msg["subexprs"] = subs
     cmd = _wait(host.pause(json.dumps(msg), st.seq))
     if cmd == STOP:
         raise Detenido()
@@ -481,7 +582,9 @@ def _run(src, mode, breakpoints_json, limits_json):
     try:
         import ast
 
-        _state.stmt_of = _statement_lines(ast.parse(src))
+        _state.tree = ast.parse(src)
+        _state.source = src
+        _state.stmt_of = _statement_lines(_state.tree)
     except SyntaxError:
         pass
     ns = {"__name__": "__main__", "__builtins__": builtins}
