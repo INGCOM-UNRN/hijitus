@@ -5,7 +5,7 @@
  * implícitos. Los paréntesis se reconstruyen a partir de la precedencia,
  * de modo que `P(G(w))` tenga exactamente el árbol de `w`.
  */
-import type { Expr, Module, Stmt, Target } from './model.js';
+import type { Expr, Handler, Module, Stmt, Target } from './model.js';
 import { draftSeparator, isCode } from './model.js';
 import { HOLE } from './toBlocks.js';
 
@@ -265,6 +265,12 @@ function withComment(line: string, c: string | undefined): string {
   return c === undefined ? line : `${line}  ${c}`;
 }
 
+/** Cabecera de un manejador: `except:`, `except T:` o `except T as e:`. */
+export function handlerHeader(h: Handler): string {
+  if (!h.type) return 'except:';
+  return `except ${genExpr(h.type, CTX_TOP)}${h.name ? ` as ${h.name}` : ''}:`;
+}
+
 /** Cabecera de una sentencia compuesta o línea de una simple, sin sangría ni comentario. */
 export function genHeader(s: Stmt, opts: GenOptions = {}): string {
   switch (s.kind) {
@@ -282,6 +288,8 @@ export function genHeader(s: Stmt, opts: GenOptions = {}): string {
       return `if ${genExpr(s.clauses[0]!.test)}:`;
     case 'while':
       return `while ${genExpr(s.test)}:`;
+    case 'try':
+      return 'try:';
     case 'for':
       return `for ${s.targets.join(', ')} in ${genExpr(s.iter)}:`;
     case 'def':
@@ -353,6 +361,22 @@ export function genStmtLines(s: Stmt, indent: string, opts: GenOptions = {}): st
     case 'for':
       out.push(withComment(indent + genHeader(s), s.trailing));
       body(s.body);
+      break;
+    case 'try':
+      out.push(withComment(indent + 'try:', s.trailing));
+      body(s.body);
+      for (const h of s.handlers) {
+        out.push(withComment(indent + handlerHeader(h), h.headerComment));
+        body(h.body);
+      }
+      if (s.orelse) {
+        out.push(withComment(indent + 'else:', s.elseComment));
+        body(s.orelse);
+      }
+      if (s.finalbody) {
+        out.push(withComment(indent + 'finally:', s.finallyComment));
+        body(s.finalbody);
+      }
       break;
     case 'def':
       out.push(withComment(indent + genHeader(s), s.trailing));

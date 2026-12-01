@@ -382,6 +382,25 @@ describe('IDE en el navegador', () => {
     expect(await text()).toBe('def f(a=___, b=3):\n    return a + b\n');
   });
 
+  it('try/except con bloque propio: se edita desde el menú (v2)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'try:\n    x = int("a")\nexcept ValueError as e:\n    x = 0\n' } });
+    });
+    await settle();
+    expect(await blockTypes()).toContain('py_try');
+    expect(await blockTypes()).not.toContain('py_opaque_stmt');
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const t = ws.getAllBlocks(true).find((b: any) => b.type === 'py_try');
+      const opts: any[] = [];
+      t.customContextMenu(opts);
+      opts.find((o) => o.text === '＋ finally').callback();
+    });
+    await settle(100);
+    expect(await text()).toBe('try:\n    x = int("a")\nexcept ValueError as e:\n    x = 0\nfinally:\n    ...\n');
+  });
+
   it('abrir y descargar un .py', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });

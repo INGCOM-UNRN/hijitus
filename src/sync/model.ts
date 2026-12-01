@@ -69,6 +69,20 @@ export type StmtBody =
   | { kind: 'aug_assign'; target: Target; op: AugOp; value: Expr }
   | { kind: 'if'; clauses: { test: Expr; body: Stmt[]; headerComment?: string }[]; orelse: Stmt[] | null; elseComment?: string }
   | { kind: 'while'; test: Expr; body: Stmt[] }
+  /**
+   * try/except/else/finally (v2, §1.1). Un manejador sin tipo es `except:`;
+   * `name` es el de `except T as name`. Python exige al menos un except o un
+   * finally.
+   */
+  | {
+      kind: 'try';
+      body: Stmt[];
+      handlers: Handler[];
+      orelse: Stmt[] | null;
+      finalbody: Stmt[] | null;
+      elseComment?: string;
+      finallyComment?: string;
+    }
   | { kind: 'for'; targets: string[]; iter: Expr; body: Stmt[] }
   /**
    * `defaults[i]` es el valor por defecto del parámetro `params[i]`, o null
@@ -124,11 +138,20 @@ export function isCode(s: Stmt): boolean {
   return s.kind !== 'comment' && s.kind !== 'draft';
 }
 
+export interface Handler {
+  type: Expr | null;
+  name: string | null;
+  body: Stmt[];
+  headerComment?: string;
+}
+
 /** Cuerpos anidados de una sentencia compuesta, en orden de texto. */
 export function childBodies(s: Stmt): Stmt[][] {
   switch (s.kind) {
     case 'if':
       return [...s.clauses.map((c) => c.body), ...(s.orelse ? [s.orelse] : [])];
+    case 'try':
+      return [s.body, ...s.handlers.map((h) => h.body), ...(s.orelse ? [s.orelse] : []), ...(s.finalbody ? [s.finalbody] : [])];
     case 'while':
     case 'for':
     case 'def':

@@ -62,7 +62,7 @@ function lineAround(text: string, pos: number): Range {
  */
 export function highlightRange(text: string, s: Stmt, at?: number): Range {
   const r = s.range!;
-  if (s.kind === 'if' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def' || s.kind === 'opaque') {
+  if (s.kind === 'if' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def' || s.kind === 'try' || s.kind === 'opaque') {
     return lineAround(text, at !== undefined && at >= r.from && at <= r.to ? at : r.from);
   }
   return r;

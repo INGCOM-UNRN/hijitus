@@ -242,6 +242,58 @@ export function defineBlocks() {
     menu: (b) => [...counter(b, 'elifs', 'elif', 0), toggle(b, 'else', '＋ else', '− else')],
   });
 
+  define('py_try', {
+    kind: 'stmt',
+    colour: HUE.control,
+    init: { handlers: [{ type: true, name: false }], else: false, finally: false },
+    tooltip: 'try/except: si el cuerpo lanza una excepción, se ejecuta el except que coincida.',
+    build(b) {
+      b.appendDummyInput('TRY').appendField('try:');
+      b.appendStatementInput('DO');
+      const hs = (b.st.handlers ?? []) as { type: boolean; name: boolean }[];
+      hs.forEach((h, i) => {
+        if (h.type) {
+          b.appendValueInput(`T${i}`).appendField('except');
+          const tail = b.appendDummyInput(`HD${i}`);
+          if (h.name) tail.appendField('as').appendField(txt('e'), `N${i}`);
+          tail.appendField(':');
+        } else {
+          b.appendDummyInput(`HD${i}`).appendField('except:');
+        }
+        b.appendStatementInput(`H${i}`);
+      });
+      if (b.st.else) {
+        b.appendDummyInput('ELSE_LABEL').appendField('else:');
+        b.appendStatementInput('ELSE');
+      }
+      if (b.st.finally) {
+        b.appendDummyInput('FINALLY_LABEL').appendField('finally:');
+        b.appendStatementInput('FINALLY');
+      }
+    },
+    menu(b) {
+      const hs = ((b.st.handlers ?? []) as { type: boolean; name: boolean }[]).map((h) => ({ ...h }));
+      const set = (patch: Record<string, unknown>) => {
+        Object.assign(b.st, patch);
+        b.rebuild();
+        shapeChanged(b);
+      };
+      const last = hs[hs.length - 1];
+      return [
+        { text: '＋ except', enabled: true, callback: () => set({ handlers: [...hs, { type: true, name: false }] }) },
+        // Python exige al menos un except o un finally.
+        { text: '− except', enabled: hs.length > (b.st.finally ? 0 : 1), callback: () => set({ handlers: hs.slice(0, -1) }) },
+        {
+          text: last?.name ? '− as nombre' : '＋ as nombre',
+          enabled: !!last?.type,
+          callback: () => set({ handlers: [...hs.slice(0, -1), { ...last!, name: !last!.name }] }),
+        },
+        toggle(b, 'else', '＋ else', '− else'),
+        { text: b.st.finally ? '− finally' : '＋ finally', enabled: !b.st.finally || hs.length > 0, callback: () => set({ finally: !b.st.finally }) },
+      ];
+    },
+  });
+
   define('py_while', {
     kind: 'stmt',
     colour: HUE.control,
@@ -580,7 +632,7 @@ export const toolbox = {
       kind: 'category',
       name: 'Control',
       colour: String(HUE.control),
-      contents: ['py_if', 'py_while', 'py_for', 'py_break', 'py_continue', 'py_pass'].map((type) => ({ kind: 'block', type })),
+      contents: ['py_if', 'py_while', 'py_for', 'py_try', 'py_break', 'py_continue', 'py_pass'].map((type) => ({ kind: 'block', type })),
     },
     {
       kind: 'category',

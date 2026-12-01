@@ -8,7 +8,7 @@
  * queda acotado a las sentencias afectadas: edición, corte y pegado
  * (mover una pila), alta o baja de bloques.
  */
-import { genHeader, genExpr, genStmtLines, INDENT, needsTupleParens, firstCodeLine } from './generate.js';
+import { genHeader, genExpr, genStmtLines, handlerHeader, INDENT, needsTupleParens, firstCodeLine } from './generate.js';
 import type { Module, Stmt } from './model.js';
 import { childBodies, draftSeparator, isCode } from './model.js';
 import type { TextChange } from './patch.js';
@@ -170,7 +170,7 @@ class Printer {
       return;
     }
     const bodies = childBodies(s);
-    if (bodies.length === 0 && s.kind !== 'def' && s.kind !== 'if' && s.kind !== 'while' && s.kind !== 'for') {
+    if (bodies.length === 0 && s.kind !== 'def' && s.kind !== 'if' && s.kind !== 'while' && s.kind !== 'for' && s.kind !== 'try') {
       const lines = genStmtLines(s, indent, { noLeadingBlank: true, parenTuple });
       this.out += lead + lines[0]!.slice(indent.length) + lines.slice(1).map((l) => '\n' + l).join('');
       return;
@@ -207,6 +207,22 @@ class Printer {
       case 'for':
         this.out += lead + header(genHeader(s), s.trailing) + '\n';
         this.bodyAfterHeader(s.body, inner);
+        break;
+      case 'try':
+        this.out += lead + header('try:', s.trailing) + '\n';
+        this.bodyAfterHeader(s.body, inner);
+        for (const h of s.handlers) {
+          this.out += '\n' + indent + header(handlerHeader(h), h.headerComment) + '\n';
+          this.bodyAfterHeader(h.body, inner);
+        }
+        if (s.orelse) {
+          this.out += '\n' + indent + header('else:', s.elseComment) + '\n';
+          this.bodyAfterHeader(s.orelse, inner);
+        }
+        if (s.finalbody) {
+          this.out += '\n' + indent + header('finally:', s.finallyComment) + '\n';
+          this.bodyAfterHeader(s.finalbody, inner);
+        }
         break;
     }
   }

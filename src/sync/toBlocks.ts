@@ -12,6 +12,7 @@ import type {
   CmpOp,
   Expr,
   FPart,
+  Handler,
   Kwarg,
   ListDictMethod,
   Module,
@@ -298,6 +299,8 @@ class Converter {
         return this.exprStatement(n);
       case 'if_statement':
         return this.ifStmt(n);
+      case 'try_statement':
+        return this.tryStmt(n);
       case 'while_statement': {
         if (n.childForFieldName('alternative')) fail();
         const test = this.expr(field(n, 'condition'));
@@ -422,6 +425,73 @@ class Converter {
     return withHeader(out, first.header);
   }
 
+  /** try/except/else/finally (v2). `except*` y lo demás quedan opacos. */
+  private tryStmt(n: Node): StmtBody {
+    const first = this.clauseBody(n, 'body');
+    const handlers: Handler[] = [];
+    let orelse: Stmt[] | null = null;
+    let finalbody: Stmt[] | null = null;
+    let elseComment: string | undefined;
+    let finallyComment: string | undefined;
+    const bodies: Stmt[][] = [first.body];
+    // Comentarios hijos directos del try_statement, entre cláusulas: van al
+    // final del cuerpo anterior (como en el if).
+    const strays = new Map<number, Node[]>();
+    let idx = 0;
+    const bodyEnd = field(n, 'body').endIndex;
+    for (const c of n.children) {
+      if (c.type === 'except_clause' || c.type === 'else_clause' || c.type === 'finally_clause') idx++;
+      else if (c.type === 'except_group_clause') fail();
+      else if (c.type === 'comment' && c.startIndex > bodyEnd) (strays.get(idx) ?? strays.set(idx, []).get(idx)!).push(c);
+    }
+    for (const c of n.children) {
+      if (c.type === 'except_clause') {
+        // `except*` (grupos de excepciones) es un except_clause con un token '*': opaco.
+        if (c.children.some((x) => x.type === '*')) fail();
+        const block = c.namedChildren.find((x) => x.type === 'block') ?? fail();
+        const value = c.childForFieldName('value');
+        let type: Expr | null = null;
+        let name: string | null = null;
+        if (value?.type === 'as_pattern') {
+          const parts = this.named(value);
+          const alias = value.childForFieldName('alias');
+          const id = alias?.namedChildren.find((x) => x.type === 'identifier');
+          if (!id || parts.length < 1) fail();
+          type = this.expr(parts[0]!);
+          name = id.text;
+        } else if (value) {
+          type = value.type === 'tuple' ? { kind: 'opaque', text: value.text } : this.expr(value);
+        }
+        const r = this.clauseBody(c, block);
+        const h: Handler = { type, name, body: r.body };
+        if (r.header !== undefined) h.headerComment = r.header;
+        handlers.push(h);
+        bodies.push(r.body);
+      } else if (c.type === 'else_clause') {
+        const r = this.clauseBody(c, 'body');
+        orelse = r.body;
+        elseComment = r.header;
+        bodies.push(r.body);
+      } else if (c.type === 'finally_clause') {
+        const block = c.namedChildren.find((x) => x.type === 'block') ?? fail();
+        const r = this.clauseBody(c, block);
+        finalbody = r.body;
+        finallyComment = r.header;
+        bodies.push(r.body);
+      }
+    }
+    if (!handlers.length && !finalbody) fail();
+    bodies.forEach((b, i) => {
+      const extra = strays.get(i);
+      if (extra) b.push(...this.body([], [], extra));
+      dropLoneEllipsis(b);
+    });
+    const out: StmtBody = { kind: 'try', body: first.body, handlers, orelse, finalbody };
+    if (elseComment !== undefined) out.elseComment = elseComment;
+    if (finallyComment !== undefined) out.finallyComment = finallyComment;
+    return withHeader(out, first.header);
+  }
+
   private forStmt(n: Node): StmtBody {
     if (n.childForFieldName('alternative')) fail();
     if (n.children.some((c) => c.type === 'async')) fail();
@@ -475,8 +545,8 @@ class Converter {
    * comentarios hijos directos de la cláusula: el de la línea de cabecera y
    * los que Tree-sitter dejó antes del bloque.
    */
-  private clauseBody(n: Node, fieldName: string): { body: Stmt[]; header?: string } {
-    const block = field(n, fieldName);
+  private clauseBody(n: Node, fieldOrBlock: string | Node): { body: Stmt[]; header?: string } {
+    const block = typeof fieldOrBlock === 'string' ? field(n, fieldOrBlock) : fieldOrBlock;
     if (block.type !== 'block') fail();
     const colon = n.children.find((c) => c.type === ':' && c.endIndex <= block.startIndex);
     let header: string | undefined;

@@ -42,6 +42,8 @@ function bindings(s: Stmt, opaque?: OpaqueBindings): string[] {
       return s.targets.filter((t) => t !== '___');
     case 'def':
       return [s.name];
+    case 'try':
+      return s.handlers.flatMap((h) => (h.name ? [h.name] : []));
     case 'import':
       return [s.module];
     case 'opaque':
@@ -200,6 +202,12 @@ export function renameInScope(m: Module, info: ScopeInfo, scope: string, from: s
             break;
           case 'while':
             renameExpr(s.test, from, to);
+            break;
+          case 'try':
+            for (const h of s.handlers) {
+              if (h.type) renameExpr(h.type, from, to);
+              if (h.name === from) h.name = to;
+            }
             break;
           case 'for':
             s.targets = s.targets.map((t) => (t === from ? to : t));

@@ -132,15 +132,28 @@ const CASES: Case[] = [
     expected: ['S a = 1 [py_assign]', 'S c = a + b [py_assign]'],
   },
   {
-    name: 'try opaco: se resalta la línea que se ejecuta, y la excepción atrapada no pausa',
+    name: 'try: se resalta la cláusula que se ejecuta, y la excepción atrapada no pausa',
     src: 'try:\n    x = 1 / 0\nexcept ZeroDivisionError:\n    x = 0\nprint(x)\n',
     cmds: [],
     expected: [
-      'S try: [py_opaque_stmt]',
-      'S x = 1 / 0 [py_opaque_stmt]',
-      'S except ZeroDivisionError: [py_opaque_stmt]',
-      'S x = 0 [py_opaque_stmt]',
+      'S try: [py_try]',
+      'S x = 1 / 0 [py_assign]',
+      'S except ZeroDivisionError: [py_try]',
+      'S x = 0 [py_assign]',
       'S print(x) [py_expr]',
+    ],
+  },
+  {
+    // Al salir del cuerpo, CPython ejecuta el __exit__ en la línea del with
+    // (como pdb, se pausa ahí otra vez).
+    name: 'opaco (with): se resalta la línea que se ejecuta, también al salir',
+    src: 'with open("/dev/null") as f:\n    n = 1\nprint(n)\n',
+    cmds: [],
+    expected: [
+      'S with open("/dev/null") as f: [py_opaque_stmt]',
+      'S n = 1 [py_opaque_stmt]',
+      'S with open("/dev/null") as f: [py_opaque_stmt]',
+      'S print(n) [py_expr]',
     ],
   },
   {

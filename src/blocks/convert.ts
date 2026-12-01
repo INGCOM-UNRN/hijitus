@@ -7,7 +7,7 @@
  * final de una sentencia se muestra como el ícono de comentario del bloque.
  */
 import { genExpr, genStmtLines } from '../sync/generate.js';
-import type { CmpOp, Expr, Kwarg, Module, Stmt, Target } from '../sync/model.js';
+import type { CmpOp, Expr, Handler, Kwarg, Module, Stmt, Target } from '../sync/model.js';
 import { deriveDraftIds } from '../sync/model.js';
 
 /** Subconjunto de `Blockly.serialization.blocks.State` que usamos. */
@@ -294,6 +294,28 @@ export function stmtState(s: Stmt): BState {
       put('COND', s.test);
       body('DO', s.body);
       break;
+    case 'try':
+      st.type = 'py_try';
+      extra = {
+        handlers: s.handlers.map((h) => ({ type: h.type !== null, name: h.name !== null })),
+        else: s.orelse !== null,
+        finally: s.finalbody !== null,
+      };
+      body('DO', s.body);
+      s.handlers.forEach((h, i) => {
+        if (h.type) put(`T${i}`, h.type);
+        if (h.name !== null) fields[`N${i}`] = h.name;
+        body(`H${i}`, h.body);
+      });
+      if (s.orelse) body('ELSE', s.orelse);
+      if (s.finalbody) body('FINALLY', s.finalbody);
+      {
+        const hc = s.handlers.map((h) => h.headerComment ?? null);
+        if (hc.some((c) => c !== null)) meta.headerComments = hc;
+        if (s.elseComment !== undefined) meta.elseComment = s.elseComment;
+        if (s.finallyComment !== undefined) meta.finallyComment = s.finallyComment;
+      }
+      break;
     case 'for':
       st.type = 'py_for';
       extra = { n: s.targets.length };
@@ -334,6 +356,7 @@ export function stmtState(s: Stmt): BState {
       extra = { verbatim: s.verbatim };
       break;
   }
+  if (!st.type) throw new Error(`Sentencia sin bloque: ${s.kind}`);
   if (Object.keys(meta).length) extra.meta = meta;
   if (Object.keys(extra).length) st.extraState = extra;
   if (Object.keys(fields).length) st.fields = fields;
@@ -347,6 +370,13 @@ export function bodyInputs(s: Stmt): [string, Stmt[]][] {
   switch (s.kind) {
     case 'if':
       return [...s.clauses.map((c, i): [string, Stmt[]] => [`DO${i}`, c.body]), ...(s.orelse ? [['ELSE', s.orelse] as [string, Stmt[]]] : [])];
+    case 'try':
+      return [
+        ['DO', s.body],
+        ...s.handlers.map((h, i): [string, Stmt[]] => [`H${i}`, h.body]),
+        ...(s.orelse ? [['ELSE', s.orelse] as [string, Stmt[]]] : []),
+        ...(s.finalbody ? [['FINALLY', s.finalbody] as [string, Stmt[]]] : []),
+      ];
     case 'while':
     case 'for':
     case 'def':
@@ -596,6 +626,27 @@ export function stateStmt(b: BState): Stmt {
     case 'py_while':
       s = { kind: 'while', id, test: at('COND'), body: body('DO') };
       break;
+    case 'py_try': {
+      const hs = (x.handlers as { type: boolean; name: boolean }[] | undefined) ?? [];
+      const hc = (meta as { headerComments?: (string | null)[] }).headerComments ?? [];
+      s = {
+        kind: 'try',
+        id,
+        body: body('DO'),
+        handlers: hs.map((h, i) => {
+          const out: Handler = { type: h.type ? at(`T${i}`) : null, name: h.name ? String(f[`N${i}`] ?? 'e') : null, body: body(`H${i}`) };
+          const c = hc[i];
+          if (c) out.headerComment = c;
+          return out;
+        }),
+        orelse: x.else ? body('ELSE') : null,
+        finalbody: x.finally ? body('FINALLY') : null,
+      };
+      const m = meta as { elseComment?: string; finallyComment?: string };
+      if (m.elseComment !== undefined && x.else) s.elseComment = m.elseComment;
+      if (m.finallyComment !== undefined && x.finally) s.finallyComment = m.finallyComment;
+      break;
+    }
     case 'py_for':
       s = {
         kind: 'for',

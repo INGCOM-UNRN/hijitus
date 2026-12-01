@@ -149,7 +149,7 @@ export class Gen {
       () => ({ kind: 'import', module: this.pick(['math', 'random'] as const) }),
       () => ({ kind: 'comment', text: this.comment() }),
       () => ({ kind: 'opaque', lines: [this.pick(['x: int = 3', 'del x', 'assert x > 0', 'raise ValueError("no")'])], verbatim: [false] }),
-      () => ({ kind: 'opaque', lines: ['try:', '    x = 1', 'except ValueError:', '    x = """a', 'b"""'], verbatim: [false, false, false, false, true] }),
+      () => ({ kind: 'opaque', lines: ['with open("x") as f:', '    x = """a', 'b"""'], verbatim: [false, false, true] }),
     ];
     if (ctx.inLoop) simple.push(() => ({ kind: 'break' }), () => ({ kind: 'continue' }));
     if (ctx.inDef)
@@ -158,6 +158,21 @@ export class Gen {
         () => ({ kind: 'return', value: { kind: 'tuple', items: [e(1), e(1)] } }),
       );
     const compound: (() => StmtBody)[] = [
+      () => {
+        const handlers = Array.from({ length: this.int(3) }, () => {
+          const typed = this.chance(0.7);
+          return {
+            type: typed ? ({ kind: 'name', name: this.pick(['ValueError', 'KeyError', 'Exception']) } as Expr) : null,
+            name: typed && this.chance(0.4) ? 'e' : null,
+            body: body(),
+          };
+        });
+        // Un except sin tipo tiene que ser el último.
+        const bare = handlers.findIndex((h) => h.type === null);
+        if (bare >= 0) handlers.splice(bare + 1);
+        const finalbody = !handlers.length || this.chance(0.3) ? body() : null;
+        return { kind: 'try', body: body(), handlers, orelse: handlers.length && this.chance(0.3) ? body() : null, finalbody };
+      },
       () => ({
         kind: 'if',
         clauses: Array.from({ length: 1 + this.int(3) }, (_, i) => ({
