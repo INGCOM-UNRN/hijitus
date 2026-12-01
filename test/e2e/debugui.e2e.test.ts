@@ -146,6 +146,30 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('#lienzo-wrap').isVisible()).toBe(false);
   });
 
+  it('valores intermedios en el panel; al pasar el mouse se resalta la subexpresión (v2)', async () => {
+    await setText('notas = [7, 9]\ni = 1\nprom = (notas[0] + notas[i]) / 2\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    await page.keyboard.press('F10');
+    await paused();
+    await page.keyboard.press('F10');
+    await paused();
+    const rows = page.locator('#vars .subexprs .sub');
+    expect(await rows.allInnerTexts()).toEqual([
+      'notas → [7, 9] #1',
+      'notas[0] → 7',
+      'i → 1',
+      'notas[i] → 9',
+      'notas[0] + notas[i] → 16',
+      '(notas[0] + notas[i]) / 2 → 8.0',
+    ]);
+    await rows.nth(3).hover();
+    expect(await page.locator('.cm-subexpr').allInnerTexts()).toEqual(['notas[i]']);
+    await page.click('#btn-stop');
+    await idle();
+  });
+
   it('un breakpoint en el margen pausa la ejecución normal', async () => {
     await setText('total = 0\nfor i in range(5):\n    total += i\nprint(total)\n');
     await page.waitForTimeout(400);

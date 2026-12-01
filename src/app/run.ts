@@ -11,10 +11,10 @@ import * as Blockly from 'blockly/core';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
-import { Cmd, type DrawOp, type Frame, type PyPos, type RunMode, type Value } from '../runtime/protocol.js';
+import { Cmd, type DrawOp, type Frame, type PyPos, type RunMode, type Subexpr, type Value } from '../runtime/protocol.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import type { Runtime } from '../runtime/host.js';
-import { breakpointLines, markActive, markError, setReadOnly } from './debugui.js';
+import { breakpointLines, markActive, markError, markSubexpr, setReadOnly } from './debugui.js';
 import { renderMemory } from './memory.js';
 
 /** Líneas que conserva la consola (§4.9). */
@@ -212,6 +212,7 @@ export class Runner {
         this.lastPause = e;
         this.set('paused');
         this.showPosition(e.pos);
+        this.subexprs = e.subexprs ?? [];
         this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated, e.exception);
         if (e.exception) {
           const why = explain(e.exception.type);
@@ -233,6 +234,8 @@ export class Runner {
         this.print(`(Se reinició el intérprete: ${e.reason}.)\n`, 'note');
         break;
       case 'finished':
+        this.subexprs = [];
+        markSubexpr(this.d.view, null);
         this.inputRow.hidden = true;
         this.clearHighlight();
         this.lock(false);
@@ -418,6 +421,30 @@ export class Runner {
     }
   }
 
+  private subexprs: Subexpr[] = [];
+
+  /** Valores intermedios de la sentencia que está por ejecutarse (v2). */
+  private renderSubexprs(fmt: (v: Value) => string) {
+    if (!this.subexprs.length) return;
+    const box = document.createElement('div');
+    box.className = 'subexprs';
+    const h = document.createElement('div');
+    h.className = 'frame';
+    h.textContent = 'Valores intermedios (antes de ejecutar)';
+    box.append(h);
+    for (const s of this.subexprs) {
+      const r = document.createElement('div');
+      r.className = `sub${s.error ? ' sub-error' : ''}${s.pending ? ' sub-pending' : ''}`;
+      const value = s.error ? `✗ ${s.error}` : s.pending ? '(tiene una llamada: se calcula al ejecutar)' : s.value ? fmt(s.value) : '';
+      r.textContent = `${s.text} → ${value}`;
+      const range = pyPosToRange(this.frozenText, this.starts, s.pos);
+      r.addEventListener('mouseenter', () => markSubexpr(this.d.view, range));
+      r.addEventListener('mouseleave', () => markSubexpr(this.d.view, null));
+      box.append(r);
+    }
+    this.vars.append(box);
+  }
+
   private memoryView = false;
   private lastVars: [Frame[], Value | undefined, boolean, { type: string; message: string } | undefined] | null = null;
 
@@ -425,6 +452,7 @@ export class Runner {
     this.lastVars = [stack, ret, truncated, exc];
     if (this.memoryView) {
       renderMemory(this.vars, stack, ret);
+      this.renderSubexprs((v) => ('v' in v ? (v.t === 'str' ? JSON.stringify(v.v) : v.v) : v.t === 'ref' ? '(un objeto de la memoria)' : `${v.t}`));
       if (exc) {
         const r = document.createElement('div');
         r.className = 'exc';
@@ -486,5 +514,6 @@ export class Runner {
       rows.push(t);
     }
     this.vars.replaceChildren(...rows);
+    this.renderSubexprs(fmt);
   }
 }

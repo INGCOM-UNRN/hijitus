@@ -450,3 +450,26 @@ footer .warn {
 :root[data-theme='dark'] .mem-arrow {
   stroke: #61afef;
 }
+
+/* Valores intermedios (v2). */
+.subexprs {
+  margin-top: 0.5rem;
+  border-top: 1px dashed var(--border);
+  padding-top: 0.3rem;
+}
+.subexprs .sub {
+  cursor: default;
+}
+.subexprs .sub:hover {
+  background: var(--button-hover);
+}
+.subexprs .sub-error {
+  color: var(--error);
+}
+.subexprs .sub-pending {
+  color: var(--muted);
+}
+.cm-subexpr {
+  background: rgba(26, 90, 168, 0.22);
+  outline: 1px solid rgba(26, 90, 168, 0.6);
+}

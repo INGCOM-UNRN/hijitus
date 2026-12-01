@@ -90,6 +90,7 @@ export function setReadOnly(view: EditorView, on: boolean) {
 
 const setActive = StateEffect.define<Range | null>();
 const setError = StateEffect.define<Range | null>();
+const setSub = StateEffect.define<Range | null>();
 
 function deco(cls: string) {
   return StateField.define<DecorationSet>({
@@ -99,7 +100,8 @@ function deco(cls: string) {
       // Una marca de error se borra al editar (el texto ya no es el ejecutado).
       if (cls === 'cm-run-error' && tr.docChanged) d = Decoration.none;
       for (const e of tr.effects) {
-        if (!(cls === 'cm-run-active' ? e.is(setActive) : e.is(setError))) continue;
+        const mine = cls === 'cm-run-active' ? e.is(setActive) : cls === 'cm-subexpr' ? e.is(setSub) : e.is(setError);
+        if (!mine) continue;
         const r = e.value as Range | null;
         d = r && r.from < r.to ? Decoration.set([Decoration.mark({ class: cls }).range(r.from, r.to)]) : Decoration.none;
       }
@@ -109,7 +111,12 @@ function deco(cls: string) {
   });
 }
 
-export const runMarks: Extension = [deco('cm-run-active'), deco('cm-run-error')];
+export const runMarks: Extension = [deco('cm-run-active'), deco('cm-run-error'), deco('cm-subexpr')];
+
+/** Resalta una subexpresión (al pasar por su valor intermedio). */
+export function markSubexpr(view: EditorView, r: Range | null) {
+  view.dispatch({ effects: setSub.of(r) });
+}
 
 export function markActive(view: EditorView, r: Range | null) {
   view.dispatch({ effects: setActive.of(r), ...(r ? { selection: { anchor: r.from }, scrollIntoView: true } : {}) });
