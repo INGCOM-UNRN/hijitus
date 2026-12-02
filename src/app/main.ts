@@ -13,6 +13,7 @@ import * as Blockly from 'blockly/core';
 import * as Es from 'blockly/msg/es';
 import { EditorView, basicSetup } from 'codemirror';
 import { python } from './pylang';
+import { hasReserved, RESERVED_MESSAGE, reservedHoles } from './reserved';
 import { Annotation, Compartment, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, type DecorationSet } from '@codemirror/view';
@@ -133,6 +134,9 @@ const marks = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+/** `___` escrito a mano: aviso de identificador reservado (§2.5). */
+const reserved = reservedHoles((tr) => tr.annotation(fromBlocks) === true);
+
 const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.docChanged) scheduleSave();
   if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) {
@@ -167,6 +171,7 @@ const view = new EditorView({
     basicSetup,
     python(),
     marks,
+    reserved,
     runMarks,
     readOnlyExtension,
     syncFromEditor,
@@ -380,14 +385,15 @@ function syncTextToBlocks() {
 function report(ms: number, divergences: number) {
   const n = [...walkStmts(model.body)].length;
   const r = renderer.lastStats();
-  const parts = [
+  const parts: { text: string; cls?: string }[] = [
     { text: `Sincronizado · ${n} sentencias · ${ms.toFixed(1)} ms (redibujo: ${r.created} nuevos, ${r.patched} actualizados, ${r.reused} reutilizados)` },
   ];
   if (divergences)
     parts.push({
       text: `${divergences} sentencia(s) que Tree-sitter y CPython agrupan distinto quedaron como texto (ver bugs/tree_sitter.md).`,
       cls: 'warn',
-    } as { text: string; cls?: string });
+    });
+  if (hasReserved(view.state, reserved)) parts.push({ text: RESERVED_MESSAGE, cls: 'warn' });
   if (saveState) parts.push({ text: saveState === 'guardado' ? 'Guardado en este navegador' : saveState });
   status(parts);
 }

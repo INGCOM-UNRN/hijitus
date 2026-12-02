@@ -228,6 +228,10 @@ footer .warn {
 .cm-divergence {
   background: rgba(138, 90, 0, 0.12);
 }
+/* `___` escrito a mano (§2.5). */
+.cm-reserved {
+  text-decoration: underline wavy var(--warn);
+}
 
 .actions {
   margin-left: auto;

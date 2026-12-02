@@ -398,6 +398,35 @@ describe('IDE en el navegador', () => {
     expect(await text()).toBe('def f(a=___, b=3):\n    return a + b\n');
   });
 
+  it('un ___ escrito a mano lleva el aviso de identificador reservado; el de los bloques no (§2.5)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'def f(a, b=3):\n    return a + b\n' } });
+    });
+    await settle();
+    // Un hueco que crean los bloques: sin aviso.
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const def = ws.getAllBlocks(true).find((b: any) => b.type === 'py_def');
+      const opts: any[] = [];
+      def.customContextMenu(opts);
+      opts.find((o) => o.text === '＋ valor por defecto').callback();
+    });
+    await settle();
+    expect(await text()).toBe('def f(a=___, b=3):\n    return a + b\n');
+    expect(await page.locator('.cm-reserved').count()).toBe(0);
+    await setText('return a + b', 'return a + ___');
+    await settle();
+    expect(await page.locator('.cm-reserved').allInnerTexts()).toEqual(['___']);
+    expect(await page.locator('#status').innerText()).toContain('identificador reservado');
+    // En los bloques es un hueco vacío, como el que emiten ellos.
+    expect(await text()).toBe('def f(a=___, b=3):\n    return a + ___\n');
+    await setText('return a + ___', 'return a + b');
+    await settle();
+    expect(await page.locator('.cm-reserved').count()).toBe(0);
+    expect(await page.locator('#status').innerText()).not.toContain('identificador reservado');
+  });
+
   it('try/except con bloque propio: se edita desde el menú (v2)', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;
