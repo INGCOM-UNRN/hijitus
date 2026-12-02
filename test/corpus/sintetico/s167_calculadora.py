@@ -1,0 +1,34 @@
+# Ejercicio 167: Calculadora
+
+def sumar(a, b):
+    return a + b
+
+
+def restar(a, b):
+    return a - b
+
+
+def multiplicar(a, b):
+    return a * b
+
+
+def dividir(a, b):
+    return a / b
+# [borrador] ___ + 1
+
+
+a = float(input("Primer número: "))
+op = input("Operación (+ - * /): ")
+b = float(input("Segundo número: "))
+if op == "+":
+    resultado = sumar(a, b)
+elif op == "-":
+    resultado = restar(a, b)
+elif op == "*":
+    resultado = multiplicar(a, b)
+elif op == "/":
+    resultado = dividir(a, b)
+else:
+    resultado = None
+    print("Operación desconocida")
+print("Resultado:", resultado)

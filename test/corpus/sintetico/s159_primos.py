@@ -1,0 +1,18 @@
+def es_primo(n):
+    if n < 2:
+        return False
+    for d in range(2, int(n ** 0.5) + 1):
+        if n % d == 0:
+            return False
+    return True
+
+
+cuantos = 5
+n = 2
+hallados = 0
+while hallados < cuantos:
+    if es_primo(n):
+        print(f"{n}", end=" ")
+        hallados += 1
+    n += 1
+print()

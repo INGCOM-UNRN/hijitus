@@ -32,12 +32,20 @@ export function judge(sources: string[]): Judgement[] {
   return JSON.parse(out.toString('utf8')) as Judgement[];
 }
 
-export function loadCorpus(): { name: string; src: string }[] {
-  const dir = path.join(root, 'test/corpus');
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.py'))
-    .sort()
-    .map((name) => ({ name, src: readFileSync(path.join(dir, name), 'utf8') }));
+/**
+ * Corpus de round-trip: los programas escritos a mano (`test/corpus/*.py`) y,
+ * salvo con `{ synthetic: false }`, los generados por `tools/gencorpus.py`
+ * (`test/corpus/sintetico/`).
+ */
+export function loadCorpus({ synthetic = true } = {}): { name: string; src: string }[] {
+  const read = (sub: string) => {
+    const dir = path.join(root, 'test/corpus', sub);
+    return readdirSync(dir)
+      .filter((f) => f.endsWith('.py'))
+      .sort()
+      .map((f) => ({ name: sub ? `${sub}/${f}` : f, src: readFileSync(path.join(dir, f), 'utf8') }));
+  };
+  return [...read(''), ...(synthetic ? read('sintetico') : [])];
 }
 
 export async function blocksOf(src: string): Promise<Module> {

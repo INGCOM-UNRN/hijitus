@@ -1,0 +1,7 @@
+nombre = input("Tu nombre completo: ")
+print("En mayúsculas: " + nombre.upper())
+print("Letras: " + str(len(nombre.replace(" ", ""))))
+iniciales = ""
+for parte in nombre.split():
+    iniciales += parte[0].upper()
+print("Iniciales: " + iniciales)

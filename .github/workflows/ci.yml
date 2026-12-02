@@ -30,6 +30,9 @@ jobs:
       - name: Tipos y build
         run: npm run build
 
+      - name: Corpus sintético al día y ejecutable en CPython
+        run: python3 tools/gencorpus.py --check --run
+
       - name: Pruebas unitarias (corpus, propiedades, conformidad)
         run: npm test
         env:

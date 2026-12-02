@@ -117,7 +117,15 @@ describe('IDE en el navegador', () => {
   });
 
   it('redibujo incremental: tras cada edición el workspace coincide con el texto', async () => {
-    const files = readdirSync('test/corpus').filter((f) => f.endsWith('.py')).sort();
+    // Todo el corpus escrito a mano y una muestra del sintético (uno de cada diez).
+    const files = [
+      ...readdirSync('test/corpus').filter((f) => f.endsWith('.py')).sort(),
+      ...readdirSync('test/corpus/sintetico')
+        .filter((f) => f.endsWith('.py'))
+        .sort()
+        .filter((_, i) => i % 10 === 0)
+        .map((f) => `sintetico/${f}`),
+    ];
     const replaceAll = (t: string) =>
       page.evaluate((x) => {
         const v = (window as any).__hijitus.view;
@@ -136,7 +144,7 @@ describe('IDE en el navegador', () => {
       const ro = await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly());
       if (!ro) expect(snap.blocks, f).toBe(snap.text);
     }
-  });
+  }, 240_000);
 
   it('rendimiento: editar una línea de un programa de 300 líneas recrea pocos bloques', async () => {
     const src = readFileSync('test/corpus/11_anidado.py', 'utf8');
