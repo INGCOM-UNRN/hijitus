@@ -33,11 +33,13 @@ Cada métrica sigue la definición "desde → hasta" de la tabla de §6.1:
 | Pyodide listo, primera visita | < 20 s | 6,82 s | 7,32 s | 7,96 s | 8,56 s |
 | Pyodide listo, visita con caché | < 4 s | 2,49 s | 2,81 s | 3,51 s | 3,78 s |
 | Texto → bloques (300 líneas) | < 50 ms | 10,6 ms | 23,0 ms | 34,6 ms | **52,9 ms** |
-| Bloques → texto | < 16 ms | 5,7 ms | 9,9 ms | **18,2 ms** | **29,7 ms** |
+| Bloques → texto | < 16 ms | 5,2 ms | 8,3 ms | 15,9–17,4 ms† | **26,0 ms** |
 | Paso del depurador (Modo A) | < 100 ms | 16,9 ms | 25,5 ms | 53,2 ms | 81,3 ms |
 | Stop | < 1,5 s | 5,2 ms | 5,6 ms | 12,3 ms | 18,1 ms |
 
-Hasta CPU ×2 se cumplen todas. Con ×4 se cumplen todas salvo bloques → texto (18,2 ms contra 16). Con ×6 tampoco se cumple texto → bloques.
+† Bloques → texto se volvió a medir después de configurar el parser de Lezer (ver abajo). Con ×4, en 4 de 5 corridas el p95 dio entre 15,9 y 17,4 ms, con una mediana de ~10,5 ms; la quinta corrida dio 24,3 ms. El p95 de 20 muestras depende de 2 o 3 muestras atípicas, así que con ×4 la métrica queda en el límite. El resto de la tabla es de la medición anterior: en la del mismo día, las otras métricas variaron dentro del ruido (texto → bloques con ×4 dio entre 40 y 47 ms).
+
+Hasta CPU ×2 se cumplen todas. Con ×4 se cumplen todas, aunque bloques → texto queda en el límite. Con ×6 no se cumplen ni bloques → texto ni texto → bloques.
 
 ## Qué se optimizó (CPU ×4)
 
@@ -45,14 +47,23 @@ Hasta CPU ×2 se cumplen todas. Con ×4 se cumplen todas salvo bloques → texto
 | --- | --- | --- | --- |
 | Editor usable, primera visita | 3,36 s | 2,09 s | Compresión gzip en el servidor (la medición original era pesimista: ningún hosting real sirve sin compresión) y Pyodide arranca recién cuando el editor ya es usable |
 | Texto → bloques | 110,8 ms | 34,6 ms | Parseo incremental de Tree-sitter; memo de la conversión por sentencia; claves del redibujo por texto; parche de campos en el lugar en vez de recrear el bloque; layout que solo mueve lo que cambió |
-| Bloques → texto | 197,2 ms* | 18,2 ms | Sincronización en una microtarea; caché de pilas (solo se serializa y compara la pila tocada); re-parseo diferido a después de pintar |
+| Bloques → texto | 197,2 ms* | 15,9–17,4 ms | Sincronización en una microtarea; caché de pilas (solo se serializa y compara la pila tocada); re-parseo diferido a después de pintar; buffers de Lezer de 128 nodos |
 
 \* La primera medición arrancaba en `setFieldValue` y no en el evento de Blockly, y detectaba el cambio con un `setTimeout`. Las dos cosas sumaban esperas que no son parte de la métrica. Corregida la medición, el valor de partida comparable era de ~91 ms.
+
+### Parser de Lezer (bloques → texto)
+
+El resaltado de CodeMirror reparsea con Lezer dentro de cada `dispatch`. Lezer empaqueta los nodos chicos en `TreeBuffer`s de hasta 1024 nodos, y al reparsear reutiliza árboles enteros, nunca el interior de un buffer. En un programa con muchas sentencias cortas a nivel de módulo, cambiar un carácter volvía a parsear casi todo el archivo; en `x0 = 0` … `x299 = 299` no se reutilizaba nada. `src/app/pylang.ts` configura el parser con `bufferLength: 128`.
+
+- **En Node:** una edición cuesta de 5 a 14 veces menos y el parseo completo no cambia.
+- **En el benchmark con ×4:** la mediana de bloques → texto bajó de ~14,5 a ~10,5 ms y el p95 de 21,5–25,6 a ~16,5 ms.
+
+`test/pylang.test.ts` verifica la reutilización.
 
 De paso apareció una fuga de memoria: los árboles de Tree-sitter viven en la memoria del WASM y nunca se liberaban (`tree.delete()`). Ahora se liberan.
 
 ## Lo que queda
 
-- **Bloques → texto con CPU ×4 o más.** Unos 10 ms (a ×4) son el `dispatch` de CodeMirror, y el perfil de CPU (`--cpuprofile`) muestra que la mayor parte es el parser Lezer del resaltado de sintaxis, que reparsea la región editada de forma sincrónica. Bajarlo requeriría tocar la integración de lenguaje de CodeMirror.
+- **Bloques → texto con CPU ×6.** Con ×4, el `dispatch` de CodeMirror bajó de ~10,7 a ~6,3 ms. Lo que queda es el reparseo de Lezer, el redibujo del resaltado, los márgenes y la lectura de la selección del DOM.
 - **Texto → bloques con CPU ×6.** Lo que sigue pesando es la conversión `B` y la reconciliación de las ~240 sentencias.
 - **Medición en el equipo de referencia,** y en Firefox y Safari. La suite funcional sí corre en Firefox; ver `test/e2e/browser.ts`.

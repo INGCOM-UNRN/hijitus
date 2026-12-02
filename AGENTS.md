@@ -80,6 +80,7 @@ Los nombres siguen el contrato de SPEC §1.2:
   - `StmtCache` reutiliza la conversión de una sentencia según su sangría y su texto. Las sentencias con errores no se cachean.
   - `indexParsed` no copia el modelo: el modelo parseado no se modifica después de indexarse.
   - El redibujo usa claves por texto y parchea los campos en el lugar si la forma no cambió.
+  - El Python de CodeMirror sale de `src/app/pylang.ts`, no de `@codemirror/lang-python` directo. El parser de Lezer usa buffers de 128 nodos para que el reparseo dentro del `dispatch` reutilice el árbol.
   - En bloques → texto, la sincronización corre en una microtarea. Solo se serializa la pila tocada (`dirtyTops`/`stackCache`), el impresor da por limpias las pilas intactas (`trusted`), y el re-parseo se difiere a después de pintar. Hay que llamar `flushReparse()` antes de leer `model` o `parsed`.
 - **Exhaustividad:** `stmtState` y `exprState` de `convert.ts` fallan ante un tipo sin bloque. Un `kind` nuevo en el modelo necesita su bloque.
 - `test/e2e/traces.e2e.test.ts`: trazas de referencia del depurador (§6.3), escritas a mano. Si un cambio las rompe, revisá la semántica de `sys.monitoring` antes de tocar las expectativas.
