@@ -25,7 +25,7 @@ import { defineBlocks, onShapeChange, setBreakpointServices, setNameServices, to
 import { MANUALLY_DISABLED, moduleRuns, setInteriorFn, stackBody, type BState, type RunKind } from '../blocks/convert.js';
 import { IncrementalRenderer } from '../blocks/render.js';
 import type { Module, Range, Stmt } from '../sync/model.js';
-import { walkStmts } from '../sync/model.js';
+import { allStmts } from '../sync/model.js';
 import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile, stmtKey } from '../sync/reconcile.js';
@@ -383,7 +383,7 @@ function syncTextToBlocks() {
 }
 
 function report(ms: number, divergences: number) {
-  const n = [...walkStmts(model.body)].length;
+  const n = allStmts(model.body).length;
   const r = renderer.lastStats();
   const parts: { text: string; cls?: string }[] = [
     { text: `Sincronizado · ${n} sentencias · ${ms.toFixed(1)} ms (redibujo: ${r.created} nuevos, ${r.patched} actualizados, ${r.reused} reutilizados)` },
@@ -481,7 +481,7 @@ function workspaceModel(): Module {
     const cached = dirtyTops !== 'all' && !dirtyTops.has(b.id) ? stackCache.get(b.id) : undefined;
     if (cached) {
       body.push(...cached);
-      for (const { stmt } of walkStmts(cached)) trusted.add(stmt.id);
+      for (const stmt of allStmts(cached)) trusted.add(stmt.id);
       continue;
     }
     // Un bloque de valor suelto es un borrador (SPEC §2.5): se muestra deshabilitado.
@@ -597,16 +597,21 @@ function knownStmt(b: Blockly.Block | null): string | null {
   return null;
 }
 
+/** Último aviso puesto en cada bloque. */
+const warned = new WeakMap<Blockly.Block, string | null>();
+
 /** Aviso de §1.5: asignar en una función un nombre global crea una variable local nueva. */
 function applyWarnings() {
   for (const b of ws.getAllBlocks(false)) {
     if (!b.previousConnection) continue;
     const shadow = scopes.shadowing.get(b.id);
-    b.setWarningText(
-      shadow
-        ? `Esto crea una variable local nueva: ${shadow.map((n) => `«${n}»`).join(', ')} también existe fuera de la función, pero acá adentro es otra variable.`
-        : null,
-    );
+    const text = shadow
+      ? `Esto crea una variable local nueva: ${shadow.map((n) => `«${n}»`).join(', ')} también existe fuera de la función, pero acá adentro es otra variable.`
+      : null;
+    // Solo se toca el bloque si el aviso cambió (§6.1): un bloque nuevo no tiene aviso.
+    if ((warned.get(b) ?? null) === text) continue;
+    b.setWarningText(text);
+    warned.set(b, text);
   }
 }
 
@@ -639,13 +644,23 @@ function blockLine(b: Blockly.Block): number | null {
 }
 
 /** Un breakpoint se ve en ambas vistas: en el margen del texto y como contorno del bloque. */
+/** Bloques marcados con breakpoint: así solo se toca el DOM de los que cambian. */
+let bpMarked = new Set<Blockly.BlockSvg>();
+
 function refreshBreakpointMarks() {
   const lines = new Set(breakpointLines(view.state));
-  for (const b of ws.getAllBlocks(false)) {
-    if (!b.previousConnection) continue;
-    const l = blockLine(b);
-    b.getSvgRoot().classList.toggle('hijitus-breakpoint', l !== null && lines.has(l));
+  const next = new Set<Blockly.BlockSvg>();
+  // Sin breakpoints (lo habitual al editar) no hace falta recorrer los bloques.
+  if (lines.size) {
+    for (const b of ws.getAllBlocks(false)) {
+      if (!b.previousConnection) continue;
+      const l = blockLine(b);
+      if (l !== null && lines.has(l)) next.add(b);
+    }
   }
+  for (const b of bpMarked) if (!next.has(b)) b.getSvgRoot()?.classList.remove('hijitus-breakpoint');
+  for (const b of next) if (!bpMarked.has(b)) b.getSvgRoot().classList.add('hijitus-breakpoint');
+  bpMarked = next;
 }
 
 setBreakpointServices({
@@ -679,7 +694,7 @@ function selectTextOf(blockId: string | null) {
 function selectBlockAt(pos: number) {
   if (selecting) return;
   let best: Stmt | null = null;
-  for (const { stmt } of walkStmts(model.body)) {
+  for (const stmt of allStmts(model.body)) {
     if (stmt.range && stmt.range.from <= pos && pos <= stmt.range.to) best = stmt;
   }
   const b = best && ws.getBlockById(best.id);

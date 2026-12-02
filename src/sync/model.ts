@@ -161,6 +161,20 @@ export function childBodies(s: Stmt): Stmt[][] {
   }
 }
 
+/**
+ * Todas las sentencias en preorden, en un arreglo. Es el camino rápido de
+ * `walkStmts` cuando no hace falta la profundidad (se usa en cada
+ * sincronización, SPEC §6.1).
+ */
+export function allStmts(body: Stmt[], out: Stmt[] = []): Stmt[] {
+  for (const s of body) {
+    out.push(s);
+    if (s.kind === 'if' || s.kind === 'try' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def')
+      for (const b of childBodies(s)) allStmts(b, out);
+  }
+  return out;
+}
+
 /** Recorre todas las sentencias en preorden. */
 export function* walkStmts(body: Stmt[], depth = 0): Generator<{ stmt: Stmt; depth: number }> {
   for (const s of body) {

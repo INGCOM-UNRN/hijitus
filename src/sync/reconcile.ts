@@ -13,7 +13,7 @@
  */
 import { genHeader } from './generate.js';
 import type { Module, Stmt } from './model.js';
-import { deriveDraftIds, walkStmts } from './model.js';
+import { allStmts, deriveDraftIds } from './model.js';
 
 /** FNV-1a de 32 bits; suficiente para claves de comparación. */
 function hash(s: string): string {
@@ -30,7 +30,7 @@ export function stmtKey(s: Stmt): string {
 }
 
 function flatten(m: Module): Stmt[] {
-  return [...walkStmts(m.body)].map((x) => x.stmt);
+  return allStmts(m.body);
 }
 
 /** Índices emparejados `[i, j]` de una LCS entre `a` y `b`. */

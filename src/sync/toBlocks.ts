@@ -49,8 +49,10 @@ export type IdGen = () => string;
  * usado en la última conversión.
  */
 export class StmtCache {
-  private map = new Map<string, { stmt: Stmt; from: number }>();
-  private next = new Map<string, { stmt: Stmt; from: number }>();
+  // La sentencia se guarda serializada: cada acierto la clona con un solo
+  // JSON.parse (sin el stringify), y nadie puede modificar la copia guardada.
+  private map = new Map<string, { json: string; from: number }>();
+  private next = new Map<string, { json: string; from: number }>();
   hits = 0;
 
   begin() {
@@ -62,7 +64,7 @@ export class StmtCache {
     this.map = this.next;
   }
 
-  get(key: string): { stmt: Stmt; from: number } | undefined {
+  get(key: string): { json: string; from: number } | undefined {
     const v = this.map.get(key);
     if (v) this.next.set(key, v);
     return v;
@@ -70,14 +72,14 @@ export class StmtCache {
 
   set(key: string, stmt: Stmt, from: number) {
     // Copia: después de devolverla, body() le agrega el comentario final y las líneas en blanco.
-    this.next.set(key, { stmt: JSON.parse(JSON.stringify(stmt)) as Stmt, from });
+    this.next.set(key, { json: JSON.stringify(stmt), from });
   }
 }
 
-/** Clona `s` con IDs nuevos y los rangos desplazados en `delta`. */
-function relocate(s: Stmt, delta: number, newId: IdGen): Stmt {
+/** Clona la sentencia serializada con IDs nuevos y los rangos desplazados en `delta`. */
+function relocate(json: string, delta: number, newId: IdGen): Stmt {
   // JSON: el modelo son datos planos, y en V8 es bastante más rápido que structuredClone.
-  const c = JSON.parse(JSON.stringify(s)) as Stmt;
+  const c = JSON.parse(json) as Stmt;
   const visit = (x: Stmt) => {
     x.id = newId();
     if (x.range) x.range = { from: x.range.from + delta, to: x.range.to + delta };
@@ -326,7 +328,7 @@ class Converter {
     const hit = this.cache.get(key);
     if (hit) {
       this.cache.hits++;
-      return relocate(hit.stmt, n.startIndex - hit.from, this.newId);
+      return relocate(hit.json, n.startIndex - hit.from, this.newId);
     }
     const [errs, divs] = [this.errors.length, this.divergences.length];
     const s = this.convertStmt(n);
