@@ -79,7 +79,14 @@ const newId = () => `s${(++idSeq).toString(36)}`;
 /** Sub-parser para el código de los borradores (SPEC §2.5). */
 const snippet = (code: string) => parser.parse(code);
 /** Lo que asigna un bloque opaco, según su árbol de Tree-sitter (SPEC §1.3). */
-const opaqueBindings = (s: Stmt & { kind: 'opaque' }) => treeBindings(parser.parse(s.lines.join('\n')).rootNode);
+const opaqueBindings = (s: Stmt & { kind: 'opaque' }) => {
+  const tree = parser.parse(s.lines.join('\n'));
+  try {
+    return treeBindings(tree.rootNode);
+  } finally {
+    tree.delete(); // los árboles viven en la memoria del WASM
+  }
+};
 let scopes: ScopeInfo = analyzeScopes({ body: [] });
 /** Las cargas del workspace hechas por la sincronización no se re-sincronizan. */
 let rendering = false;

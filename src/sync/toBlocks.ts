@@ -217,8 +217,12 @@ class Converter {
     let body: Stmt[];
     if (this.snippet) {
       const tree = this.snippet(code);
-      const sub = new Converter(code, this.newId, this.snippet);
-      body = sub.body(tree.rootNode.namedChildren);
+      try {
+        const sub = new Converter(code, this.newId, this.snippet);
+        body = sub.body(tree.rootNode.namedChildren);
+      } finally {
+        tree.delete(); // los árboles viven en la memoria del WASM
+      }
     } else {
       body = [{ kind: 'opaque', lines, verbatim: lines.map(() => false), id: this.newId() }];
     }
