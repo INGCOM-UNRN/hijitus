@@ -64,6 +64,12 @@ Los nombres siguen el contrato de SPEC §1.2:
 - `src/app/format.ts`: `ruff format` con `@astral-sh/ruff-wasm-web`, cargado de forma diferida (~10 MB).
 - `src/app/memory.ts`: la vista de memoria (HTML más una capa SVG con las flechas, redibujada con `ResizeObserver`).
 - **Lienzo (§3.3):** el módulo lo crea `harness.py` (`_make_lienzo`). Las operaciones viajan como mensajes `draw` en lotes, que `protocol.validDrawOp` valida, y la UI las dibuja en `#lienzo`. Desvío consciente de la spec: no se transfiere un `OffscreenCanvas` al Worker, porque no presenta cuadros mientras el Worker está bloqueado en `Atomics.wait`, no sobrevive a un `terminate()` y no se puede pasar al `iframe` aislado. `esperar` y `time.sleep` usan `host.sleep` según el modo.
+- **turtle (§3.3):** `src/runtime/tortuga.py` es un subconjunto compatible con `turtle`, en Python puro. Recibe `draw` y `sleep`, así se prueba con CPython (`test/tortuga.test.ts`), y en el Worker se carga como `_hijitus_tortuga`.
+  - Dibuja con las operaciones del lienzo, más `poligono` (relleno), `fondo` y `tortuga`. `tortuga` es el cursor, que la UI dibuja en la capa `#lienzo-tortugas`.
+  - Anima con esperas según `speed()`. `speed(0)` y `tracer(0)` no esperan.
+  - No tiene eventos, sellos ni deshacer.
+- **Watchdog y esperas (§5):** antes de dormir (`esperar`, `time.sleep`, animación), el Worker avisa con un mensaje `sleep`. El host suspende el watchdog durante ese tiempo, porque dormir no es CPU continua. El límite se elige por sesión en la barra (`#watchdog`, en `sessionStorage`) y se aplica con `Runtime.watchdogSeconds`.
+- **Memoria (§5):** `src/runtime/memguard.ts` mide los Workers con `measureUserAgentSpecificMemory` (solo en Chromium con la página aislada). Si durante una ejecución crecen más de 1 GB desde la primera medición, el host reinicia el intérprete. Se puede inyectar la medición (`measureMemory`) para probarlo.
 - **v2:**
   - `try` es una sentencia compuesta (`kind: 'try'`, bloque `py_try`); `except*` sigue opaco.
   - `def` tiene `defaults` (sufijo de `params`, evaluados en el ámbito de afuera).

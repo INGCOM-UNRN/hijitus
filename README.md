@@ -37,6 +37,8 @@ Ya funciona:
   - `try/except/else/finally`, los valores por defecto de los parámetros y el operador ternario tienen bloque propio;
   - al depurar, el panel muestra los valores intermedios de cada subexpresión de la sentencia que está por ejecutarse. Si algo va a fallar, se ve antes de ejecutar.
 - **Módulo `lienzo`** para dibujar: `linea`, `rect`, `circulo`, `texto`, `limpiar` y `esperar(segundos)`. Tiene su categoría de bloques y una pestaña "Lienzo" que se actualiza en cada paso del depurador.
+- **`turtle` compatible** sobre el mismo lienzo: `forward`, `left`, `goto`, `circle`, `color`, `begin_fill`/`end_fill`, `write`, `speed`, `Screen().bgcolor`… con la tortuga visible y animada, y su propia categoría de bloques. No incluye eventos (`onclick`, `onkey`).
+- **Límites de ejecución (§5):** el watchdog corta un programa que corre sin parar (por defecto 10 s, configurable en la barra para la sesión; no cuenta la espera de `input()` ni las pausas). En Chromium, si la memoria del intérprete crece de forma anómala, se reinicia.
 - **Ejecutar y depurar** en Pyodide, dentro de un Worker:
   - consola con `input()` interactivo;
   - Paso, Entrar y Salir (F10, F11, Shift+F11), con una pausa extra al retornar de una función que muestra el valor devuelto;
