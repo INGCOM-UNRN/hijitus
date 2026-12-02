@@ -7,7 +7,7 @@
 import * as Blockly from 'blockly/core';
 import { EditorView, keymap } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
-import { python } from '@codemirror/lang-python';
+import { python } from '../app/pylang';
 import { basicSetup } from 'codemirror';
 import { accessibleDark } from '../app/darktheme.js';
 import { tokenizeLine } from './pytokens.js';

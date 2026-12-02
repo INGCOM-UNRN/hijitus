@@ -12,7 +12,7 @@
 import * as Blockly from 'blockly/core';
 import * as Es from 'blockly/msg/es';
 import { EditorView, basicSetup } from 'codemirror';
-import { python } from '@codemirror/lang-python';
+import { python } from './pylang';
 import { Annotation, Compartment, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, type DecorationSet } from '@codemirror/view';
