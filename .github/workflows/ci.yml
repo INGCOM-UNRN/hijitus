@@ -39,7 +39,31 @@ jobs:
       - name: Servidor local
         run: uv run pytest
 
-      - name: Pruebas de punta a punta (matriz de modos)
+      - name: Pruebas de punta a punta en Chrome (matriz de modos)
         run: npm run test:e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
+
+  # §6.2: Chrome/Edge, Firefox y Safari. WebKit es el motor de Safari.
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          npm ci
+          uv sync
+          npx playwright-core install --with-deps ${{ matrix.browser }}
+      - name: Pruebas de punta a punta en ${{ matrix.browser }}
+        run: npm run test:e2e
+        env:
+          BROWSER: ${{ matrix.browser }}

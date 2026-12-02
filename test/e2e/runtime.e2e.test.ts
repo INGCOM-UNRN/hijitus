@@ -2,8 +2,9 @@
  * F0(b): pausa con Atomics.wait + sys.monitoring en Pyodide (SPEC §7.1, §4).
  * Maneja el runtime a través de `window.__hijitus.runtime` (solo en desarrollo).
  */
+import { launchBrowser, BROWSER } from './browser.js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import { type Browser, type Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;
@@ -14,7 +15,7 @@ const errors: string[] = [];
 beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  browser = await launchBrowser();
   page = await browser.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(server.resolvedUrls!.local[0]!);

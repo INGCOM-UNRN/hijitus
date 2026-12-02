@@ -2,8 +2,9 @@
  * Prueba de punta a punta en un navegador sin interfaz (SPEC §6.3).
  * Requiere Chrome instalado (o CHROME_PATH). Captura en E2E_SCREENSHOT.
  */
+import { launchBrowser, BROWSER } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import { type Browser, type Page } from 'playwright-core';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type ViteDevServer } from 'vite';
 
@@ -32,9 +33,16 @@ beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
   const url = server.resolvedUrls!.local[0]!;
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  browser = await launchBrowser();
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-  page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    // Ruido esperado: la detección de entorno de Pyodide (isClassicWorker) prueba
+    // importScripts("data:text/javascript,"); en el iframe aislado la CSP lo
+    // bloquea (Pyodide sigue con import()) y Firefox lo informa en la consola.
+    if (m.text().includes('data:text/javascript,') && m.text().includes('Content-Security-Policy')) return;
+    consoleErrors.push(m.text());
+  });
   page.on('pageerror', (e) => consoleErrors.push(String(e)));
   page.on('response', (r) => r.status() >= 400 && consoleErrors.push(`HTTP ${r.status()} ${r.url()}`));
   await page.goto(url);

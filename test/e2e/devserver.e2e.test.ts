@@ -3,9 +3,10 @@
  * con COOP/COEP y CORS queda en Modo A y puede ejecutar archivos externos en
  * el iframe aislado (SPEC §3.2, §5).
  */
+import { launchBrowser, BROWSER } from './browser.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser } from 'playwright-core';
+import { type Browser } from 'playwright-core';
 import { build } from 'vite';
 
 let proc: ChildProcess;
@@ -30,7 +31,7 @@ beforeAll(async () => {
     });
     proc.on('exit', (c) => rej(new Error(`hijitus-serve terminó (${c}): ${out}`)));
   });
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  browser = await launchBrowser();
 }, 180_000);
 
 afterAll(async () => {

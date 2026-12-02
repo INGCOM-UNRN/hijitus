@@ -4,11 +4,12 @@
  * y, tras una recarga, la página queda aislada en Modo A; además cachea
  * Pyodide para las visitas siguientes (§6.1).
  */
+import { launchBrowser, BROWSER } from './browser.js';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser } from 'playwright-core';
+import { type Browser } from 'playwright-core';
 import { build } from 'vite';
 
 const DIST = path.resolve('dist');
@@ -48,7 +49,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const addr = server.address() as { port: number };
   url = `http://127.0.0.1:${addr.port}/`;
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  browser = await launchBrowser();
 }, 180_000);
 
 afterAll(async () => {

@@ -1,8 +1,9 @@
 /**
  * Ejecución y depuración desde la interfaz (SPEC §4, §6.2).
  */
+import { launchBrowser, BROWSER } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import { type Browser, type Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;
@@ -24,7 +25,7 @@ const blockTypes = () => page.evaluate(() => (window as any).__hijitus.ws.getAll
 beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  browser = await launchBrowser();
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(server.resolvedUrls!.local[0]!);

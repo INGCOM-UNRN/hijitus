@@ -2,8 +2,9 @@
  * F0(c): Modos B y C, sin aislamiento entre orígenes (SPEC §3.2, §7.1).
  * El servidor de Vite corre con HIJITUS_NO_COI=1 (sin COOP/COEP).
  */
+import { launchBrowser, BROWSER } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
+import { type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;
@@ -15,7 +16,7 @@ beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
   url = server.resolvedUrls!.local[0]!;
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  browser = await launchBrowser();
 }, 120_000);
 
 afterAll(async () => {

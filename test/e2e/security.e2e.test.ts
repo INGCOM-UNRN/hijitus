@@ -3,8 +3,9 @@
  * ruta indirecta no puede leer IndexedDB ni hacer fetch fuera del origen
  * estático cuando corre en el iframe aislado.
  */
+import { launchBrowser, BROWSER } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import { type Browser, type Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;
@@ -15,7 +16,7 @@ const errors: string[] = [];
 beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+  browser = await launchBrowser();
   page = await browser.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => process.env.DEBUG_E2E && process.stdout.write(`[${m.type()}] ${m.text()}\n`));
@@ -45,17 +46,23 @@ try:
     r.append("idb:abierta")
 except Exception as e:
     r.append("idb:bloqueada")
+print(" ".join(r))
+`;
+
+/** Sonda de red (solo en el iframe: afuera, según el entorno, puede quedar colgada). */
+const NET = `
+import importlib
+js = importlib.import_module("js")
 try:
     x = js.XMLHttpRequest.new()
     x.open("GET", "https://example.com/", False)
     x.send()
-    r.append("red:" + str(x.status))
+    print("red:" + str(x.status))
 except Exception as e:
-    r.append("red:bloqueada")
-print(" ".join(r))
+    print("red:bloqueada")
 `;
 
-async function runIn(opts: object): Promise<{ out: string; env: string; status: string }> {
+async function runIn(opts: object, program = ATTACK): Promise<{ out: string; env: string; status: string }> {
   return page.evaluate(
     async ([code, o]) => {
       const { Runtime } = (window as any).__hijitus.runtime;
@@ -70,7 +77,7 @@ async function runIn(opts: object): Promise<{ out: string; env: string; status: 
       );
       return { out: out.trim(), env: rt.env, status };
     },
-    [ATTACK, opts] as const,
+    [program, opts] as const,
   );
 }
 
@@ -86,7 +93,8 @@ describe('aislamiento de entregas de terceros', () => {
     console.log(`iframe aislado en Modo ${r.env}: ${r.out}`);
     expect(r.status).toBe('ok');
     expect(r.out).toContain('idb:bloqueada');
-    expect(r.out).toContain('red:bloqueada');
+    const net = await runIn({ sandbox: true }, NET);
+    expect(net.out).toBe('red:bloqueada');
     expect(errors).toEqual([]);
   });
 });
