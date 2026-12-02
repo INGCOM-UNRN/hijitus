@@ -76,3 +76,37 @@ def test_wasm_y_cache_inmutable(site: Path):
         assert h["Cache-Control"] == "no-cache"
     finally:
         srv.shutdown()
+
+
+def test_limite_de_ancho_de_banda(site: Path):
+    (site / "pyodide" / "grande.bin").write_bytes(b"x" * 250_000)  # 2 Mbit
+    srv = make_server(site, "127.0.0.1", 0, quiet=True, limit_mbps=10)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        import time
+
+        t0 = time.monotonic()
+        _, _, body = get(f"http://127.0.0.1:{srv.server_address[1]}/pyodide/grande.bin")
+        elapsed = time.monotonic() - t0
+        assert len(body) == 250_000
+        # 2 Mbit a 10 Mbps ≈ 0,2 s.
+        assert 0.15 <= elapsed < 1.0
+    finally:
+        srv.shutdown()
+
+
+def test_gzip(site: Path):
+    import gzip as gz
+
+    srv, base = serve(site)
+    try:
+        req = urllib.request.Request(base + "/assets/app-abc123.js", headers={"Accept-Encoding": "gzip"})
+        with _opener.open(req) as r:
+            assert r.headers["Content-Encoding"] == "gzip"
+            assert gz.decompress(r.read()) == b"console.log(1)"
+        # Sin Accept-Encoding: sin comprimir.
+        _, h, body = get(base + "/assets/app-abc123.js")
+        assert h.get("Content-Encoding") is None and body == b"console.log(1)"
+    finally:
+        srv.shutdown()
