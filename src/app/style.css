@@ -14,6 +14,8 @@
   --badge-bg: #fff4d6;
   --badge-border: #f0d58a;
   --breakpoint: #d32f2f;
+  --go: #1a7f37;
+  --step: #1a5aa8;
 }
 
 /* Tema oscuro (SPEC §6.2: contraste WCAG AA en ambos temas). */
@@ -33,6 +35,8 @@
   --badge-bg: #3a2f12;
   --badge-border: #7a6122;
   --breakpoint: #ff6e6e;
+  --go: #57d364;
+  --step: #61afef;
   font-family: system-ui, sans-serif;
 }
 * {
@@ -50,6 +54,7 @@ body {
   grid-template-rows: auto 1fr auto;
 }
 header {
+  min-width: 0;
   display: flex;
   align-items: baseline;
   gap: 1rem;
@@ -63,6 +68,22 @@ header h1 {
 .phase {
   color: var(--muted);
   font-size: 0.85rem;
+  /* Cede espacio a la barra: los botones no se parten en dos líneas. */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+header button,
+header label,
+header .button,
+header .mode {
+  white-space: nowrap;
+}
+.run,
+.actions {
+  flex: none;
 }
 main {
   display: grid;
@@ -141,6 +162,71 @@ main {
 .run button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+.run button:not(:disabled):hover {
+  background: var(--button-hover);
+}
+/* Botones con ícono (control del depurador). */
+.run button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.run .ico {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.run .ico path:only-child,
+.run .ico .fill {
+  fill: currentColor;
+  stroke: none;
+}
+.run .ico-go .ico {
+  color: var(--go);
+}
+.run .ico-step .ico {
+  color: var(--step);
+}
+.run .ico-stop .ico {
+  color: var(--breakpoint);
+}
+#btn-run .ico-continue,
+#btn-run.paused .ico-play {
+  display: none;
+}
+#btn-run.paused .ico-continue {
+  display: block;
+}
+.run .dbg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.run .dbg button {
+  border: none;
+  border-radius: 0;
+  padding: 0.25rem 0.45rem;
+}
+.run .dbg button + button {
+  border-left: 1px solid var(--border);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .run .limit {
   font-size: 0.8rem;
