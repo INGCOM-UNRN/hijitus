@@ -44,10 +44,11 @@ Ya funciona:
   - consola con `input()` interactivo;
   - Paso, Entrar y Salir (F10, F11, Shift+F11), con una pausa extra al retornar de una función que muestra el valor devuelto;
   - breakpoints desde el margen;
-  - la sentencia activa se resalta en el texto y en los bloques, con ambas vistas en solo lectura durante la sesión;
+  - la sentencia activa se resalta en el texto y en los bloques. Las dos vistas siguen editables durante la sesión: lo que corre es la versión de cuando empezó, y el resaltado sigue a la sentencia aunque el texto cambie;
+  - los controles del depurador son botones con ícono (Continuar, Paso, Entrar, Salir, Terminar), con el atajo en el tooltip;
   - inspector de variables que marca cuando dos nombres apuntan al mismo objeto;
   - errores con la subexpresión exacta resaltada y una explicación en español, con el mensaje original de Python debajo;
-  - Terminar y editar (Shift+F5), que corta incluso un bucle infinito.
+  - Terminar (Shift+F5), que corta incluso un bucle infinito.
   - Al depurar, pausa donde se lanza una excepción que nadie atrapa, para mirar las variables antes de que el programa termine.
   - Breakpoints también desde el menú contextual del bloque.
 

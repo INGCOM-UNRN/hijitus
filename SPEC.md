@@ -229,7 +229,8 @@ El código del alumno se compila con nombre de archivo `<alumno>` y todo filtro 
 
 ### 4.4 Edición y breakpoints
 
-- Durante una sesión, ambas vistas quedan en solo lectura. Un botón "Terminar y editar" corta la sesión.
+- Durante una sesión, el texto y los bloques siguen editables. Lo que corre es la versión del programa de cuando empezó la sesión: las posiciones de cada pausa se calculan sobre ese texto congelado (§4.3) y se trasladan al texto actual con las ediciones hechas desde entonces. La primera edición de la sesión avisa en la consola que los cambios valen desde la próxima ejecución. El botón "Terminar" corta la sesión.
+- Los controles del depurador (continuar, paso, entrar, salir, terminar) son botones con ícono, con su nombre y su atajo en el tooltip.
 - Un breakpoint se guarda como rango de CodeMirror (se desplaza solo con las ediciones) y como ID de bloque (estable por §2.4). Se puede poner desde el margen del texto o desde el menú contextual del bloque; se ve en ambos.
 
 ### 4.5 Protocolo entre hilos
