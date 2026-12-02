@@ -1,20 +1,22 @@
 /**
  * Ejecución y depuración en la interfaz (SPEC §4, §6.2).
  *
- * - Durante una sesión, ambas vistas quedan en solo lectura; "Terminar y
- *   editar" la corta (§4.4).
- * - La sentencia activa se resalta en el texto y en los bloques usando el
- *   mapa de posiciones, congelado al empezar (§4.3).
+ * - Durante una sesión se puede seguir editando el texto y los bloques
+ *   (desvío de §4.4, pedido del proyecto). Lo que corre es la versión de
+ *   cuando empezó; las posiciones de cada pausa se calculan sobre ese texto
+ *   congelado (§4.3) y se trasladan al actual con los cambios hechos desde
+ *   entonces.
  * - `RUN` se niega a ejecutar si hay huecos `___` (§2.5).
  */
 import * as Blockly from 'blockly/core';
+import { ChangeSet } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
 import { Cmd, type DrawOp, type Frame, type PyPos, type RunMode, type Subexpr, type Value } from '../runtime/protocol.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import type { Runtime } from '../runtime/host.js';
-import { breakpointLines, markActive, markError, markSubexpr, setReadOnly } from './debugui.js';
+import { breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
 import { renderMemory } from './memory.js';
 
 /** Líneas que conserva la consola (§4.9). */
@@ -31,8 +33,6 @@ export interface RunnerDeps {
   model(): Module;
   /** Avisa cambios de estado (para habilitar botones). */
   onState(s: RunState): void;
-  /** Mientras corre, la sincronización desde los bloques no debe actuar. */
-  setLocked(on: boolean): void;
 }
 
 /** ¿Hay huecos `___` en código que se ejecuta? (los borradores no cuentan) */
@@ -44,6 +44,8 @@ function hasHole(m: Module): boolean {
 export class Runner {
   private state: RunState;
   private frozenText = '';
+  /** Cambios al texto desde que empezó la sesión (null: no hay sesión). */
+  private edits: ChangeSet | null = null;
   private frozenModel: Module = { body: [] };
   private starts: number[] = [];
   private highlighted: Blockly.BlockSvg | null = null;
@@ -171,6 +173,31 @@ export class Runner {
     this.rt.start(this.frozenText, mode, breakpointLines(this.d.view.state), undefined, inputs);
   }
 
+  /** Cambios al texto (desde cualquiera de las dos vistas) durante una sesión. */
+  noteChanges(changes: ChangeSet) {
+    if (!this.edits || changes.empty) return;
+    const first = this.edits.empty;
+    this.edits = this.edits.compose(changes);
+    if (first)
+      this.print(
+        '\n(Editaste el programa: lo que corre es la versión de cuando empezaste. Los cambios valen desde la próxima ejecución.)\n',
+        'note',
+      );
+  }
+
+  /** ¿El texto cambió desde que empezó la sesión? */
+  get edited(): boolean {
+    return !!this.edits && !this.edits.empty;
+  }
+
+  /** Traslada un rango del texto congelado al actual (null si se borró). */
+  private toCurrent(r: { from: number; to: number }): { from: number; to: number } | null {
+    if (!this.edits || this.edits.empty) return r;
+    const from = this.edits.mapPos(r.from, 1);
+    const to = this.edits.mapPos(r.to, -1);
+    return from < to ? { from, to } : null;
+  }
+
   command(cmd: (typeof Cmd)[keyof typeof Cmd]) {
     if (this.state !== 'paused') return;
     this.set('running');
@@ -182,9 +209,7 @@ export class Runner {
   }
 
   private lock(on: boolean) {
-    setReadOnly(this.d.view, on);
-    this.d.ws.setIsReadOnly(on);
-    this.d.setLocked(on);
+    this.edits = on ? ChangeSet.empty(this.frozenText.length) : null;
     document.body.classList.toggle('session', on);
   }
 
@@ -222,7 +247,7 @@ export class Runner {
               (why ? `${why}\n` : ''),
             'explain',
           );
-          markError(this.d.view, pyPosToRange(this.frozenText, this.starts, e.pos));
+          markError(this.d.view, this.toCurrent(pyPosToRange(this.frozenText, this.starts, e.pos)));
         }
         break;
       case 'watchdog':
@@ -257,8 +282,9 @@ export class Runner {
   private showPosition(p: PyPos) {
     const { stmt, range } = this.stmtFor(p);
     this.unhighlightBlock();
-    markActive(this.d.view, stmt?.range ? highlightRange(this.frozenText, stmt, range.from) : range);
-    const b = stmt ? (this.d.ws.getBlockById(stmt.id) as Blockly.BlockSvg | null) : null;
+    const mark = this.toCurrent(stmt?.range ? highlightRange(this.frozenText, stmt, range.from) : range);
+    markActive(this.d.view, mark);
+    const b = this.blockFor(stmt, mark);
     if (b) {
       this.highlightBlock(b);
       this.d.ws.centerOnBlock(b.id);
@@ -290,6 +316,17 @@ export class Runner {
     this.headerMark = rect;
   }
 
+  /**
+   * Bloque de una sentencia del texto congelado. Si no se editó, conserva su
+   * ID (§2.4); si no, se busca la sentencia que hoy está en esa posición.
+   */
+  private blockFor(stmt: Stmt | null, at: { from: number } | null): Blockly.BlockSvg | null {
+    const byId = stmt ? (this.d.ws.getBlockById(stmt.id) as Blockly.BlockSvg | null) : null;
+    if (byId || !this.edited || !at) return byId;
+    const now = stmtAt(this.d.model(), at.from);
+    return now ? (this.d.ws.getBlockById(now.id) as Blockly.BlockSvg | null) : null;
+  }
+
   private unhighlightBlock() {
     this.highlighted?.setHighlighted(false);
     this.highlighted = null;
@@ -312,8 +349,9 @@ export class Runner {
     if (!err.pos) return;
     const { stmt, range } = this.stmtFor(err.pos);
     // La subexpresión exacta que falló (PEP 657).
-    markError(this.d.view, range);
-    const b = stmt ? (this.d.ws.getBlockById(stmt.id) as Blockly.BlockSvg | null) : null;
+    const mark = this.toCurrent(range);
+    markError(this.d.view, mark);
+    const b = this.blockFor(stmt, mark);
     if (b) {
       // setSelected (no select()): deselecciona el bloque anterior.
       Blockly.common.setSelected(b);
@@ -494,7 +532,7 @@ export class Runner {
       const value = s.error ? `✗ ${s.error}` : s.pending ? '(tiene una llamada: se calcula al ejecutar)' : s.value ? fmt(s.value) : '';
       r.textContent = `${s.text} → ${value}`;
       const range = pyPosToRange(this.frozenText, this.starts, s.pos);
-      r.addEventListener('mouseenter', () => markSubexpr(this.d.view, range));
+      r.addEventListener('mouseenter', () => markSubexpr(this.d.view, this.toCurrent(range)));
       r.addEventListener('mouseleave', () => markSubexpr(this.d.view, null));
       box.append(r);
     }

@@ -1,7 +1,7 @@
 /**
  * Piezas de CodeMirror para la ejecución y la depuración (SPEC §4.2, §4.4).
  */
-import { Compartment, EditorState, RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
+import { EditorState, RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, gutter, type DecorationSet } from '@codemirror/view';
 import type { Range } from '../sync/model.js';
 
@@ -75,15 +75,6 @@ export function breakpointLines(state: EditorState): number[] {
 
 export function setBreakpoint(view: EditorView, line: number, on = true) {
   view.dispatch({ effects: toggleBreakpoint.of({ pos: view.state.doc.line(line).from, on }) });
-}
-
-// ------------------------------------------------------------------ solo lectura
-
-const ro = new Compartment();
-export const readOnlyExtension: Extension = ro.of([]);
-
-export function setReadOnly(view: EditorView, on: boolean) {
-  view.dispatch({ effects: ro.reconfigure(on ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []) });
 }
 
 // ------------------------------------------------------------------ resaltado

@@ -51,13 +51,15 @@ describe('ejecución desde la interfaz', () => {
     expect(await consoleText()).toBe('¿Cuántos? 2\nhola 0\nhola 1\n');
   });
 
-  it('Depurar con F10/F11: resalta la sentencia en el texto y en los bloques, en solo lectura', async () => {
+  it('Depurar con F10/F11: resalta la sentencia en el texto y en los bloques', async () => {
     await setText('def doble(x):\n    return x * 2\n\na = 1\nb = doble(a)\nprint(b)\n');
     await page.waitForTimeout(400);
     await page.click('#btn-debug');
     await paused();
     expect(await activeText()).toEqual(['def doble(x):']);
-    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(true);
+    // Las dos vistas siguen editables durante la sesión.
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
+    expect(await page.locator('#text .cm-content').getAttribute('contenteditable')).toBe('true');
     await page.keyboard.press('F10');
     await paused();
     expect(await activeText()).toEqual(['a = 1']);
@@ -77,6 +79,42 @@ describe('ejecución desde la interfaz', () => {
     await idle();
     expect(await consoleText()).toBe('2\n');
     expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
+  });
+
+  it('en pausa se edita el texto y los bloques; las pausas siguen en su lugar y corre la versión de cuando empezó', async () => {
+    await setText('a = 1\nb = 2\nprint(a + b)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    expect(await activeText()).toEqual(['a = 1']);
+    // En el texto: una línea nueva al principio, como la escribe el alumno.
+    // (keyboard.type de Playwright no llega a CodeMirror con EditContext en Chrome headless.)
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, insert: '# nota\n' }, userEvent: 'input.type' });
+    });
+    await page.waitForTimeout(500);
+    expect(await consoleText()).toContain('Editaste el programa');
+    await page.keyboard.press('F10');
+    await paused();
+    // La pausa se trasladó al texto actual.
+    expect(await activeText()).toEqual(['b = 2']);
+    expect(await page.locator('#blocks .blocklySelected').count()).toBe(1);
+    // Desde los bloques: el 2 pasa a 5.
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      ws.getAllBlocks(false).find((b: any) => b.type === 'py_number' && b.getFieldValue('RAW') === '2').setFieldValue('5', 'RAW');
+    });
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toBe('# nota\na = 1\nb = 5\nprint(a + b)\n');
+    await page.keyboard.press('F10');
+    await paused();
+    expect(await activeText()).toEqual(['print(a + b)']);
+    await page.keyboard.press('F5');
+    await idle();
+    // Corrió la versión de cuando empezó la sesión.
+    expect((await consoleText()).trim().split('\n').at(-1)).toBe('3');
+    expect(errors).toEqual([]);
   });
 
   it('en una cabecera de bucle se resalta solo la cabecera del bloque (§4.2)', async () => {
@@ -281,7 +319,7 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('.cm-run-error').allInnerTexts()).toEqual(['___']);
   });
 
-  it('Terminar y editar corta un bucle infinito y vuelve a habilitar la edición', async () => {
+  it('Terminar corta un bucle infinito', async () => {
     await setText('while True:\n    pass\n');
     await page.waitForTimeout(400);
     await page.click('#btn-run');

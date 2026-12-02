@@ -14,7 +14,7 @@ import * as Es from 'blockly/msg/es';
 import { EditorView, basicSetup } from 'codemirror';
 import { python } from './pylang';
 import { hasReserved, RESERVED_MESSAGE, reservedHoles } from './reserved';
-import { Annotation, Compartment, StateEffect, StateField, Transaction, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, StateEffect, StateField, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 import { redo, undo } from '@codemirror/commands';
@@ -31,7 +31,7 @@ import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLi
 import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { Storage } from './storage.js';
 import { formatPython } from './format.js';
-import { breakpointGutter, breakpointLines, changesBreakpoints, readOnlyExtension, runMarks, setBreakpoint } from './debugui.js';
+import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import { Runner, type RunState } from './run.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
@@ -137,8 +137,12 @@ const marks = StateField.define<DecorationSet>({
 /** `___` escrito a mano: aviso de identificador reservado (§2.5). */
 const reserved = reservedHoles((tr) => tr.annotation(fromBlocks) === true);
 
+/** Aviso de cambios del texto para la sesión de depuración (se conecta al crear el Runner). */
+let onDocChange: ((changes: ChangeSet) => void) | null = null;
+
 const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.docChanged) scheduleSave();
+  if (u.docChanged) onDocChange?.(u.changes);
   if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) {
     lastEditAt = performance.now();
     clearTimeout(textTimer);
@@ -173,7 +177,6 @@ const view = new EditorView({
     marks,
     reserved,
     runMarks,
-    readOnlyExtension,
     syncFromEditor,
     editorTheme.of(theme === 'dark' ? accessibleDark : []),
   ],
@@ -287,7 +290,7 @@ let blocksScheduled = false;
  * con un temporizador.
  */
 function scheduleBlocksToText() {
-  if (sessionLocked || blocksScheduled) return;
+  if (blocksScheduled) return;
   blocksScheduled = true;
   queueMicrotask(() => {
     blocksScheduled = false;
@@ -438,7 +441,7 @@ function scheduleCacheWarmup() {
   const idle = (window as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
   const run = () => {
     warmupHandle = undefined;
-    if (dirtyTops === 'all' && !sessionLocked && !ws.isDragging()) workspaceModel();
+    if (dirtyTops === 'all' && !ws.isDragging()) workspaceModel();
   };
   if (warmupHandle !== undefined) return;
   warmupHandle = idle ? idle(run, { timeout: 1000 }) : window.setTimeout(run, 200);
@@ -824,10 +827,14 @@ const buttons = {
   stop: document.getElementById('btn-stop') as HTMLButtonElement,
 };
 const modeLabel = document.getElementById('run-mode')!;
+const runLabel = buttons.run.querySelector('.lbl')!;
 
 function onRunState(s: RunState) {
   buttons.run.disabled = !(s === 'idle' || s === 'paused');
-  buttons.run.textContent = s === 'paused' ? '▶ Continuar' : '▶ Ejecutar';
+  // En pausa, el mismo botón continúa (F5), como en VS Code.
+  buttons.run.classList.toggle('paused', s === 'paused');
+  runLabel.textContent = s === 'paused' ? 'Continuar' : 'Ejecutar';
+  buttons.run.title = s === 'paused' ? 'Continuar hasta el próximo breakpoint (F5)' : 'Ejecutar (F5)';
   buttons.debug.disabled = s !== 'idle';
   for (const b of [buttons.over, buttons.into, buttons.out]) b.disabled = s !== 'paused';
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
@@ -868,11 +875,9 @@ runner = new Runner({
   runtime: runtimePromise,
   model: currentModel,
   onState: onRunState,
-  setLocked: (on) => {
-    sessionLocked = on;
-  },
 });
-let sessionLocked = false;
+// Durante una sesión se sigue editando: el Runner traslada sus posiciones con estos cambios.
+onDocChange = (changes) => runner?.noteChanges(changes);
 
 const r = runner;
 const continueOrRun = () => (r.current === 'paused' ? r.command(Cmd.CONTINUE) : r.start('run'));
@@ -925,7 +930,6 @@ document.getElementById('open')!.addEventListener('change', async (e) => {
 
 const formatButton = document.getElementById('format') as HTMLButtonElement;
 formatButton.addEventListener('click', async () => {
-  if (sessionLocked) return;
   const text = view.state.doc.toString();
   formatButton.disabled = true;
   const prev = formatButton.textContent;
