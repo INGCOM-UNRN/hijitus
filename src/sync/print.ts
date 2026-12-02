@@ -17,9 +17,12 @@ import { indentAt } from './patch.js';
 /** Sentencias del último parseo, por ID. */
 export type Parsed = Map<string, Stmt>;
 
-/** Índice por ID de una copia del modelo parseado (inmune a ediciones posteriores). */
-export function indexParsed(model: Module): Parsed {
-  const m = structuredClone(model);
+/**
+ * Índice por ID del modelo parseado. Invariante: el modelo parseado no se
+ * modifica después de indexarse (toda edición trabaja sobre el modelo leído
+ * del lienzo, o sobre uno nuevo antes de indexarlo); por eso no se copia.
+ */
+export function indexParsed(m: Module): Parsed {
   const out: Parsed = new Map();
   const visit = (b: Stmt[]) =>
     b.forEach((s) => {
@@ -101,11 +104,13 @@ class Printer {
   constructor(
     private readonly src: string,
     private readonly parsed: Parsed,
+    private readonly trusted?: Set<string>,
   ) {}
 
   private clean(s: Stmt): boolean {
     const p = this.parsed.get(s.id);
-    return !!p && !!s.range && !!p.range && p.range.from === s.range.from && sameTree(s, p);
+    if (!p || !s.range || !p.range || p.range.from !== s.range.from) return false;
+    return this.trusted?.has(s.id) || sameTree(s, p);
   }
 
   /** Separador entre `prev` y `s`: el original si eran vecinos en el texto. */
@@ -278,8 +283,12 @@ class Printer {
 }
 
 /** Texto del workspace `mod`, reutilizando `src` para lo que no cambió. */
-export function printModule(mod: Module, src: string, parsed: Parsed): string {
-  const p = new Printer(src, parsed);
+/**
+ * `trusted`: IDs de sentencias que se sabe que no cambiaron desde el último
+ * parseo (sus bloques no se tocaron); se dan por limpias sin compararlas.
+ */
+export function printModule(mod: Module, src: string, parsed: Parsed, trusted?: Set<string>): string {
+  const p = new Printer(src, parsed, trusted);
   p.body(mod.body, '', true);
   return p.finish(mod);
 }

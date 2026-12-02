@@ -143,15 +143,20 @@ export function indentationIssues(text: string): SyntaxIssue[] {
   return issues;
 }
 
-function nodeIssues(root: Node): SyntaxIssue[] {
+function nodeIssues(root: Node, text: string): SyntaxIssue[] {
   const out: SyntaxIssue[] = [];
-  for (const n of root.descendantsOfType(['print_statement', 'exec_statement'])) {
+  // Filtro previo sobre el texto: recorrer el árbol entero en cada sincronización
+  // es caro (§6.1) y estos casos son raros. Un falso positivo solo hace el recorrido.
+  const maybePrint = /\b(?:print|exec)[ \t]+[^ \t(=.,)\]\n#]/.test(text);
+  const maybeZero = /(?:^|[^\w.])0[0-9_]*[1-9]/.test(text);
+  if (!maybePrint && !maybeZero) return out;
+  for (const n of maybePrint ? root.descendantsOfType(['print_statement', 'exec_statement']) : []) {
     out.push({
       range: { from: n.startIndex, to: n.endIndex },
       message: `En Python 3, ${n.type === 'print_statement' ? 'print' : 'exec'} es una función: van paréntesis, por ejemplo print("hola").`,
     });
   }
-  for (const n of root.descendantsOfType('integer')) {
+  for (const n of maybeZero ? root.descendantsOfType('integer') : []) {
     if (/^0[0-9_]*[1-9]/.test(n.text)) {
       out.push({
         range: { from: n.startIndex, to: n.endIndex },
@@ -164,5 +169,5 @@ function nodeIssues(root: Node): SyntaxIssue[] {
 
 /** Errores de sintaxis que Tree-sitter no marca, en orden de aparición. */
 export function extraSyntaxIssues(tree: Tree, text: string): SyntaxIssue[] {
-  return [...indentationIssues(text), ...nodeIssues(tree.rootNode)].sort((a, b) => a.range.from - b.range.from);
+  return [...indentationIssues(text), ...nodeIssues(tree.rootNode, text)].sort((a, b) => a.range.from - b.range.from);
 }

@@ -41,6 +41,52 @@ export interface ToBlocksResult {
 
 export type IdGen = () => string;
 
+/**
+ * Memo de la conversión por sentencia (SPEC §6.1). La conversión de una
+ * sentencia depende solo de su texto y de la sangría de su línea; las que no
+ * cambiaron se clonan del resultado anterior con IDs nuevos (después la
+ * reconciliación les devuelve los suyos) y rangos desplazados. Guarda solo lo
+ * usado en la última conversión.
+ */
+export class StmtCache {
+  private map = new Map<string, { stmt: Stmt; from: number }>();
+  private next = new Map<string, { stmt: Stmt; from: number }>();
+  hits = 0;
+
+  begin() {
+    this.next = new Map();
+    this.hits = 0;
+  }
+
+  end() {
+    this.map = this.next;
+  }
+
+  get(key: string): { stmt: Stmt; from: number } | undefined {
+    const v = this.map.get(key);
+    if (v) this.next.set(key, v);
+    return v;
+  }
+
+  set(key: string, stmt: Stmt, from: number) {
+    // Copia: después de devolverla, body() le agrega el comentario final y las líneas en blanco.
+    this.next.set(key, { stmt: JSON.parse(JSON.stringify(stmt)) as Stmt, from });
+  }
+}
+
+/** Clona `s` con IDs nuevos y los rangos desplazados en `delta`. */
+function relocate(s: Stmt, delta: number, newId: IdGen): Stmt {
+  // JSON: el modelo son datos planos, y en V8 es bastante más rápido que structuredClone.
+  const c = JSON.parse(JSON.stringify(s)) as Stmt;
+  const visit = (x: Stmt) => {
+    x.id = newId();
+    if (x.range) x.range = { from: x.range.from + delta, to: x.range.to + delta };
+    childBodies(x).forEach((b) => b.forEach(visit));
+  };
+  visit(c);
+  return c;
+}
+
 /** Parser para el código de los borradores (sin él, quedan como un bloque opaco). */
 export type SnippetParser = (code: string) => Tree;
 
@@ -150,6 +196,7 @@ class Converter {
     private readonly text: string,
     private readonly newId: IdGen,
     private readonly snippet?: SnippetParser,
+    private readonly cache?: StmtCache,
   ) {}
 
   // ---------- Contenedores de sentencias ----------
@@ -271,6 +318,22 @@ class Converter {
   // ---------- Sentencias ----------
 
   stmt(n: Node): Stmt {
+    if (!this.cache) return this.convertStmt(n);
+    const lineStart = this.text.lastIndexOf('\n', n.startIndex - 1) + 1;
+    const key = `${this.text.slice(lineStart, n.startIndex)}\u0000${n.type}\u0000${n.text}`;
+    const hit = this.cache.get(key);
+    if (hit) {
+      this.cache.hits++;
+      return relocate(hit.stmt, n.startIndex - hit.from, this.newId);
+    }
+    const [errs, divs] = [this.errors.length, this.divergences.length];
+    const s = this.convertStmt(n);
+    // Con errores o divergencias no se cachea: esos se reportan en cada conversión.
+    if (this.errors.length === errs && this.divergences.length === divs) this.cache.set(key, s, n.startIndex);
+    return s;
+  }
+
+  private convertStmt(n: Node): Stmt {
     const range = rangeOf(n);
     if (n.hasError || n.isMissing) this.errors.push(range);
     const outer = this.inner;
@@ -842,9 +905,17 @@ function withHeader(b: StmtBody, header: string | undefined): StmtBody {
   return header === undefined ? b : Object.assign(b, { trailing: header });
 }
 
-export function toBlocks(tree: Tree, text: string, newId: IdGen = defaultIdGen(), snippet?: SnippetParser): ToBlocksResult {
-  const conv = new Converter(text, newId, snippet);
+export function toBlocks(
+  tree: Tree,
+  text: string,
+  newId: IdGen = defaultIdGen(),
+  snippet?: SnippetParser,
+  cache?: StmtCache,
+): ToBlocksResult {
+  cache?.begin();
+  const conv = new Converter(text, newId, snippet, cache);
   const body = conv.body(tree.rootNode.namedChildren, [], [], true);
+  cache?.end();
   const issues = extraSyntaxIssues(tree, text);
   const errors = [...conv.errors, ...issues.map((i) => i.range)].sort((a, b) => a.from - b.from);
   return { module: { body }, errors, divergences: conv.divergences, issues };
