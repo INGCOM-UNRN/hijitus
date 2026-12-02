@@ -240,11 +240,21 @@ const ws = Blockly.inject('blocks', {
   }
 }
 
+/**
+ * Bloque marcado desde el texto. Es solo el efecto visual de selección: en
+ * Blockly 13, `common.setSelected` además enfoca el bloque, y eso le sacaba
+ * el foco al editor de texto con cada movimiento del cursor.
+ */
+let textMarked: Blockly.BlockSvg | null = null;
+
 ws.addChangeListener((e: Blockly.Events.Abstract) => {
   if (rendering) return;
   if (e.type === Blockly.Events.BLOCK_MOVE) scheduleLayoutSave();
   if (e.type === Blockly.Events.SELECTED) {
-    selectTextOf((e as Blockly.Events.Selected).newElementId ?? null);
+    const id = (e as Blockly.Events.Selected).newElementId ?? null;
+    // Una selección hecha en el lienzo (mouse o teclado) reemplaza la marcada desde el texto.
+    if (textMarked && textMarked.id !== id) showSelected(null);
+    selectTextOf(id);
     return;
   }
   if (e.isUiEvent) return;
@@ -705,14 +715,23 @@ function selectBlockAt(pos: number) {
   for (const stmt of allStmts(model.body)) {
     if (stmt.range && stmt.range.from <= pos && pos <= stmt.range.to) best = stmt;
   }
-  const b = best && ws.getBlockById(best.id);
-  if (!b) return;
-  selecting = true;
-  rendering = true;
-  Blockly.common.setSelected(b);
-  rendering = false;
-  selecting = false;
+  const b = best && (ws.getBlockById(best.id) as Blockly.BlockSvg | null);
+  if (b) showSelected(b);
 }
+
+function showSelected(b: Blockly.BlockSvg | null) {
+  if (textMarked === b) return;
+  if (textMarked && !textMarked.isDisposed()) textMarked.removeSelect();
+  textMarked = b;
+  if (!b) return;
+  // Lo que Blockly tenga seleccionado deja de verse como tal: hay una sola selección a la vista.
+  const real = Blockly.common.getSelected();
+  if (real && real !== b && real instanceof Blockly.BlockSvg && !real.isDisposed()) real.removeSelect();
+  b.addSelect();
+}
+
+// Al tocar el lienzo, manda la selección de Blockly (con foco, como siempre).
+document.getElementById('blocks')!.addEventListener('pointerdown', () => showSelected(null), true);
 
 // ------------------------------------------------------------------ persistencia (SPEC §2.6, §6.2)
 
@@ -875,6 +894,7 @@ runner = new Runner({
   runtime: runtimePromise,
   model: currentModel,
   onState: onRunState,
+  showSelected,
 });
 // Durante una sesión se sigue editando: el Runner traslada sus posiciones con estos cambios.
 onDocChange = (changes) => runner?.noteChanges(changes);

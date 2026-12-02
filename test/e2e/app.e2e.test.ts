@@ -398,6 +398,28 @@ describe('IDE en el navegador', () => {
     expect(await text()).toBe('def f(a=___, b=3):\n    return a + b\n');
   });
 
+  it('mover el cursor en el texto marca el bloque sin sacarle el foco al editor', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'a = 1\nb = 2\nprint(a + b)\n' } });
+    });
+    await settle();
+    const focused = () => page.evaluate(() => document.activeElement?.classList.contains('cm-content') ?? false);
+    await page.click('#text .cm-line >> nth=1');
+    expect(await focused()).toBe(true);
+    expect(await page.locator('#blocks .blocklySelected').count()).toBe(1);
+    await page.keyboard.press('ArrowDown');
+    expect(await focused()).toBe(true);
+    // Una edición que recrea bloques tampoco le saca el foco.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, insert: 'c = 3\n' }, userEvent: 'input.type' });
+    });
+    await settle();
+    expect(await focused()).toBe(true);
+    expect(await page.locator('#blocks .blocklySelected').count()).toBe(1);
+  });
+
   it('un ___ escrito a mano lleva el aviso de identificador reservado; el de los bloques no (§2.5)', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;

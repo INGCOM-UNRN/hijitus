@@ -33,6 +33,8 @@ export interface RunnerDeps {
   model(): Module;
   /** Avisa cambios de estado (para habilitar botones). */
   onState(s: RunState): void;
+  /** Marca un bloque como seleccionado sin quitarle el foco al editor de texto. */
+  showSelected(b: Blockly.BlockSvg): void;
 }
 
 /** ¿Hay huecos `___` en código que se ejecuta? (los borradores no cuentan) */
@@ -353,8 +355,8 @@ export class Runner {
     markError(this.d.view, mark);
     const b = this.blockFor(stmt, mark);
     if (b) {
-      // setSelected (no select()): deselecciona el bloque anterior.
-      Blockly.common.setSelected(b);
+      // Sin Blockly.common.setSelected: en Blockly 13 enfoca el bloque.
+      this.d.showSelected(b);
       this.d.ws.centerOnBlock(b.id);
     }
   }
