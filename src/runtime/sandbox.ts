@@ -96,7 +96,9 @@ export class SandboxSlot implements ExecSlot {
     const csp = [
       "default-src 'none'",
       `script-src 'unsafe-inline' ${origin} blob: 'wasm-unsafe-eval'`,
-      'worker-src blob:',
+      // Firefox aplica worker-src (no script-src) a los import() dentro del
+      // Worker; el origen del IDE hace falta para cargar el módulo real.
+      `worker-src blob: ${origin}`,
       `connect-src ${origin}`,
     ].join('; ');
     this.iframe = document.createElement('iframe');
