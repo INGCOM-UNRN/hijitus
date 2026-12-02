@@ -45,8 +45,12 @@ const ASSETS: { url: string; dir: string; files?: string[] }[] = [
 ];
 
 function localAssets(): Plugin {
+  let outDir = path.resolve('dist');
   return {
     name: 'hijitus-assets',
+    configResolved(c) {
+      outDir = path.resolve(c.root, c.build.outDir);
+    },
     configureServer(server) {
       for (const { url, dir } of ASSETS) {
         server.middlewares.use(url, (req, res, next) => {
@@ -62,7 +66,7 @@ function localAssets(): Plugin {
     },
     closeBundle() {
       for (const { url, dir, files } of ASSETS) {
-        const out = path.resolve('dist' + url);
+        const out = path.join(outDir, url);
         if (files) for (const f of files) cpSync(path.join(dir, f), path.join(out, f));
         else cpSync(dir, out, { recursive: true });
       }
@@ -72,6 +76,8 @@ function localAssets(): Plugin {
 
 export default defineConfig({
   plugins: [localAssets()],
+  // Gancho de pruebas en un build: solo si se pide (HIJITUS_TEST_HOOK=1, para el benchmark).
+  define: { __HIJITUS_HOOK__: JSON.stringify(process.env.HIJITUS_TEST_HOOK === '1') },
   // CORS abierto: el iframe aislado de entregas de terceros tiene origen
   // opaco ('null') e importa el Worker y Pyodide desde este origen (§5).
   server: { headers: isolation, cors: { origin: '*' } },

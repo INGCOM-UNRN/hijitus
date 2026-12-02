@@ -17,3 +17,6 @@ declare module '*?worker&url' {
   const url: string;
   export default url;
 }
+
+/** Definido por vite.config.ts: incluye el gancho de pruebas en un build (benchmark). */
+declare const __HIJITUS_HOOK__: boolean;

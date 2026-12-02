@@ -409,6 +409,82 @@ describe('IDE en el navegador', () => {
     expect(await text()).toBe('try:\n    x = int("a")\nexcept ValueError as e:\n    x = 0\nfinally:\n    ...\n');
   });
 
+  it('caché de pilas: ediciones en distintas pilas y movimientos mantienen texto y bloques iguales (§6.1)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({
+        changes: {
+          from: 0,
+          to: v.state.doc.length,
+          insert: 'a = 1\nb = 2\n\n\ndef f(x):\n    return x + 3\n\n\nc = f(4)\nprint(c)\n',
+        },
+      });
+    });
+    await settle();
+    const edit = (from: string, to: string) =>
+      page.evaluate(
+        ([a, b]) => {
+          const ws = (window as any).__hijitus.ws;
+          const n = ws.getAllBlocks(true).find((x: any) => x.type === 'py_number' && x.getFieldValue('RAW') === a);
+          n.setFieldValue(b, 'RAW');
+        },
+        [from, to] as const,
+      );
+    const same = async () => {
+      await settle(150);
+      const snap = await page.evaluate(() => (window as any).__hijitus.snapshot());
+      expect(snap.blocks).toBe(snap.text);
+    };
+    await edit('1', '10');
+    await same();
+    await edit('3', '30');
+    await same();
+    await edit('4', '40');
+    await same();
+    expect(await text()).toBe('a = 10\nb = 2\n\n\ndef f(x):\n    return x + 30\n\n\nc = f(40)\nprint(c)\n');
+    // Un movimiento ensucia todo; después, otra edición de campo.
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const b2 = ws.getAllBlocks(true).find((x: any) => x.type === 'py_number' && x.getFieldValue('RAW') === '2').getSurroundParent() ?? null;
+      const stmt = ws.getAllBlocks(true).find((x: any) => x.type === 'py_assign' && x.getInputTargetBlock('VALUE')?.getFieldValue('RAW') === '2');
+      let last = ws.getTopBlocks(true).at(-1);
+      while (last.getNextBlock()) last = last.getNextBlock();
+      stmt.unplug(true);
+      last.nextConnection.connect(stmt.previousConnection);
+      void b2;
+    });
+    await same();
+    await edit('10', '11');
+    await same();
+    expect(await text()).toBe('a = 11\n\n\ndef f(x):\n    return x + 30\n\n\nc = f(40)\nprint(c)\nb = 2\n');
+  });
+
+  it('editar solo un campo en el texto actualiza el bloque en el lugar, sin recrearlo (§6.1)', async () => {
+    const set = (t: string) =>
+      page.evaluate((x) => {
+        const v = (window as any).__hijitus.view;
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+      }, t);
+    await set('def f(a):\n    total = a + 1\n    return total\n\n\nx = f(2)\n');
+    await settle();
+    const idOf = () => page.evaluate(() => (window as any).__hijitus.ws.getAllBlocks(true).find((b: any) => b.type === 'py_assign').id);
+    const before = await idOf();
+    for (const t of [
+      'def f(a):\n    total = a + 5\n    return total\n\n\nx = f(2)\n', // número
+      'def f(a):\n    total = a * 5\n    return total\n\n\nx = f(2)\n', // operador
+      'def f(a):\n    suma = a * 5\n    return total\n\n\nx = f(2)\n', // nombre
+    ]) {
+      await set(t);
+      await settle();
+      const st = await page.evaluate(() => (window as any).__hijitus.stats());
+      expect(st.created).toBe(0);
+      expect(st.patched).toBeGreaterThanOrEqual(1);
+      expect(await idOf()).toBe(before);
+      const snap = await page.evaluate(() => (window as any).__hijitus.snapshot());
+      expect(snap.blocks).toBe(snap.text);
+    }
+  });
+
   it('abrir y descargar un .py', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });
