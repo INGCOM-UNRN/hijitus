@@ -501,7 +501,10 @@ function workspaceModel(): Module {
 }
 
 function syncBlocksToText(override?: Module) {
+  const tFlush = performance.now();
+  const flushed = pendingReparse !== null;
   flushReparse();
+  const flushMs = performance.now() - tFlush;
   if (ws.isDragging()) {
     clearTimeout(blocksTimer);
     blocksTimer = setTimeout(() => syncBlocksToText(override), 50);
@@ -511,6 +514,8 @@ function syncBlocksToText(override?: Module) {
   const t0 = performance.now();
   const P: Record<string, number> = (profile.blocks = {});
   if (firstEventAt) P['espera evento→sync'] = t0 - firstEventAt;
+  // Parte de esa espera: el re-parseo de la edición anterior, si no había terminado.
+  if (flushed) P['re-parseo pendiente'] = flushMs;
   const wsModel = override ?? lap(P, 'workspaceModel', () => attachRanges(workspaceModel(), parsed));
   const next = lap(P, 'print', () => printModule(wsModel, text, parsed, override ? undefined : trusted));
   const change = lap(P, 'diff', () => minimalChange(text, next));

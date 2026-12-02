@@ -26,6 +26,8 @@ const MBPS = Number(arg('mbps', '10'));
 const LATENCY = Number(arg('latency', '40'));
 const OUT = arg('out', '');
 const OUT_DIR = 'dist-bench';
+// Muestras por métrica de sincronización: con 40, el p95 es la 38.ª; con 15 era el máximo.
+const SAMPLES = Number(arg('samples', '40'));
 
 const p95 = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -87,7 +89,7 @@ async function main() {
     }, prog);
     await page.waitForTimeout(2500);
     const t2b = [];
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < SAMPLES; i++) {
       await page.evaluate((k) => {
         const v = window.__hijitus.view;
         const at = v.state.doc.toString().indexOf('contador = ');
@@ -111,17 +113,18 @@ async function main() {
       await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
       await cdp.send('Profiler.start');
     }
-    const b2t = await page.evaluate(async () => {
+    const { times: b2t, profs: b2tProfs } = await page.evaluate(async (SAMPLES) => {
       const { ws, view } = window.__hijitus;
       const nums = ws.getAllBlocks(false).filter((b) => b.type === 'py_number');
       const times = [];
+      const profs = [];
       // §6.1 mide desde el evento de Blockly (que Blockly entrega en un tick
       // posterior al cambio) hasta la transacción aplicada en CodeMirror.
       let tEvent = 0;
       ws.addChangeListener((e) => {
         if (e.type === 'change' && !tEvent) tEvent = performance.now();
       });
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < SAMPLES; i++) {
         const b = nums[i % nums.length];
         const before = view.state.doc.toString();
         tEvent = 0;
@@ -132,11 +135,12 @@ async function main() {
         // el cambio desde acá agregaría la espera hasta la próxima tarea).
         const prof = window.__hijitus.profile().blocks;
         times.push((prof['espera evento→sync'] ?? 0) + prof['→ transacción']);
+        profs.push(prof);
         void tEvent;
         await new Promise((r) => setTimeout(r, 50));
       }
-      return times;
-    });
+      return { times, profs };
+    }, SAMPLES);
     if (cpuprofile) {
       const { profile } = await cdp.send('Profiler.stop');
       // Tiempo propio por función (las 20 más pesadas), solo como guía.
@@ -162,6 +166,8 @@ async function main() {
       const dist = (xs) => [...xs].sort((a, b) => a - b).map((x) => x.toFixed(1)).join(' ');
       console.log('muestras texto → bloques (ms): ' + dist(t2b));
       console.log('muestras bloques → texto (ms): ' + dist(b2t));
+      const worst = b2t.map((t, i) => [t, b2tProfs[i]]).sort((a, b) => b[0] - a[0]).slice(0, 3);
+      for (const [t, p] of worst) show(`  peor muestra de bloques → texto (${t.toFixed(1)} ms)`, p);
     }
 
     // ---------------- paso del depurador (Modo A)
