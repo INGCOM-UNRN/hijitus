@@ -318,9 +318,11 @@ class Converter {
   // ---------- Sentencias ----------
 
   stmt(n: Node): Stmt {
-    if (!this.cache) return this.convertStmt(n);
+    // Con errores no se usa el caché: el mismo texto puede tener errores en un
+    // árbol y no en otro (por ejemplo, dentro de un `def` roto).
+    if (!this.cache || n.hasError || n.isMissing) return this.convertStmt(n);
     const lineStart = this.text.lastIndexOf('\n', n.startIndex - 1) + 1;
-    const key = `${this.text.slice(lineStart, n.startIndex)}\u0000${n.type}\u0000${n.text}`;
+    const key = `${this.text.slice(lineStart, n.startIndex)}\u0000${n.parent?.type}\u0000${n.type}\u0000${n.text}`;
     const hit = this.cache.get(key);
     if (hit) {
       this.cache.hits++;

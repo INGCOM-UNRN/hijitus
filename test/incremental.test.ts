@@ -78,3 +78,22 @@ describe('memo de la conversión por sentencia', () => {
     expect(hits).toBeGreaterThan(500);
   });
 });
+
+describe('memo de la conversión: regresiones', () => {
+  it('una sentencia sin errores en un árbol y con errores en otro no se toma del caché', async () => {
+    const { toBlocks, StmtCache, defaultIdGen } = await import('../src/sync/toBlocks.js');
+    const p = await getParser();
+    const cache = new StmtCache();
+    const ok = 'def f(n):\n    x = len(n)\n    for i in range(x):\n        print(i)\n';
+    const broken = ok.replace('def', 'dexf');
+    const strip = (m: unknown) => JSON.stringify(m, (k, v) => (k === 'id' ? undefined : v));
+    for (const t of [ok, broken, ok]) {
+      const tree = p.parse(t);
+      const a = toBlocks(tree, t, defaultIdGen(), undefined, cache);
+      const b = toBlocks(tree, t, defaultIdGen());
+      expect(strip(a.module)).toBe(strip(b.module));
+      expect(a.errors).toEqual(b.errors);
+      tree.delete();
+    }
+  });
+});
