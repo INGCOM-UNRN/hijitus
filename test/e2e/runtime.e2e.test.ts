@@ -444,6 +444,48 @@ describe('runtime en Pyodide (Modo A)', () => {
     expect(r.slept.at(-1)).toBe('finished:ok');
   });
 
+  it('heurística de memoria (§5): un crecimiento anómalo reinicia el intérprete; la medición real existe en Modo A', async () => {
+    const r = await page.evaluate(async () => {
+      const { Runtime } = (window as any).__hijitus.runtime;
+      // Medición falsa: 100 MB al empezar, y después 100 MB más por medición.
+      let mb = 0;
+      const rt = new Runtime('/pyodide/', {
+        reserve: false,
+        memoryLimitBytes: 250 * 2 ** 20,
+        memoryPollMs: 50,
+        measureMemory: async () => (mb += 100) * 2 ** 20,
+      });
+      await rt.ready;
+      const seen: string[] = [];
+      await new Promise<void>((res) => {
+        const off = rt.on((e: any) => {
+          seen.push(e.type === 'restarted' ? `restarted:${e.reason}` : e.type === 'finished' ? `finished:${e.status}` : e.type);
+          if (e.type === 'finished') {
+            off();
+            res();
+          }
+        });
+        rt.start('while True:\n    pass\n', 'run');
+      });
+      // Y vuelve a ejecutar normalmente (con el Worker nuevo, una vez listo).
+      await rt.ready;
+      const again = await new Promise<string>((res) => {
+        const off = rt.on((e: any) => {
+          if (e.type === 'finished') {
+            off();
+            res(e.status);
+          }
+        });
+        rt.start('print(1)\n', 'run');
+      });
+      return { seen, again, real: typeof (performance as any).measureUserAgentSpecificMemory === 'function' && crossOriginIsolated };
+    });
+    expect(r.seen.find((s) => s.startsWith('restarted:'))).toContain('demasiada memoria');
+    expect(r.seen.at(-1)).toBe('finished:stopped');
+    expect(r.again).toBe('ok');
+    if (process.env.BROWSER === undefined || process.env.BROWSER === 'chromium') expect(r.real).toBe(true);
+  });
+
   it('latencia de un paso del depurador (§6.1: < 100 ms en Modo A)', async () => {
     const code = Array.from({ length: 40 }, (_, i) => `v${i} = ${i}`).join('\n');
     const n = await count();

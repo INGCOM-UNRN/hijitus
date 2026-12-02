@@ -227,7 +227,7 @@ export class Runner {
         break;
       case 'watchdog':
         this.print(
-          `\n(Se cortó la ejecución: estuvo ${e.seconds} s corriendo sin parar. Si es a propósito, revisá que el bucle tenga una condición de salida.)\n`,
+          `\n(Se cortó la ejecución: estuvo ${e.seconds} s corriendo sin parar. Si no es a propósito, revisá que el bucle tenga una condición de salida; si el programa necesita más tiempo, subí el «Límite».)\n`,
           'err',
         );
         break;

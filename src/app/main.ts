@@ -947,6 +947,23 @@ const externalBadge = document.getElementById('external')!;
  * guardados. Si no se puede crear ese entorno, se avisa antes de ejecutar
  * sin aislamiento.
  */
+/**
+ * Límite del watchdog (§5), configurable por sesión: se recuerda en
+ * sessionStorage (no entre sesiones) y se aplica a los dos runtimes.
+ */
+const watchdogSelect = document.getElementById('watchdog') as HTMLSelectElement;
+watchdogSelect.value = sessionStorage.getItem('hijitus-watchdog') ?? '10';
+if (!watchdogSelect.value) watchdogSelect.value = '10';
+function applyWatchdog(rt: Runtime | null) {
+  if (rt) rt.watchdogSeconds = Number(watchdogSelect.value);
+}
+watchdogSelect.addEventListener('change', () => {
+  sessionStorage.setItem('hijitus-watchdog', watchdogSelect.value);
+  void runtimePromise.then(applyWatchdog);
+  applyWatchdog(sandboxRuntime);
+});
+void runtimePromise.then(applyWatchdog);
+
 async function setExternal(on: boolean) {
   external = on;
   externalBadge.hidden = !on;
@@ -958,6 +975,7 @@ async function setExternal(on: boolean) {
   }
   sandboxRuntime ??= new Runtime('/pyodide/', { reserve: true, sandbox: true });
   const sb = sandboxRuntime;
+  applyWatchdog(sb);
   r.attach(sb);
   sb.ready.catch(async () => {
     if (!external) return;
@@ -1031,6 +1049,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     profile: () => JSON.parse(JSON.stringify(profile)),
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
+    runtimePromise,
     detectEnv,
   };
 }

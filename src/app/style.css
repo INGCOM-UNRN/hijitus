@@ -142,6 +142,16 @@ main {
   opacity: 0.45;
   cursor: default;
 }
+.run .limit {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.run .limit select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
 .run .mode {
   font-size: 0.8rem;
   color: var(--muted);

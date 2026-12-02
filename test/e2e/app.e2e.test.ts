@@ -493,6 +493,18 @@ describe('IDE en el navegador', () => {
     }
   });
 
+  it('el límite del watchdog se elige por sesión y rige en la próxima ejecución (§5)', async () => {
+    await page.selectOption('#watchdog', '0');
+    expect(await page.evaluate(() => sessionStorage.getItem('hijitus-watchdog'))).toBe('0');
+    const secs = await page.evaluate(async () => {
+      const w = window as any;
+      const rt = await w.__hijitus.runtimePromise;
+      return rt.watchdogSeconds;
+    });
+    expect(secs).toBe(0);
+    await page.selectOption('#watchdog', '10');
+  });
+
   it('abrir y descargar un .py', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });

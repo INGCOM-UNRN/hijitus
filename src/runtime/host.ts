@@ -5,6 +5,7 @@
  * para reemplazarlo sin esperar la carga de Pyodide cuando hay que hacer
  * `terminate()`.
  */
+import { defaultMemoryMeter, MEMORY_GROWTH_LIMIT } from './memguard.js';
 import {
   Cmd,
   CTRL,
@@ -52,6 +53,16 @@ export function detectEnv(preferJspi = false): EnvMode {
 
 export interface RuntimeOptions {
   reserve: boolean;
+  /**
+   * Heurística de memoria (§5): mide la memoria de los Workers mientras el
+   * programa corre y, si crece más de `memoryLimitBytes` desde el inicio de
+   * la ejecución, reinicia el intérprete. Por defecto, `defaultMemoryMeter()`
+   * (sin medición disponible, no hace nada); `null` la desactiva.
+   */
+  measureMemory?: (() => Promise<number>) | null;
+  memoryLimitBytes?: number;
+  /** Cada cuánto se mide (ms). Por defecto, 5 s. */
+  memoryPollMs?: number;
   /**
    * Watchdog de RUN (§5): segundos de CPU continua antes de cortar. Se
    * suspende mientras el programa espera `input()` o está en pausa.
@@ -211,6 +222,12 @@ export class Runtime {
 
   private readonly wantedEnv: EnvMode;
 
+  /**
+   * Límite del watchdog de la sesión (§5: configurable por sesión). Rige
+   * desde la próxima ejecución; 0 lo desactiva. Sin valor, el de las opciones.
+   */
+  watchdogSeconds: number | undefined;
+
   constructor(
     private readonly indexURL: string,
     private readonly opts: RuntimeOptions = { reserve: true },
@@ -303,16 +320,48 @@ export class Runtime {
     this.runMode = m;
     this.dogUsed = 0;
     this.dogResume();
+    this.memWatch();
   }
 
   // ------------------------------------------------------------------ watchdog (§5)
 
   private get dogLimitMs(): number {
-    return (this.opts.watchdogSeconds ?? 10) * 1000;
+    return (this.watchdogSeconds ?? this.opts.watchdogSeconds ?? 10) * 1000;
   }
 
   /** El programa vuelve a correr: se cuenta el tiempo hasta el límite. Solo en RUN. */
   private sleepTimer: ReturnType<typeof setTimeout> | undefined;
+
+  // ------------------------------------------------------------------ memoria (§5)
+
+  private memRun = 0;
+
+  /** Mide la memoria periódicamente durante la ejecución `run` (una medición a la vez). */
+  private memWatch() {
+    const meter = this.opts.measureMemory === undefined ? defaultMemoryMeter() : this.opts.measureMemory;
+    if (!meter || this.opts.sandbox) return;
+    const run = ++this.memRun;
+    const limit = this.opts.memoryLimitBytes ?? MEMORY_GROWTH_LIMIT;
+    const every = this.opts.memoryPollMs ?? 5000;
+    let baseline: number | null = null;
+    const tick = async () => {
+      if (run !== this.memRun || !this.running) return;
+      let bytes: number;
+      try {
+        bytes = await meter();
+      } catch {
+        return; // sin medición: la heurística no hace nada
+      }
+      if (run !== this.memRun || !this.running) return;
+      if (baseline === null) baseline = bytes;
+      else if (bytes - baseline > limit) {
+        this.hardRestart(`el programa ocupó demasiada memoria (más de ${Math.round(limit / 2 ** 20)} MB nuevos)`);
+        return;
+      }
+      setTimeout(() => void tick(), every);
+    };
+    void tick();
+  }
 
   private dogResume() {
     clearTimeout(this.dogTimer);

@@ -119,3 +119,24 @@ describe('validación de las operaciones nuevas (§5)', () => {
     expect(validate({ type: 'sleep', ms: 'mucho' })).toBeNull();
   });
 });
+
+describe('heurística de memoria (§5)', () => {
+  it('suma solo lo atribuido a Workers dedicados', async () => {
+    const { workerBytes } = await import('../src/runtime/memguard.js');
+    expect(
+      workerBytes({
+        breakdown: [
+          { bytes: 100, attribution: [{ scope: 'Window', url: 'http://x/' }] },
+          { bytes: 40, attribution: [{ scope: 'DedicatedWorkerGlobalScope', url: 'http://x/w.js' }] },
+          { bytes: 2, attribution: [{ scope: 'DedicatedWorkerGlobalScope' }] },
+          { bytes: 7, attribution: [] },
+        ],
+      }),
+    ).toBe(42);
+  });
+
+  it('fuera de un contexto aislado no hay medición', async () => {
+    const { defaultMemoryMeter } = await import('../src/runtime/memguard.js');
+    expect(defaultMemoryMeter()).toBeUndefined();
+  });
+});
