@@ -44,6 +44,7 @@ beforeAll(async () => {
     let file = path.join(DIST, p === '/' ? 'index.html' : p);
     if (!file.startsWith(DIST) || !existsSync(file) || !statSync(file).isFile()) file = path.join(DIST, 'index.html');
     res.setHeader('Content-Type', TYPES[path.extname(file)] ?? 'application/octet-stream');
+    res.setHeader('Access-Control-Allow-Origin', '*');
     createReadStream(file).pipe(res);
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
