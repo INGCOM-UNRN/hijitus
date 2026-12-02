@@ -16,6 +16,8 @@ El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un pro
 - `npm test`: suite unitaria (Vitest, entorno Node). Requiere `python3` en el PATH, porque los tests usan CPython como juez de equivalencia.
 - `npx vitest run test/sync.test.ts`: un archivo. Con `-t "<nombre>"` corre un test individual.
 - `npm run test:e2e`: pruebas en Chrome sin interfaz (`playwright-core` con `/usr/bin/google-chrome`, o `CHROME_PATH`). Levantan el servidor de Vite y manejan la página a través de `window.__hijitus`, que solo existe en desarrollo. Con `E2E_SCREENSHOT=<ruta.png>` guardan una captura.
+- `BROWSER=firefox npm run test:e2e` (o `webkit`): la suite e2e en otro navegador (`test/e2e/browser.ts`). WebKit necesita dependencias de Ubuntu, así que en esta máquina (Fedora) solo corre en CI.
+- `node tools/bench.mjs --cpu 4 --mbps 10 [--profile] [--cpuprofile]`: el benchmark de §6.1 (ver `docs/rendimiento.md`). `--profile` muestra las fases de cada sincronización.
 - `npm run typecheck`: `tsc --noEmit` (modo estricto con `noUncheckedIndexedAccess` y `exactOptionalPropertyTypes`).
 - `PBT_CASES=10000 PBT_SEED=<n> npx vitest run test/property.test.ts`: pruebas basadas en propiedades con la cantidad de casos de CI (por defecto se corren 1000).
 
@@ -66,6 +68,12 @@ Los nombres siguen el contrato de SPEC §1.2:
   - `def` tiene `defaults` (sufijo de `params`, evaluados en el ámbito de afuera).
   - El ternario es `kind: 'ifexp'`, con precedencia `P_COND`. `CTX_ITEM` es 0,25 para que `f(a if b else c)` no lleve paréntesis.
   - Los valores intermedios los calcula `_subexprs` en `harness.py` con `ast`, sin evaluar llamadas ni otras construcciones con efectos, y respetando el cortocircuito. Llegan en `paused.subexprs`.
+- **Rendimiento (§6.1):** varias piezas dependen de invariantes. Si se rompen, las pruebas de consistencia fallan:
+  - `PyParser.parseIncremental` conserva el último árbol. El árbol que devuelve es del parser: no se libera. Cualquier otro árbol de `parse()` se libera con `tree.delete()`, porque vive en la memoria del WASM.
+  - `StmtCache` reutiliza la conversión de una sentencia según su sangría y su texto. Las sentencias con errores no se cachean.
+  - `indexParsed` no copia el modelo: el modelo parseado no se modifica después de indexarse.
+  - El redibujo usa claves por texto y parchea los campos en el lugar si la forma no cambió.
+  - En bloques → texto, la sincronización corre en una microtarea. Solo se serializa la pila tocada (`dirtyTops`/`stackCache`), el impresor da por limpias las pilas intactas (`trusted`), y el re-parseo se difiere a después de pintar. Hay que llamar `flushReparse()` antes de leer `model` o `parsed`.
 - **Exhaustividad:** `stmtState` y `exprState` de `convert.ts` fallan ante un tipo sin bloque. Un `kind` nuevo en el modelo necesita su bloque.
 - `test/e2e/traces.e2e.test.ts`: trazas de referencia del depurador (§6.3), escritas a mano. Si un cambio las rompe, revisá la semántica de `sys.monitoring` antes de tocar las expectativas.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.

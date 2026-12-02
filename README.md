@@ -96,7 +96,9 @@ uv run pytest                      # pruebas del servidor
 npm test                                   # suite unitaria
 npx vitest run test/roundtrip.test.ts      # un archivo
 npx vitest run -t "localidad"              # tests por nombre
-npm run test:e2e                           # navegador sin interfaz
+npm run test:e2e                           # navegador sin interfaz (Chrome)
+BROWSER=firefox npm run test:e2e           # la misma suite en Firefox (o webkit)
+node tools/bench.mjs --cpu 4 --mbps 10     # métricas de §6.1 (ver docs/rendimiento.md)
 PBT_CASES=10000 npx vitest run test/property.test.ts   # cantidad de casos de CI
 ```
 
