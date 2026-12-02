@@ -159,6 +159,9 @@ async function main() {
       const show = (t, o) => console.log(t + ': ' + Object.entries(o).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · '));
       show('perfil texto → bloques (ms, última)', profText);
       show('perfil bloques → texto (ms, última)', profBlocks);
+      const dist = (xs) => [...xs].sort((a, b) => a - b).map((x) => x.toFixed(1)).join(' ');
+      console.log('muestras texto → bloques (ms): ' + dist(t2b));
+      console.log('muestras bloques → texto (ms): ' + dist(b2t));
     }
 
     // ---------------- paso del depurador (Modo A)
