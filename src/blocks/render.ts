@@ -8,6 +8,16 @@
 import * as Blockly from 'blockly/core';
 import { genStmtLines } from '../sync/generate.js';
 import type { Module, Stmt } from '../sync/model.js';
+
+/** Lo que se compara del estado serializado de un bloque. */
+interface Snap {
+  type: string;
+  extraState?: unknown;
+  fields?: Record<string, unknown>;
+  inputs?: Record<string, { block?: Snap }>;
+  icons?: { comment?: { text?: string } };
+  disabledReasons?: string[];
+}
 import { bodyInputs, expandDraft, MANUALLY_DISABLED, moduleRuns, stmtState, valueDraftState, type RunKind } from './convert.js';
 
 function stmtStateData(d: Stmt & { kind: 'draft' }, stmts: Stmt[]): string {
@@ -42,6 +52,8 @@ function shallow(s: Stmt): Stmt {
 export interface RenderStats {
   reused: number;
   created: number;
+  /** Bloques actualizados en el lugar (solo cambiaron campos). */
+  patched: number;
   ms: number;
 }
 
@@ -49,7 +61,7 @@ export class IncrementalRenderer {
   /** Clave del subárbol dibujado para cada ID de sentencia. */
   private keys = new Map<string, string>();
   private next = new Map<string, string>();
-  private stats: RenderStats = { reused: 0, created: 0, ms: 0 };
+  private stats: RenderStats = { reused: 0, created: 0, patched: 0, ms: 0 };
 
   constructor(private readonly ws: Blockly.WorkspaceSvg) {}
 
@@ -61,6 +73,13 @@ export class IncrementalRenderer {
       this.next.set(s.id, k);
       return k;
     }
+    if (this.source !== null && s.range) {
+      // Rápido: si el texto de la sentencia (con sus cuerpos y comentarios) no
+      // cambió y conserva su ID, su bloque tampoco cambió (§6.1).
+      const k = `${s.kind}|${s.blankBefore ?? 0}|${this.source.slice(s.range.from, s.range.to)}`;
+      this.next.set(s.id, k);
+      return k;
+    }
     const own = JSON.stringify(stmtState(shallow(s)));
     const kids = bodyInputs(s).map(([name, body]) => `${name}:${body.map((c) => this.key(c)).join(',')}`);
     const k = `${own}|${kids.join(';')}`;
@@ -68,18 +87,34 @@ export class IncrementalRenderer {
     return k;
   }
 
+  /** Texto del que salió el modelo (si se conoce), para las claves rápidas. */
+  private source: string | null = null;
+
+  /** Al reutilizar un subárbol entero, sus descendientes conservan su clave. */
+  private keepDescendantKeys(s: Stmt) {
+    for (const [, body] of bodyInputs(s)) {
+      for (const c of body) {
+        const k = this.keys.get(c.id);
+        if (k !== undefined) this.next.set(c.id, k);
+        this.keepDescendantKeys(c);
+      }
+    }
+  }
+
   /** Registra `m` como lo dibujado (p. ej. tras una edición hecha en los bloques). */
-  remember(m: Module) {
+  remember(m: Module, source: string | null = null) {
+    this.source = source;
     this.next = new Map();
     for (const s of m.body) this.key(s);
     this.keys = this.next;
   }
 
   /** Dibuja `m`; devuelve los primeros bloques de cada pila y su tipo. */
-  render(m: Module): { kind: RunKind; block: Blockly.BlockSvg }[] {
+  render(m: Module, source: string | null = null): { kind: RunKind; block: Blockly.BlockSvg }[] {
+    this.source = source;
     const t0 = performance.now();
     this.next = new Map();
-    this.stats = { reused: 0, created: 0, ms: 0 };
+    this.stats = { reused: 0, created: 0, patched: 0, ms: 0 };
     const stacks = moduleRuns(m).map((r) => {
       const d = r.stmts[0]!;
       const first = r.kind === 'value' && d.kind === 'draft' ? this.obtainValue(d) : this.chain(r.stmts)[0]!;
@@ -145,6 +180,42 @@ export class IncrementalRenderer {
     return b;
   }
 
+  /**
+   * Si el bloque `b` tiene la misma estructura que la que pide `s` (tipos,
+   * forma, entradas de valor, comentario, deshabilitado) y solo difieren
+   * campos, los actualiza y devuelve true. Los cuerpos no se comparan acá.
+   */
+  private tryPatch(b: Blockly.BlockSvg, s: Stmt): boolean {
+    const want = stmtState(shallow(s)) as unknown as Snap;
+    const have = Blockly.serialization.blocks.save(b, { addCoordinates: false, addNextBlocks: false, addInputBlocks: true, saveIds: false }) as unknown as Snap;
+    const bodies = new Set(bodyInputs(s).map(([n]) => n));
+    const ops: [Blockly.Block, string, unknown][] = [];
+    const plan = (h: Snap | undefined, w: Snap | undefined, blk: Blockly.Block | null, top: boolean): boolean => {
+      if (!h || !w || !blk) return !h && !w;
+      if (h.type !== w.type) return false;
+      if (JSON.stringify(h.extraState ?? null) !== JSON.stringify(w.extraState ?? null)) return false;
+      if ((h.icons?.comment?.text ?? null) !== (w.icons?.comment?.text ?? null)) return false;
+      if ((h.disabledReasons?.length ?? 0) !== (w.disabledReasons?.length ?? 0)) return false;
+      const fieldNames = new Set([...Object.keys(h.fields ?? {}), ...Object.keys(w.fields ?? {})]);
+      for (const f of fieldNames) {
+        const hv = h.fields?.[f];
+        const wv = w.fields?.[f];
+        if (hv === wv) continue;
+        if (wv === undefined || !blk.getField(f)) return false;
+        ops.push([blk, f, wv]);
+      }
+      const names = new Set([...Object.keys(h.inputs ?? {}), ...Object.keys(w.inputs ?? {})]);
+      for (const n of names) {
+        if (top && bodies.has(n)) continue;
+        if (!plan(h.inputs?.[n]?.block, w.inputs?.[n]?.block, blk.getInputTargetBlock(n), false)) return false;
+      }
+      return true;
+    };
+    if (!plan(have, want, b, true)) return false;
+    for (const [blk, f, v] of ops) blk.getField(f)!.setValue(v);
+    return true;
+  }
+
   private obtain(s: Stmt, decorate?: (st: ReturnType<typeof stmtState>) => void, salt = ''): Blockly.BlockSvg {
     const old = this.keys.get(s.id);
     const key = this.key(s) + salt + (decorate ? '|draft' : '');
@@ -152,6 +223,26 @@ export class IncrementalRenderer {
     let b = this.ws.getBlockById(s.id) as Blockly.BlockSvg | null;
     if (b && old === key) {
       this.stats.reused++;
+      this.keepDescendantKeys(s);
+      return b;
+    }
+    // Edición típica (un número, un nombre, un operador): misma forma, otros
+    // campos. Se parchean los campos en el lugar en vez de recrear el bloque
+    // (recrearlo obliga a Blockly a redibujar la pila entera, §6.1).
+    if (b && !decorate && this.tryPatch(b, s)) {
+      this.stats.patched++;
+      for (const [name, body] of bodyInputs(s)) {
+        const chain = this.chain(body);
+        const conn = b.getInput(name)?.connection;
+        const first = chain[0];
+        if (!conn) continue;
+        if (!first) conn.targetBlock()?.unplug(false);
+        else if (conn.targetBlock() !== first) {
+          conn.targetBlock()?.unplug(false);
+          if (first.getParent()) first.unplug(false);
+          conn.connect(first.previousConnection!);
+        }
+      }
       return b;
     }
     if (b) {
