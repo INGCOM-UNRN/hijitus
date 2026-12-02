@@ -3,7 +3,7 @@
 ## Cómo se mide
 
 ```sh
-node tools/bench.mjs --cpu 4 --mbps 10 --latency 40 [--profile] [--cpuprofile] [--out archivo.md]
+node tools/bench.mjs --cpu 4 --mbps 10 --latency 40 [--samples 40] [--profile] [--cpuprofile] [--out archivo.md]
 ```
 
 El benchmark hace todo esto solo:
@@ -14,8 +14,10 @@ El benchmark hace todo esto solo:
 Cada métrica sigue la definición "desde → hasta" de la tabla de §6.1:
 
 - **Editor usable / Pyodide listo:** tiempo desde la navegación (`performance.now()` de la página) hasta que el texto y los bloques son editables, o hasta que "Ejecutar" queda habilitado. La primera visita arranca sin caché; la visita con caché es una recarga con el Service Worker activo.
-- **Texto → bloques:** desde el fin del debounce hasta los bloques dibujados, en un programa de 316 líneas, con 15 ediciones de una línea. Se toma el p95.
-- **Bloques → texto:** desde que llega el evento de Blockly hasta que CodeMirror aplicó la transacción, con 20 ediciones de un campo. Se mide dentro de la app (`profile().blocks`). Se toma el p95.
+- **Texto → bloques:** desde el fin del debounce hasta los bloques dibujados, en un programa de 316 líneas, con 40 ediciones de una línea (`--samples`). Se toma el p95.
+- **Bloques → texto:** desde que llega el evento de Blockly hasta que CodeMirror aplicó la transacción, con 40 ediciones de un campo. Se mide dentro de la app (`profile().blocks`). Se toma el p95. Incluye el re-parseo de la edición anterior si todavía no había terminado (`re-parseo pendiente` en el perfil).
+
+Antes eran 15 y 20 muestras: con 15, el p95 era la muestra más lenta, y una sola pausa de recolección de basura decidía el resultado. Con 40, el p95 es la 38.ª. `--profile` muestra todas las muestras y el desglose de las tres peores.
 - **Paso del depurador:** desde el comando hasta que el resaltado cambió en el texto y en los bloques, en Modo A. Se toma el p95 de 20 pasos.
 - **Stop:** desde el pedido hasta que se puede ejecutar de nuevo, sobre un bucle infinito.
 
@@ -29,25 +31,25 @@ Cada métrica sigue la definición "desde → hasta" de la tabla de §6.1:
 
 | Métrica | Objetivo | CPU ×1 | CPU ×2 | CPU ×4 | CPU ×6 |
 | --- | --- | --- | --- | --- | --- |
-| Editor usable, primera visita | < 3 s | 1,09 s | 1,43 s | 2,09 s | 2,74 s |
-| Pyodide listo, primera visita | < 20 s | 6,82 s | 7,32 s | 7,96 s | 8,56 s |
-| Pyodide listo, visita con caché | < 4 s | 2,49 s | 2,81 s | 3,51 s | 3,78 s |
-| Texto → bloques (300 líneas) | < 50 ms | 10,6 ms | 23,0 ms | 34,6 ms | **52,9 ms** |
-| Bloques → texto | < 16 ms | 5,2 ms | 8,3 ms | 15,9–17,4 ms† | **26,0 ms** |
-| Paso del depurador (Modo A) | < 100 ms | 16,9 ms | 25,5 ms | 53,2 ms | 81,3 ms |
-| Stop | < 1,5 s | 5,2 ms | 5,6 ms | 12,3 ms | 18,1 ms |
+| Editor usable, primera visita | < 3 s | 1,14 s | 1,56 s | 2,23–2,32 s | 2,96 s |
+| Pyodide listo, primera visita | < 20 s | 6,97 s | 7,69 s | 8,28–8,42 s | 9,08 s |
+| Pyodide listo, visita con caché | < 4 s | 2,63 s | 2,98 s | 3,44–3,84 s | **4,05 s** |
+| Texto → bloques (300 líneas) | < 50 ms | 7,4 ms | 16,5 ms | 24,7–26,3 ms | 37,0 ms |
+| Bloques → texto | < 16 ms | 3,6 ms | 7,7 ms | 12,3–14,2 ms | **25,9 ms** |
+| Paso del depurador (Modo A) | < 100 ms | 16,8 ms | 35,5 ms | 61,0–65,0 ms | 97,9 ms |
+| Stop | < 1,5 s | 7,0 ms | 6,7 ms | 6,8–15,1 ms | 17,2 ms |
 
-† Bloques → texto se volvió a medir después de configurar el parser de Lezer (ver abajo). Con ×4, en 4 de 5 corridas el p95 dio entre 15,9 y 17,4 ms, con una mediana de ~10,5 ms; la quinta corrida dio 24,3 ms. El p95 de 20 muestras depende de 2 o 3 muestras atípicas, así que con ×4 la métrica queda en el límite. El resto de la tabla es de la medición anterior: en la del mismo día, las otras métricas variaron dentro del ruido (texto → bloques con ×4 dio entre 40 y 47 ms).
+Con ×4 hay tres corridas (rango) y en las otras columnas, una.
 
-Hasta CPU ×2 se cumplen todas. Con ×4 se cumplen todas, aunque bloques → texto queda en el límite. Con ×6 no se cumplen ni bloques → texto ni texto → bloques.
+Hasta CPU ×4 se cumplen todas. Con ×6 no se cumplen bloques → texto ni Pyodide con caché (por 50 ms), y el paso del depurador queda justo debajo del límite.
 
 ## Qué se optimizó (CPU ×4)
 
 | Métrica | Antes | Después | Qué lo explica |
 | --- | --- | --- | --- |
 | Editor usable, primera visita | 3,36 s | 2,09 s | Compresión gzip en el servidor (la medición original era pesimista: ningún hosting real sirve sin compresión) y Pyodide arranca recién cuando el editor ya es usable |
-| Texto → bloques | 110,8 ms | 34,6 ms | Parseo incremental de Tree-sitter; memo de la conversión por sentencia; claves del redibujo por texto; parche de campos en el lugar en vez de recrear el bloque; layout que solo mueve lo que cambió |
-| Bloques → texto | 197,2 ms* | 15,9–17,4 ms | Sincronización en una microtarea; caché de pilas (solo se serializa y compara la pila tocada); re-parseo diferido a después de pintar; buffers de Lezer de 128 nodos |
+| Texto → bloques | 110,8 ms | 24,7–26,3 ms | Parseo incremental de Tree-sitter; memo de la conversión por sentencia (guardada serializada: un acierto cuesta un `JSON.parse`); claves del redibujo por texto; parche de campos en el lugar en vez de recrear el bloque; layout que solo mueve lo que cambió; avisos y marcas de breakpoint que solo tocan los bloques que cambian |
+| Bloques → texto | 197,2 ms* | 12,3–14,2 ms | Sincronización en una microtarea; caché de pilas (solo se serializa y compara la pila tocada); re-parseo diferido a después de pintar; buffers de Lezer de 128 nodos |
 
 \* La primera medición arrancaba en `setFieldValue` y no en el evento de Blockly, y detectaba el cambio con un `setTimeout`. Las dos cosas sumaban esperas que no son parte de la métrica. Corregida la medición, el valor de partida comparable era de ~91 ms.
 
@@ -56,7 +58,7 @@ Hasta CPU ×2 se cumplen todas. Con ×4 se cumplen todas, aunque bloques → tex
 El resaltado de CodeMirror reparsea con Lezer dentro de cada `dispatch`. Lezer empaqueta los nodos chicos en `TreeBuffer`s de hasta 1024 nodos, y al reparsear reutiliza árboles enteros, nunca el interior de un buffer. En un programa con muchas sentencias cortas a nivel de módulo, cambiar un carácter volvía a parsear casi todo el archivo; en `x0 = 0` … `x299 = 299` no se reutilizaba nada. `src/app/pylang.ts` configura el parser con `bufferLength: 128`.
 
 - **En Node:** una edición cuesta de 5 a 14 veces menos y el parseo completo no cambia.
-- **En el benchmark con ×4:** la mediana de bloques → texto bajó de ~14,5 a ~10,5 ms y el p95 de 21,5–25,6 a ~16,5 ms.
+- **En el benchmark con ×4 (20 muestras):** la mediana de bloques → texto bajó de ~14,5 a ~10,5 ms y el p95 de 21,5–25,6 a ~16,5 ms.
 
 `test/pylang.test.ts` verifica la reutilización.
 
@@ -65,5 +67,5 @@ De paso apareció una fuga de memoria: los árboles de Tree-sitter viven en la m
 ## Lo que queda
 
 - **Bloques → texto con CPU ×6.** Con ×4, el `dispatch` de CodeMirror bajó de ~10,7 a ~6,3 ms. Lo que queda es el reparseo de Lezer, el redibujo del resaltado, los márgenes y la lectura de la selección del DOM.
-- **Texto → bloques con CPU ×6.** Lo que sigue pesando es la conversión `B` y la reconciliación de las ~240 sentencias.
+- **Texto → bloques.** Lo que más pesa es el redibujo en Blockly, la conversión `B` y la reconciliación de las ~240 sentencias. El lint de sangría (`lint.ts`) vuelve a tokenizar todo el texto en cada sincronización (~2 ms con ×4).
 - **Medición en el equipo de referencia,** y en Firefox y Safari. La suite funcional sí corre en Firefox; ver `test/e2e/browser.ts`.

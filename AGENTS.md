@@ -77,7 +77,8 @@ Los nombres siguen el contrato de SPEC §1.2:
   - Los valores intermedios los calcula `_subexprs` en `harness.py` con `ast`, sin evaluar llamadas ni otras construcciones con efectos, y respetando el cortocircuito. Llegan en `paused.subexprs`.
 - **Rendimiento (§6.1):** varias piezas dependen de invariantes. Si se rompen, las pruebas de consistencia fallan:
   - `PyParser.parseIncremental` conserva el último árbol. El árbol que devuelve es del parser: no se libera. Cualquier otro árbol de `parse()` se libera con `tree.delete()`, porque vive en la memoria del WASM.
-  - `StmtCache` reutiliza la conversión de una sentencia según su sangría y su texto. Las sentencias con errores no se cachean.
+  - `StmtCache` reutiliza la conversión de una sentencia según su sangría y su texto. La guarda serializada en JSON, y cada acierto devuelve una copia nueva. Las sentencias con errores no se cachean.
+  - `applyWarnings` y `refreshBreakpointMarks` solo tocan los bloques cuyo aviso o marca cambió. Para recorrer el modelo en caminos calientes, usá `allStmts` (un arreglo), no el generador `walkStmts`.
   - `indexParsed` no copia el modelo: el modelo parseado no se modifica después de indexarse.
   - El redibujo usa claves por texto y parchea los campos en el lugar si la forma no cambió.
   - El Python de CodeMirror sale de `src/app/pylang.ts`, no de `@codemirror/lang-python` directo. El parser de Lezer usa buffers de 128 nodos para que el reparseo dentro del `dispatch` reutilice el árbol.
