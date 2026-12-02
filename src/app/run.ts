@@ -61,6 +61,7 @@ export class Runner {
     this.out = document.getElementById('console-out')!;
     this.vars = document.getElementById('vars-body')!;
     this.canvas = document.getElementById('lienzo') as HTMLCanvasElement;
+    this.turtleLayer = document.getElementById('lienzo-tortugas') as HTMLCanvasElement;
     document.getElementById('tab-vars')!.addEventListener('click', () => this.showTab('vars'));
     document.getElementById('tab-lienzo')!.addEventListener('click', () => this.showTab('lienzo'));
     // Vista de memoria estilo Python Tutor (§4.7, F3), alternable y recordada.
@@ -355,6 +356,10 @@ export class Runner {
   // ------------------------------------------------------------------ lienzo (§3.3)
 
   private readonly canvas: HTMLCanvasElement;
+  /** Capa de los cursores de `turtle`, encima del dibujo. */
+  private readonly turtleLayer: HTMLCanvasElement;
+  private turtles = new Map<number, Extract<DrawOp, { op: 'tortuga' }>>();
+  private turtlesDirty = false;
   private drewThisRun = false;
 
   private showTab(t: 'vars' | 'lienzo') {
@@ -367,6 +372,35 @@ export class Runner {
   private clearCanvas() {
     const ctx = this.canvas.getContext('2d');
     ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.canvas.style.background = '';
+    this.turtles.clear();
+    this.drawTurtles();
+  }
+
+  /** Cursor de cada tortuga visible: la flecha clásica de turtle. */
+  private drawTurtles() {
+    this.turtlesDirty = false;
+    const ctx = this.turtleLayer.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, this.turtleLayer.width, this.turtleLayer.height);
+    for (const t of this.turtles.values()) {
+      if (!t.visible) continue;
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate((t.angulo * Math.PI) / 180);
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-5, 6);
+      ctx.lineTo(-2, 0);
+      ctx.lineTo(-5, -6);
+      ctx.closePath();
+      ctx.fillStyle = t.color;
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   /** Dibuja las operaciones del `lienzo` (ya validadas por el protocolo). */
@@ -414,11 +448,33 @@ export class Runner {
         case 'texto':
           ctx.fillStyle = o.color;
           ctx.font = `${o.tamaño}px system-ui, sans-serif`;
+          if (o.alinear) ctx.textAlign = o.alinear;
           ctx.fillText(o.texto, o.x, o.y);
+          break;
+        case 'poligono':
+          ctx.beginPath();
+          o.puntos.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.closePath();
+          if (o.relleno) {
+            ctx.fillStyle = o.color;
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = o.color;
+            ctx.lineWidth = o.grosor;
+            ctx.stroke();
+          }
+          break;
+        case 'fondo':
+          this.canvas.style.background = o.color;
+          break;
+        case 'tortuga':
+          this.turtles.set(o.id, o);
+          this.turtlesDirty = true;
           break;
       }
       ctx.restore();
     }
+    if (this.turtlesDirty) this.drawTurtles();
   }
 
   private subexprs: Subexpr[] = [];

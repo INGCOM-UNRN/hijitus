@@ -431,13 +431,17 @@ describe('runtime en Pyodide (Modo A)', () => {
       const loopMs = performance.now() - t0;
       // 1,5 s esperando input(): no debe disparar el watchdog de 1 s.
       const waited = await run('x = input()\nprint(x)\n', () => setTimeout(() => rt.provideInput('ok'), 1500));
-      return { loop, loopMs, waited };
+      // 2 s dormido (time.sleep, animaciones): tampoco es CPU continua.
+      const slept = await run('import time\nfor i in range(4):\n    time.sleep(0.5)\nprint("ok")\n');
+      return { loop, loopMs, waited, slept };
     });
     expect(r.loop).toContain('watchdog');
     expect(r.loop.at(-1)).toBe('finished:stopped');
     expect(r.loopMs).toBeLessThan(2500);
     expect(r.waited).not.toContain('watchdog');
     expect(r.waited.at(-1)).toBe('finished:ok');
+    expect(r.slept).not.toContain('watchdog');
+    expect(r.slept.at(-1)).toBe('finished:ok');
   });
 
   it('latencia de un paso del depurador (§6.1: < 100 ms en Modo A)', async () => {

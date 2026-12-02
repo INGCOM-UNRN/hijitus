@@ -372,7 +372,7 @@ export function defineBlocks() {
   define('py_import', {
     kind: 'stmt',
     colour: HUE.io,
-    build: (b) => void b.appendDummyInput().appendField('import').appendField(dd(['math', 'random', 'lienzo']), 'MODULE'),
+    build: (b) => void b.appendDummyInput().appendField('import').appendField(dd(['math', 'random', 'lienzo', 'turtle']), 'MODULE'),
   });
 
   define('py_comment', {
@@ -528,7 +528,7 @@ export function defineBlocks() {
     kind: 'expr',
     colour: HUE.math,
     build: (b) =>
-      void b.appendDummyInput().appendField(dd(['math', 'random', 'lienzo']), 'MODULE').appendField('.').appendField(txt('pi'), 'ATTR'),
+      void b.appendDummyInput().appendField(dd(['math', 'random', 'lienzo', 'turtle']), 'MODULE').appendField('.').appendField(txt('pi'), 'ATTR'),
   });
 
   define('py_subscript', {
@@ -681,6 +681,38 @@ export const toolbox = {
             ['lienzo.texto', 3],
             ['lienzo.limpiar', 0],
             ['lienzo.esperar', 1],
+          ] as const
+        ).map(([callee, n]) => ({
+          kind: 'block',
+          type: 'py_expr',
+          inputs: { VALUE: { block: { type: 'py_call', extraState: { n, kw: [] }, fields: { CALLEE: callee } } } },
+        })),
+      ],
+    },
+    {
+      // Tortuga (§3.3): subconjunto compatible con turtle sobre el lienzo.
+      kind: 'category',
+      name: 'Tortuga',
+      colour: String(HUE.io),
+      contents: [
+        { kind: 'block', type: 'py_import', fields: { MODULE: 'turtle' } },
+        ...(
+          [
+            ['turtle.forward', 1],
+            ['turtle.backward', 1],
+            ['turtle.left', 1],
+            ['turtle.right', 1],
+            ['turtle.penup', 0],
+            ['turtle.pendown', 0],
+            ['turtle.goto', 2],
+            ['turtle.circle', 1],
+            ['turtle.color', 1],
+            ['turtle.pensize', 1],
+            ['turtle.begin_fill', 0],
+            ['turtle.end_fill', 0],
+            ['turtle.speed', 1],
+            ['turtle.write', 1],
+            ['turtle.hideturtle', 0],
           ] as const
         ).map(([callee, n]) => ({
           kind: 'block',

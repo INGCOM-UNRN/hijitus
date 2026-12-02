@@ -5,6 +5,7 @@
  * compartida; `Stop` corriendo, con el interrupt buffer de Pyodide.
  */
 import harnessSource from './harness.py?raw';
+import tortugaSource from './tortuga.py?raw';
 import { Cmd, CTRL, EOF_MARK, SYNC_PREFIX, type EnvMode, type FromWorker, type SyncReply, type ToWorker } from './protocol.js';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -134,9 +135,11 @@ const hostModule = {
    * J, una promesa. En C no hay forma de bloquear: se avisa y no se espera.
    * Devuelve true si hay que detener el programa.
    */
-  sleep(ms: number): boolean | Promise<boolean> {
+  sleep(ms: number, quiet = false): boolean | Promise<boolean> {
     flush();
     const t = Math.max(0, Math.min(ms, 60_000));
+    // El tiempo dormido no es CPU: el watchdog de RUN no lo cuenta (§5).
+    if (env !== 'C' && t > 0) post({ type: 'sleep', ms: t });
     if (env === 'A') {
       if (interrupt[0] === 2) return true;
       Atomics.store(ctrl, CTRL.FLAG, 0);
@@ -151,7 +154,7 @@ const hostModule = {
       return false;
     }
     if (env === 'J') return new Promise((res) => setTimeout(() => res(false), t));
-    if (!warnedSleep) {
+    if (!warnedSleep && !quiet) {
       warnedSleep = true;
       post({ type: 'note', text: 'En el modo mínimo (C), esperar() y time.sleep() no pueden pausar el programa: se ignoran.' });
     }
@@ -222,6 +225,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       py.registerJsModule('_hijitus_js', hostModule);
       py.runPython(
         `import sys, types\nsys.setrecursionlimit(${RECURSION_LIMIT})\n` +
+          `_t = types.ModuleType('_hijitus_tortuga')\nexec(compile(${JSON.stringify(tortugaSource)}, '<hijitus-tortuga>', 'exec'), _t.__dict__)\nsys.modules['_hijitus_tortuga'] = _t\n` +
           `_m = types.ModuleType('_hijitus')\nexec(compile(${JSON.stringify(harnessSource)}, '<hijitus>', 'exec'), _m.__dict__)\nsys.modules['_hijitus'] = _m`,
       );
       const jspi = hasJspi();

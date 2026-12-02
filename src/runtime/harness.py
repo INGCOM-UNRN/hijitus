@@ -495,11 +495,19 @@ def _make_lienzo():
     return m
 
 
-def _sleep(segundos):
+def _sleep(segundos, quiet=False):
     if segundos < 0:
         raise ValueError("no se puede esperar un tiempo negativo")
-    if _wait(host.sleep(float(segundos) * 1000)):
+    if _wait(host.sleep(float(segundos) * 1000, quiet)):
         raise Detenido()
+
+
+def _make_turtle():
+    """Módulo `turtle` (subconjunto compatible) sobre el lienzo; ver tortuga.py."""
+    import _hijitus_tortuga
+
+    # La animación de la tortuga no avisa en Modo C (ahí simplemente no se anima).
+    return _hijitus_tortuga.make(lambda op: host.draw(json.dumps(op)), lambda s: _sleep(s, True))
 
 
 # ------------------------------------------------------------------ gancho de importación (§5)
@@ -604,6 +612,7 @@ def _run(src, mode, breakpoints_json, limits_json):
     builtins.input = _input
     builtins.__import__ = _guarded_import
     sys.modules["lienzo"] = _make_lienzo()
+    sys.modules["turtle"] = _make_turtle()
     import time as _time
 
     old_sleep = _time.sleep

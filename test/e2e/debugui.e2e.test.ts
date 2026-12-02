@@ -147,6 +147,31 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('#lienzo-wrap').isVisible()).toBe(false);
   });
 
+  it('turtle (§3.3): bloques propios, relleno en el lienzo y el cursor en su capa', async () => {
+    await setText(
+      'import turtle\n\nturtle.speed(0)\nturtle.color("black", "#00ff00")\nturtle.begin_fill()\nfor i in range(4):\n    turtle.forward(100)\n    turtle.left(90)\nturtle.end_fill()\n',
+    );
+    await page.waitForTimeout(400);
+    expect(await blockTypes()).not.toContain('py_opaque_stmt');
+    await page.click('#btn-run');
+    await idle();
+    const px = (id: string, x: number, y: number) =>
+      page.evaluate(([i, a, b]) => Array.from((document.getElementById(i as string) as HTMLCanvasElement).getContext('2d')!.getImageData(a as number, b as number, 1, 1).data), [id, x, y] as const);
+    // El cuadrado va de (0, 0) a (100, 100) de la tortuga: x 200..300 e y 50..150 del lienzo.
+    expect(await px('lienzo', 250, 100)).toEqual([0, 255, 0, 255]);
+    expect(await px('lienzo', 150, 100)).toEqual([0, 0, 0, 0]);
+    // El cursor quedó en el origen, en la capa de arriba (no en el dibujo).
+    expect((await px('lienzo-tortugas', 203, 150))[3]).toBeGreaterThan(0);
+    // Ejecutar de nuevo limpia el dibujo y los cursores.
+    await setText('import turtle\nturtle.hideturtle()\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await idle();
+    expect((await px('lienzo-tortugas', 203, 150))[3]).toBe(0);
+    expect(await px('lienzo', 250, 100)).toEqual([0, 0, 0, 0]);
+    await page.click('#tab-vars');
+  });
+
   it('valores intermedios en el panel; al pasar el mouse se resalta la subexpresión (v2)', async () => {
     await setText('notas = [7, 9]\ni = 1\nprom = (notas[0] + notas[i]) / 2\n');
     await page.waitForTimeout(400);

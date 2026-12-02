@@ -352,6 +352,19 @@ footer .warn {
 #vars-body[hidden] {
   display: none;
 }
+.lienzo-capas {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+#lienzo-tortugas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 #lienzo {
   background: #ffffff;
   border: 1px solid var(--border);

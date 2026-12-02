@@ -139,7 +139,12 @@ export type DrawOp =
   | { op: 'linea'; x1: number; y1: number; x2: number; y2: number; color: string; grosor: number }
   | { op: 'rect'; x: number; y: number; ancho: number; alto: number; color: string; relleno: boolean }
   | { op: 'circulo'; x: number; y: number; radio: number; color: string; relleno: boolean }
-  | { op: 'texto'; x: number; y: number; texto: string; color: string; tamaño: number }
+  | { op: 'texto'; x: number; y: number; texto: string; color: string; tamaño: number; alinear?: 'left' | 'center' | 'right' }
+  | { op: 'poligono'; puntos: [number, number][]; color: string; relleno: boolean; grosor: number }
+  /** Fondo del lienzo (`turtle.bgcolor`): no borra el dibujo. */
+  | { op: 'fondo'; color: string }
+  /** Cursor de una tortuga: se dibuja en una capa aparte. */
+  | { op: 'tortuga'; id: number; x: number; y: number; angulo: number; visible: boolean; color: string }
   | { op: 'limpiar' };
 
 export const LIENZO_ANCHO = 400;
@@ -149,6 +154,8 @@ export type FromWorker =
   | { type: 'ready'; python: string; ms: number; jspi: boolean }
   | { type: 'draw'; ops: DrawOp[] }
   | { type: 'note'; text: string }
+  /** El programa va a dormir `ms` (esperar, time.sleep, animación de turtle). */
+  | { type: 'sleep'; ms: number }
   | {
       type: 'paused';
       seq: number;
@@ -192,6 +199,8 @@ export function validate(m: unknown): FromWorker | null {
     case 'stderr':
     case 'note':
       return str('text') ? (o as FromWorker) : null;
+    case 'sleep':
+      return num('ms') ? { type: 'sleep', ms: Math.min(60_000, Math.max(0, o.ms as number)) } : null;
     case 'draw':
       return Array.isArray(o.ops) ? { type: 'draw', ops: (o.ops as unknown[]).map(validDrawOp).filter((x): x is DrawOp => x !== null) } : null;
     case 'input_request':
@@ -250,9 +259,28 @@ export function validDrawOp(v: unknown): DrawOp | null {
     }
     case 'texto': {
       const [x, y, t] = [n('x'), n('y'), finite(o['tamaño'], 4, 200)];
-      return x === null || y === null || typeof o.texto !== 'string'
+      if (x === null || y === null || typeof o.texto !== 'string') return null;
+      const op: DrawOp = { op: 'texto', x, y, texto: o.texto.slice(0, 500), color: color(o.color), tamaño: t ?? 16 };
+      if (o.alinear === 'left' || o.alinear === 'center' || o.alinear === 'right') op.alinear = o.alinear;
+      return op;
+    }
+    case 'poligono': {
+      if (!Array.isArray(o.puntos) || o.puntos.length < 2) return null;
+      const puntos: [number, number][] = [];
+      for (const p of o.puntos.slice(0, 2000)) {
+        const [x, y] = Array.isArray(p) ? [finite(p[0]), finite(p[1])] : [null, null];
+        if (x === null || y === null) return null;
+        puntos.push([x, y]);
+      }
+      return { op: 'poligono', puntos, color: color(o.color), relleno: o.relleno === true, grosor: finite(o.grosor, 0, 100) ?? 1 };
+    }
+    case 'fondo':
+      return { op: 'fondo', color: color(o.color) };
+    case 'tortuga': {
+      const [id, x, y, a] = [finite(o.id, 0, 1000), n('x'), n('y'), finite(o.angulo, -1e4, 1e4)];
+      return id === null || x === null || y === null || a === null
         ? null
-        : { op: 'texto', x, y, texto: o.texto.slice(0, 500), color: color(o.color), tamaño: t ?? 16 };
+        : { op: 'tortuga', id: Math.floor(id), x, y, angulo: a, visible: o.visible === true, color: color(o.color) };
     }
     default:
       return null;

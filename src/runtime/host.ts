@@ -266,6 +266,12 @@ export class Runtime {
         this.dogPause();
       } else if (e.type === 'paused' || e.type === 'input_request') {
         this.dogPause();
+      } else if (e.type === 'sleep') {
+        // Dormir no es CPU continua: el watchdog se suspende durante la espera.
+        this.dogPause();
+        clearTimeout(this.sleepTimer);
+        this.sleepTimer = setTimeout(() => this.dogResume(), e.ms);
+        return;
       }
       this.emit(e);
     };
@@ -306,6 +312,8 @@ export class Runtime {
   }
 
   /** El programa vuelve a correr: se cuenta el tiempo hasta el límite. Solo en RUN. */
+  private sleepTimer: ReturnType<typeof setTimeout> | undefined;
+
   private dogResume() {
     clearTimeout(this.dogTimer);
     if (this.runMode !== 'run' || this.dogLimitMs <= 0 || !this.running) return;

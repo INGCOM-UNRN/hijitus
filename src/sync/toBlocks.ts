@@ -116,7 +116,7 @@ export function defaultIdGen(prefix = 'b'): IdGen {
 const BIN_OPS = new Set<string>(['+', '-', '*', '/', '//', '%', '**']);
 const CMP_OPS = new Set<string>(['==', '!=', '<', '<=', '>', '>=', 'in', 'not in', 'is', 'is not']);
 const AUG_OPS = new Set<string>(['+=', '-=', '*=', '/=', '//=', '%=', '**=']);
-const MODULES = new Set<string>(['math', 'random', 'lienzo']);
+const MODULES = new Set<string>(['math', 'random', 'lienzo', 'turtle']);
 const METHODS = new Set<string>(['append', 'pop', 'insert', 'keys', 'values', 'items']);
 const PRINT_KWARGS = new Set<string>(['sep', 'end']);
 
