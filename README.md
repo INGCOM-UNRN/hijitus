@@ -23,6 +23,7 @@ Ya funciona:
 - **Errores de sintaxis**: se toleran mientras se escribe. Si persisten, los bloques se atenúan y quedan en solo lectura.
 - **IDs estables y redibujo incremental**: una edición solo recrea los bloques de las sentencias que cambiaron.
 - **Variables por ámbito**: el bloque de variable ofrece solo los nombres visibles en su posición, se puede renombrar en su ámbito, y una asignación dentro de una función que tapa una global muestra un aviso.
+- **Huecos vacíos**: un hueco vacío de un bloque va al texto como `___`, y "Ejecutar" se niega a correr mientras quede alguno. Si el alumno escribe `___` a mano, el editor lo subraya y avisa que es un identificador reservado.
 - **Borradores**: un bloque de valor suelto o una pila deshabilitada van al texto como líneas `# [borrador] …`. Así todo estado del lienzo tiene un `.py` válido.
 
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.

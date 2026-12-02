@@ -82,6 +82,7 @@ Los nombres siguen el contrato de SPEC §1.2:
   - El redibujo usa claves por texto y parchea los campos en el lugar si la forma no cambió.
   - El Python de CodeMirror sale de `src/app/pylang.ts`, no de `@codemirror/lang-python` directo. El parser de Lezer usa buffers de 128 nodos para que el reparseo dentro del `dispatch` reutilice el árbol.
   - En bloques → texto, la sincronización corre en una microtarea. Solo se serializa la pila tocada (`dirtyTops`/`stackCache`), el impresor da por limpias las pilas intactas (`trusted`), y el re-parseo se difiere a después de pintar. Hay que llamar `flushReparse()` antes de leer `model` o `parsed`.
+- **`___` escrito a mano (§2.5):** `src/app/reserved.ts` marca cada `___` que el alumno escribe como nombre de variable (usa el árbol de Lezer, así que no cuenta en strings ni comentarios) y la barra de estado muestra el aviso de identificador reservado. Los huecos que emiten los bloques (transacciones con `fromBlocks`) no se marcan, y la marca se va cuando el hueco se completa.
 - **Exhaustividad:** `stmtState` y `exprState` de `convert.ts` fallan ante un tipo sin bloque. Un `kind` nuevo en el modelo necesita su bloque.
 - `test/e2e/traces.e2e.test.ts`: trazas de referencia del depurador (§6.3), escritas a mano. Si un cambio las rompe, revisá la semántica de `sys.monitoring` antes de tocar las expectativas.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
