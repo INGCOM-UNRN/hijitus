@@ -126,3 +126,28 @@ describe('impresión reutilizando el texto fuente (SPEC §2.2)', () => {
     });
   });
 });
+
+describe('unidad de sangría del texto fuente', () => {
+  it('detecta 2 espacios, tabs y 4 por defecto', async () => {
+    const { indentUnit } = await import('../src/sync/generate.js');
+    expect(indentUnit('def f():\n  return 1\n')).toBe('  ');
+    expect(indentUnit('x = 1  # a:\nif x:  # b\n\tprint(x)\n')).toBe('\t');
+    expect(indentUnit('x = 1\n')).toBe('    ');
+  });
+
+  it('regenerar una compuesta en un archivo con sangría de 2 no re-sangra a sus hermanas', async () => {
+    const src = 'def f(d):\n  pos = 0\n  for i in d:\n    pos = i\n  return pos\n';
+    const parsed = await blocksOf(src);
+    const m = clone(parsed);
+    const f = m.body[0]!;
+    if (f.kind !== 'def') throw new Error();
+    const a = f.body[0]!;
+    if (a.kind !== 'assign') throw new Error();
+    a.value = { kind: 'number', raw: '42' };
+    // Cuerpo nuevo en el for: se genera con la unidad del archivo.
+    const loop = f.body[1]!;
+    if (loop.kind !== 'for') throw new Error();
+    loop.body.push({ kind: 'expr', value: { kind: 'call', callee: 'print', args: [{ kind: 'name', name: 'i' }], kwargs: [] }, id: 'nuevo' });
+    expect(printModule(m, src, indexParsed(parsed))).toBe('def f(d):\n  pos = 42\n  for i in d:\n    pos = i\n    print(i)\n  return pos\n');
+  });
+});

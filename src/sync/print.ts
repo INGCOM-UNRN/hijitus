@@ -8,7 +8,7 @@
  * queda acotado a las sentencias afectadas: edición, corte y pegado
  * (mover una pila), alta o baja de bloques.
  */
-import { genHeader, genExpr, genStmtLines, handlerHeader, INDENT, needsTupleParens, firstCodeLine } from './generate.js';
+import { genHeader, genExpr, genStmtLines, handlerHeader, indentUnit, needsTupleParens, firstCodeLine } from './generate.js';
 import type { Module, Stmt } from './model.js';
 import { childBodies, draftSeparator, isCode } from './model.js';
 import type { TextChange } from './patch.js';
@@ -101,11 +101,15 @@ const LINE_GAP = /^[ \t]*(\r?\n[ \t]*)+$/;
 
 class Printer {
   private out = '';
+  /** Unidad de sangría del texto fuente: lo regenerado la respeta. */
+  private readonly unit: string;
   constructor(
     private readonly src: string,
     private readonly parsed: Parsed,
     private readonly trusted?: Set<string>,
-  ) {}
+  ) {
+    this.unit = indentUnit(src);
+  }
 
   private clean(s: Stmt): boolean {
     const p = this.parsed.get(s.id);
@@ -176,7 +180,7 @@ class Printer {
     }
     const bodies = childBodies(s);
     if (bodies.length === 0 && s.kind !== 'def' && s.kind !== 'if' && s.kind !== 'while' && s.kind !== 'for' && s.kind !== 'try') {
-      const lines = genStmtLines(s, indent, { noLeadingBlank: true, parenTuple });
+      const lines = genStmtLines(s, indent, { noLeadingBlank: true, parenTuple, unit: this.unit });
       this.out += lead + lines[0]!.slice(indent.length) + lines.slice(1).map((l) => '\n' + l).join('');
       return;
     }
@@ -185,7 +189,7 @@ class Printer {
       this.out += lead + c + '\n';
       lead = indent;
     }
-    const inner = indent + INDENT;
+    const inner = indent + this.unit;
     const header = (text: string, comment: string | undefined) => text + (comment === undefined ? '' : `  ${comment}`);
     switch (s.kind) {
       case 'if':

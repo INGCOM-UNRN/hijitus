@@ -323,6 +323,29 @@ export interface GenOptions {
   noLeadingBlank?: boolean;
   /** Tupla del lado derecho entre paréntesis (ver `needsTupleParens`). */
   parenTuple?: boolean;
+  /** Unidad de sangría de cada nivel (por defecto `INDENT`; ver `indentUnit`). */
+  unit?: string;
+}
+
+/**
+ * Unidad de sangría que usa `src`: la diferencia entre la primera línea que
+ * abre un bloque (termina en `:`) y la línea de código siguiente. Así lo que
+ * se regenera en un archivo con sangría de 2 espacios o tabs no queda con 4
+ * (y el parche sigue acotado a la sentencia, §2.2). Sin bloques, `INDENT`.
+ */
+export function indentUnit(src: string): string {
+  let prev: string | null = null;
+  for (const line of src.split('\n')) {
+    const code = line.trimEnd();
+    if (!code.trim() || code.trimStart().startsWith('#')) continue;
+    const ind = /^[ \t]*/.exec(code)![0];
+    if (prev !== null) {
+      const p = /^[ \t]*/.exec(prev)![0];
+      if (/:\s*(#.*)?$/.test(prev) && ind.length > p.length && ind.startsWith(p)) return ind.slice(p.length);
+    }
+    prev = code;
+  }
+  return INDENT;
 }
 
 /** Opciones de cada sentencia de un cuerpo, según su vecina siguiente. */
@@ -337,12 +360,13 @@ export function genStmtLines(s: Stmt, indent: string, opts: GenOptions = {}): st
   // Comentarios internos de expresiones multilínea: en líneas propias antes
   // de la sentencia, para conservar el orden de la lista de comentarios.
   for (const c of s.inner ?? []) out.push(indent + c);
-  const inner = indent + INDENT;
+  const inner = indent + (opts.unit ?? INDENT);
+  const sub: GenOptions = opts.unit ? { unit: opts.unit } : {};
   const body = (b: Stmt[], needsStmt = true) => {
     if (needsStmt && !b.some(isCode)) out.push(inner + '...');
     b.forEach((x, i) => {
       if (draftSeparator(b[i - 1], x)) out.push('');
-      out.push(...genStmtLines(x, inner, bodyOpts(b, i)));
+      out.push(...genStmtLines(x, inner, bodyOpts(b, i, sub)));
     });
   };
   switch (s.kind) {
