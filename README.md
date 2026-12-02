@@ -104,7 +104,7 @@ PBT_CASES=10000 npx vitest run test/property.test.ts   # cantidad de casos de CI
 
 La suite verifica las cuatro propiedades del contrato de round-trip (SPEC §1.2) contra CPython:
 
-- sobre el corpus de `test/corpus/`;
+- sobre el corpus de `test/corpus/`: 49 programas escritos a mano y 300 sintéticos en `test/corpus/sintetico/`, generados por `python3 tools/gencorpus.py` con estilos de alumno variados (no reemplazan a los ejercicios reales del curso);
 - sobre workspaces aleatorios (pruebas basadas en propiedades, con semilla fija);
 - sobre mutaciones aleatorias de bloques (borrar, mover, editar, insertar).
 

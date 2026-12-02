@@ -19,6 +19,7 @@ El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un pro
 - `BROWSER=firefox npm run test:e2e` (o `webkit`): la suite e2e en otro navegador (`test/e2e/browser.ts`). WebKit necesita dependencias de Ubuntu, así que en esta máquina (Fedora) solo corre en CI.
 - `node tools/bench.mjs --cpu 4 --mbps 10 [--profile] [--cpuprofile]`: el benchmark de §6.1 (ver `docs/rendimiento.md`). `--profile` muestra las fases de cada sincronización.
 - `npm run typecheck`: `tsc --noEmit` (modo estricto con `noUncheckedIndexedAccess` y `exactOptionalPropertyTypes`).
+- `python3 tools/gencorpus.py [--check] [--run]`: regenera el corpus sintético (o verifica que esté al día y que cada programa corra en CPython).
 - `PBT_CASES=10000 PBT_SEED=<n> npx vitest run test/property.test.ts`: pruebas basadas en propiedades con la cantidad de casos de CI (por defecto se corren 1000).
 
 ## Estructura del núcleo de sincronización
@@ -78,6 +79,8 @@ Los nombres siguen el contrato de SPEC §1.2:
 - `test/e2e/traces.e2e.test.ts`: trazas de referencia del depurador (§6.3), escritas a mano. Si un cambio las rompe, revisá la semántica de `sys.monitoring` antes de tocar las expectativas.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
 - `test/corpus/*.py`: corpus de round-trip. Cada archivo pasa automáticamente por los contratos 1–3 y por el test de idempotencia.
+- `test/corpus/sintetico/`: 300 programas generados por `tools/gencorpus.py` (38 familias de ejercicios con variación de estilo: sangría de 2/4/tab, comillas, formas de imprimir, comentarios, `main()`, borradores y opacos). No se editan a mano: se cambia el generador y se corre `python3 tools/gencorpus.py`. CI verifica que estén al día y que cada uno corra en CPython (`--check --run`). `loadCorpus({ synthetic: false })` deja solo los escritos a mano.
+- **Sangría del archivo:** lo que el impresor regenera usa la unidad de sangría del texto fuente (`indentUnit`), no siempre 4 espacios.
 
 Bug conocido de tree-sitter-python 0.25 (la última versión publicada): después de `t = a, 1` (tupla sin paréntesis a la derecha), una línea que empieza con `[` se pega como subíndice. También pasa con `(` si el último elemento puede llamarse. `B` lo detecta (`hasBareNewline`), deja opaca esa sentencia y la reporta en `divergences`. `G` y el impresor lo evitan de dos maneras: ponen entre paréntesis toda sentencia-expresión que empiece con `[`, y ponen la tupla entre paréntesis cuando la sigue una línea con `(` o `[` (`needsTupleParens`). El reporte para upstream está en `bugs/tree_sitter.md`. Si aparecen más divergencias, agregá el caso a `test/corpus/13_divergencias.py`.
 
@@ -115,7 +118,7 @@ La spec, la UI, las ayudas y el catálogo de errores van en español. Las palabr
 ## Validación prevista
 
 Estado de los criterios de §6.3:
-- Hay 46 programas en el corpus; se piden 300 ejercicios reales del curso.
+- Hay 49 programas escritos a mano y 300 sintéticos en el corpus. Los sintéticos cubren variedad de formas, pero no reemplazan los 300 ejercicios reales del curso que pide la spec.
 - Hay 51 trazas de referencia del depurador, como pide la spec (50 o más).
 - Las pruebas de propiedades, la conformidad de parsers, la matriz de modos (en `.github/workflows/ci.yml`) y la prueba de seguridad están completas.
 
