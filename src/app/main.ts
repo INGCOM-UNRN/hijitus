@@ -73,6 +73,7 @@ import {
   removeFile,
   renameFile,
   sanitizeFileName,
+  uniqueFileName,
   updateFile,
   zipName,
   type Ejercicio,
@@ -2036,7 +2037,8 @@ async function createFile(nombre: string, text: string, meta: FileMeta, ejercici
 }
 
 async function newFile() {
-  const nombre = await askText('Nuevo archivo', 'Nombre del archivo:', 'programa.py', (v) => fileNameError(v, workspace));
+  // Se propone un nombre libre: con uno ocupado, Aceptar solo mostraría el error.
+  const nombre = await askText('Nuevo archivo', 'Nombre del archivo:', uniqueFileName('programa.py', workspace), (v) => fileNameError(v, workspace));
   if (nombre) await createFile(nombre, '', { external: false, consigna: '', consignaUrl: '' });
 }
 
@@ -2265,13 +2267,16 @@ function ask(title: string, body: Node[], okLabel: string, check: () => string |
   askDialog.returnValue = '';
   return new Promise((resolve) => {
     const onSubmit = (e: SubmitEvent) => {
+      // El diálogo se cierra a mano: con `method="dialog"`, Firefox pone en
+      // `returnValue` el valor del botón ('') después de este evento, y el
+      // diálogo parecería cancelado.
+      e.preventDefault();
       const err = check();
       if (err) {
-        e.preventDefault();
         askError.textContent = err;
         return;
       }
-      askDialog.returnValue = 'ok';
+      askDialog.close('ok');
     };
     askForm.addEventListener('submit', onSubmit);
     askDialog.addEventListener(
