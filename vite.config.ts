@@ -75,6 +75,8 @@ function localAssets(): Plugin {
 }
 
 export default defineConfig({
+  // Ruta de publicación: `/` por omisión; `HIJITUS_BASE=/hijitus/` para GitHub Pages.
+  base: process.env.HIJITUS_BASE ?? '/',
   plugins: [localAssets()],
   // Gancho de pruebas en un build: solo si se pide (HIJITUS_TEST_HOOK=1, para el benchmark).
   define: { __HIJITUS_HOOK__: JSON.stringify(process.env.HIJITUS_TEST_HOOK === '1') },

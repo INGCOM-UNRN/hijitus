@@ -272,7 +272,7 @@ const ws = Blockly.inject('blocks', {
   toolbox,
   renderer: 'zelos',
   // Medios desde el mismo origen: con COEP no se pueden cargar de otro (§3.2).
-  media: '/blockly-media/',
+  media: `${import.meta.env.BASE_URL}blockly-media/`,
   trashcan: true,
   zoom: { controls: true, wheel: true, startScale: 0.8 },
   move: { scrollbars: true, drag: true, wheel: false },
@@ -871,12 +871,14 @@ function saveLayoutNow() {
  * sigue con el Modo B. Sin Service Worker (origen opaco, `file://`), Modo C.
  */
 const RELOAD_KEY = 'hijitus-coi-reload';
+/** Pyodide, servido desde el mismo origen y bajo la ruta de publicación. */
+const PYODIDE_URL = `${import.meta.env.BASE_URL}pyodide/`;
 
 async function ensureServiceWorker(): Promise<void> {
   if (!('serviceWorker' in navigator)) return;
   const sw = navigator.serviceWorker;
   const setup = (async () => {
-    await sw.register('/hijitus-sw.js');
+    await sw.register(`${import.meta.env.BASE_URL}hijitus-sw.js`);
     await sw.ready;
     if (sw.controller) return;
     // El Service Worker reclama la página al activarse (clients.claim()).
@@ -901,7 +903,7 @@ const preferJspi = new URLSearchParams(location.search).get('jspi') === '1';
 let markEditorReady: () => void = () => {};
 const editorReady = new Promise<void>((res) => (markEditorReady = res));
 const runtimePromise: Promise<Runtime | null> = Promise.all([preferJspi ? Promise.resolve() : ensureServiceWorker(), editorReady]).then(
-  () => new Runtime('/pyodide/', { reserve: true, env: detectEnv(preferJspi) }),
+  () => new Runtime(PYODIDE_URL, { reserve: true, env: detectEnv(preferJspi) }),
 );
 const MODE_TEXT = {
   A: 'Modo A',
@@ -1115,7 +1117,7 @@ async function setExternal(on: boolean, save = true) {
     if (rt && !external) r.attach(rt);
     return;
   }
-  sandboxRuntime ??= new Runtime('/pyodide/', { reserve: true, sandbox: true });
+  sandboxRuntime ??= new Runtime(PYODIDE_URL, { reserve: true, sandbox: true });
   const sb = sandboxRuntime;
   applyWatchdog(sb);
   r.attach(sb);

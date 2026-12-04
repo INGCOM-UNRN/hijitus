@@ -91,6 +91,10 @@ npm run dev          # servidor de desarrollo de Vite (con recarga en caliente)
 npm run build        # chequeo de tipos y build estático en dist/
 ```
 
+### Publicación
+
+Cada push a `main` publica el build en GitHub Pages, en <https://ingcom-unrn.github.io/hijitus/> (`.github/workflows/pages.yml`). Pages no envía COOP/COEP: los agrega el Service Worker, y la página queda aislada después de una recarga. Para construir bajo otra ruta: `HIJITUS_BASE=/ruta/ npm run build`.
+
 ### Servidor local con uv
 
 Para probar el build tal como se despliega, hay un servidor local en Python gestionado con [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, código en `devserver/`). Sirve `dist/` con COOP/COEP (Modo A), CORS (para el `iframe` aislado de entregas de terceros), los tipos MIME correctos y caché larga para los assets con hash:

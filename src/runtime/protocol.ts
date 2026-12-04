@@ -19,7 +19,8 @@ export type RunMode = 'run' | 'debug' | 'repl';
 export type EnvMode = 'A' | 'B' | 'C' | 'J';
 
 /** Prefijo del canal síncrono del Modo B (lo atiende `public/hijitus-sw.js`). */
-export const SYNC_PREFIX = '/__hijitus/sync/';
+/** Canal del Modo B: bajo la ruta de publicación, dentro del alcance del Service Worker. */
+export const SYNC_PREFIX = `${import.meta.env.BASE_URL}__hijitus/sync/`;
 
 /** Respuesta a una espera del Worker (Modo B), serializada como JSON. */
 export interface SyncReply {

@@ -17,7 +17,9 @@
  * vence, responde 204 y el Worker vuelve a preguntar.
  */
 
-const PREFIX = '/__hijitus/sync/';
+// Todo es relativo al alcance del Service Worker: `/` en desarrollo, `/hijitus/` en GitHub Pages.
+const SCOPE = new URL(self.registration.scope).pathname;
+const PREFIX = `${SCOPE}__hijitus/sync/`;
 const SEGMENT_MS = 14_000;
 
 /** Esperas pendientes y respuestas que llegaron antes que la petición, por canal+seq. */
@@ -40,9 +42,9 @@ self.addEventListener('activate', (e) =>
 /** Recursos pesados e inmutables que vale la pena cachear. */
 function cacheable(url) {
   return (
-    url.pathname.startsWith('/pyodide/') ||
-    url.pathname.startsWith('/blockly-media/') ||
-    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith(`${SCOPE}pyodide/`) ||
+    url.pathname.startsWith(`${SCOPE}blockly-media/`) ||
+    url.pathname.startsWith(`${SCOPE}assets/`) ||
     url.pathname.endsWith('.wasm')
   );
 }
@@ -72,7 +74,7 @@ async function handle(e, url) {
   let res;
   if (req.method === 'GET' && cacheable(url)) {
     const cache = await caches.open(CACHE);
-    res = await cache.match(req, { ignoreSearch: url.pathname.startsWith('/pyodide/') });
+    res = await cache.match(req, { ignoreSearch: url.pathname.startsWith(`${SCOPE}pyodide/`) });
     if (!res) {
       res = await fetch(req);
       if (res.ok) await cache.put(req, res.clone());

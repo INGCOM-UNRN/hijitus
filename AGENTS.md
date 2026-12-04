@@ -11,7 +11,7 @@ El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un pro
 ## Comandos
 
 - `npm run dev`: servidor de desarrollo de Vite (la página está en `index.html`).
-- `npm run build`: chequeo de tipos y build estático en `dist/`.
+- `npm run build`: chequeo de tipos y build estático en `dist/`. Con `HIJITUS_BASE=/hijitus/` se publica bajo esa ruta (GitHub Pages, `.github/workflows/pages.yml`): toda ruta del mismo origen sale de `import.meta.env.BASE_URL` (Pyodide, medios de Blockly, Service Worker, canal del Modo B), y el Service Worker usa su alcance.
 - `uv run hijitus-serve [--build] [--port N] [--no-coi]` (o `npm run serve`): servidor local en Python, gestionado con uv, que sirve `dist/` con COOP/COEP, CORS y los tipos MIME correctos. El código está en `devserver/hijitus_devserver/` y usa solo la biblioteca estándar; las pruebas se corren con `uv run pytest`. En este entorno hay `http_proxy`, así que los pedidos a `127.0.0.1` desde Python tienen que saltear el proxy (ver `devserver/tests`).
 - `npm test`: suite unitaria (Vitest, entorno Node). Requiere `python3` en el PATH, porque los tests usan CPython como juez de equivalencia.
 - `npx vitest run test/sync.test.ts`: un archivo. Con `-t "<nombre>"` corre un test individual.
