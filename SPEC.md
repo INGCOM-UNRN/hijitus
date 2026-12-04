@@ -233,6 +233,7 @@ El código del alumno se compila con nombre de archivo `<alumno>` y todo filtro 
 - Los controles del depurador (continuar, paso, entrar, salir, terminar) son botones con ícono, con su nombre y su atajo en el tooltip.
 - Un breakpoint se guarda como rango de CodeMirror (se desplaza solo con las ediciones) y como ID de bloque (estable por §2.4). Se puede poner desde el margen del texto o desde el menú contextual del bloque; se ve en ambos.
 - Los breakpoints que se ponen o se quitan durante una pausa rigen desde el comando siguiente: viajan con él, trasladados al texto congelado. Un breakpoint en una línea escrita durante la sesión no cuenta, porque esa línea no existe en lo que corre.
+- En el Modo A, un breakpoint que se pone con el programa corriendo (por ejemplo, en un bucle largo, en RUN o tras Continuar) lo detiene en el acto: la UI avisa con una señal propia por el interrupt buffer (§4.5). En B y J no hay canal mientras el programa corre, así que rige desde la próxima pausa.
 
 ### 4.5 Protocolo entre hilos
 
