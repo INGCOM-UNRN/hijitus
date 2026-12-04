@@ -10,8 +10,15 @@
  * `~~tachado~~`, `código`, bloques con ``` (los de Python se colorean),
  * listas con viñetas y numeradas (anidadas por sangría), citas `>`, línea
  * horizontal, tablas estilo GitHub y enlaces. Un enlace solo se activa con
- * http, https o mailto; las imágenes se muestran como su texto alternativo
- * (el aislamiento de la página bloquea recursos de otros orígenes).
+ * http, https o mailto.
+ *
+ * Además (docs/banco-ejercicios.md §4.3):
+ * - Front matter de líneas `clave: valor` entre `---` (`splitFrontMatter`).
+ * - `<details>`/`<summary>`, la única etiqueta HTML que se acepta, en líneas
+ *   propias. Los `<details>` cuyo resumen es «Pista N» son pistas progresivas.
+ * - Imágenes `https` o del mismo origen, resueltas contra la dirección de la
+ *   consigna y cargadas con `crossorigin` (la página está aislada con COEP).
+ *   Las demás se muestran como su texto alternativo.
  */
 import { tokenizeLine } from '../blocks/pytokens.js';
 
@@ -20,7 +27,7 @@ export type Inline =
   | { t: 'code'; v: string }
   | { t: 'em' | 'strong' | 'del'; children: Inline[] }
   | { t: 'link'; href: string | null; children: Inline[] }
-  | { t: 'img'; alt: string }
+  | { t: 'img'; alt: string; src: string }
   | { t: 'br' };
 
 export type Align = 'left' | 'center' | 'right' | null;
@@ -32,7 +39,36 @@ export type Block =
   | { t: 'hr' }
   | { t: 'quote'; children: Block[] }
   | { t: 'list'; ordered: boolean; start: number; items: Block[][] }
-  | { t: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] };
+  | { t: 'table'; align: Align[]; head: Inline[][]; rows: Inline[][][] }
+  | { t: 'details'; open: boolean; summary: Inline[]; children: Block[] };
+
+// ---------------------------------------------------------------- front matter
+
+const FRONT_KEY = /^([A-Za-z_][\w-]*):[ \t]*(.*?)[ \t]*$/;
+
+/**
+ * Separa el front matter (`---` en la primera línea, `clave: valor` por línea,
+ * `---` al final). No es YAML: las comillas que envuelven el valor se sacan y
+ * un `#` precedido de espacio empieza un comentario. Sin un cierre, no hay
+ * front matter.
+ */
+export function splitFrontMatter(src: string): { meta: Record<string, string>; body: string } {
+  const text = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  if (lines[0]?.trim() !== '---') return { meta: {}, body: src };
+  const end = lines.findIndex((l, k) => k > 0 && /^(---|\.\.\.)\s*$/.test(l));
+  if (end < 0) return { meta: {}, body: src };
+  const meta: Record<string, string> = {};
+  for (const l of lines.slice(1, end)) {
+    // `#` sin espacio antes queda en el valor (las URL pueden tener #).
+    const m = FRONT_KEY.exec(l.replace(/\s#.*$/, ''));
+    if (!m) continue;
+    let v = m[2]!;
+    if (/^(["']).*\1$/.test(v) && v.length >= 2) v = v.slice(1, -1);
+    meta[m[1]!.toLowerCase()] = v;
+  }
+  return { meta, body: lines.slice(end + 1).join('\n') };
+}
 
 // ---------------------------------------------------------------- bloques
 
@@ -66,9 +102,40 @@ function splitRow(line: string): string[] {
   return cells;
 }
 
+const DETAILS_OPEN = /^ {0,3}<details(\s+open)?\s*>\s*$/i;
+const DETAILS_CLOSE = /^ {0,3}<\/details\s*>\s*$/i;
+const SUMMARY = /^ {0,3}<summary>(.*?)<\/summary>\s*$/i;
+
 /** ¿La línea empieza un bloque que corta un párrafo? */
 function startsBlock(line: string): boolean {
-  return FENCE.test(line) || HEADING.test(line) || HR.test(line) || QUOTE.test(line) || ITEM.test(line);
+  return FENCE.test(line) || HEADING.test(line) || HR.test(line) || QUOTE.test(line) || ITEM.test(line) || DETAILS_OPEN.test(line) || DETAILS_CLOSE.test(line);
+}
+
+/** `<details>` desde la línea `i` hasta su `</details>` (pueden anidarse); devuelve la línea siguiente. */
+function parseDetails(lines: string[], i: number, open: boolean, out: Block[]): number {
+  i++;
+  while (i < lines.length && lines[i]!.trim() === '') i++;
+  const s = i < lines.length ? SUMMARY.exec(lines[i]!) : null;
+  const summary = s ? parseInline(s[1]!) : [{ t: 'text' as const, v: 'Detalles' }];
+  if (s) i++;
+  const inner: string[] = [];
+  let depth = 0;
+  let inFence: string | null = null;
+  for (; i < lines.length; i++) {
+    const l = lines[i]!;
+    const f = FENCE.exec(l);
+    if (inFence) {
+      if (new RegExp(`^ {0,3}${inFence[0]}{${inFence.length},}\\s*$`).test(l)) inFence = null;
+    } else if (f) inFence = f[1]!;
+    else if (DETAILS_OPEN.test(l)) depth++;
+    else if (DETAILS_CLOSE.test(l)) {
+      if (depth === 0) break;
+      depth--;
+    }
+    inner.push(l);
+  }
+  out.push({ t: 'details', open, summary, children: parseBlocks(inner) });
+  return i + 1;
 }
 
 export function parseMarkdown(src: string): Block[] {
@@ -82,6 +149,11 @@ function parseBlocks(lines: string[]): Block[] {
     const line = lines[i]!;
     if (line.trim() === '') {
       i++;
+      continue;
+    }
+    const det = DETAILS_OPEN.exec(line);
+    if (det) {
+      i = parseDetails(lines, i, det[1] !== undefined, out);
       continue;
     }
     const fence = FENCE.exec(line);
@@ -256,7 +328,7 @@ export function parseInline(s: string): Inline[] {
       if (m) {
         flush();
         const label = m[1]!;
-        if (c === '!') out.push({ t: 'img', alt: label.replace(/\\(.)/g, '$1') });
+        if (c === '!') out.push({ t: 'img', alt: label.replace(/\\(.)/g, '$1'), src: m[2]!.replace(/^<|>$/g, '') });
         else out.push({ t: 'link', href: safeHref(m[2]!.replace(/^<|>$/g, '')), children: parseInline(label) });
         i += m[0].length;
         continue;
@@ -325,11 +397,48 @@ function emphasis(s: string, i: number): { node: Inline; end: number } | null {
 
 // ---------------------------------------------------------------- DOM
 
+/**
+ * Dirección de una imagen de la consigna, resuelta contra `base` (la dirección
+ * de la consigna, o la página): solo `https`, el mismo origen que `page` o
+ * `localhost`. null si no se puede cargar.
+ */
+export function imageSrc(src: string, base: string, page: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(src.trim(), new URL(base, page));
+  } catch {
+    return null;
+  }
+  if (u.username || u.password) return null;
+  const same = u.origin === new URL(page).origin;
+  const local = u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
+  return same || local || u.protocol === 'https:' ? u.href : null;
+}
+
+/** Número de pista de un `<details>` cuyo resumen es «Pista N»; null si no es una pista. */
+export function pistaNumber(summary: Inline[]): number | null {
+  const text = summary.map((x) => (x.t === 'text' || x.t === 'code' ? x.v : '')).join('');
+  const m = /^\s*Pista\s+(\d+)\b/i.exec(text);
+  return m ? Number(m[1]) : null;
+}
+
+export interface RenderOptions {
+  /** Dirección contra la que se resuelven las imágenes (la de la consigna). */
+  base?: string;
+}
+
 /** Convierte la consigna en nodos del DOM (nunca con innerHTML). */
-export function renderMarkdown(src: string, doc: Document = document): DocumentFragment {
+export function renderMarkdown(src: string, doc: Document = document, opts: RenderOptions = {}): DocumentFragment {
   const frag = doc.createDocumentFragment();
-  for (const b of parseMarkdown(src)) frag.append(block(b, doc));
+  const ctx: Ctx = { doc, page: doc.location?.href ?? 'about:blank', base: opts.base ?? doc.location?.href ?? 'about:blank' };
+  for (const b of parseMarkdown(src)) frag.append(block(b, ctx));
   return frag;
+}
+
+interface Ctx {
+  doc: Document;
+  page: string;
+  base: string;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, children: (Node | string)[] = []): HTMLElementTagNameMap[K] {
@@ -338,7 +447,8 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, childr
   return e;
 }
 
-function inlines(xs: Inline[], doc: Document): Node[] {
+function inlines(xs: Inline[], ctx: Ctx): Node[] {
+  const doc = ctx.doc;
   return xs.map((x): Node => {
     switch (x.t) {
       case 'text':
@@ -346,18 +456,28 @@ function inlines(xs: Inline[], doc: Document): Node[] {
       case 'code':
         return el(doc, 'code', [x.v]);
       case 'em':
-        return el(doc, 'em', inlines(x.children, doc));
+        return el(doc, 'em', inlines(x.children, ctx));
       case 'strong':
-        return el(doc, 'strong', inlines(x.children, doc));
+        return el(doc, 'strong', inlines(x.children, ctx));
       case 'del':
-        return el(doc, 'del', inlines(x.children, doc));
+        return el(doc, 'del', inlines(x.children, ctx));
       case 'br':
         return doc.createElement('br');
-      case 'img':
-        return el(doc, 'span', [`[imagen: ${x.alt}]`]);
+      case 'img': {
+        const src = imageSrc(x.src, ctx.base, ctx.page);
+        if (!src) return el(doc, 'span', [`[imagen: ${x.alt}]`]);
+        const img = doc.createElement('img');
+        // Bajo COEP, una imagen de otro origen necesita CORS.
+        img.crossOrigin = 'anonymous';
+        img.referrerPolicy = 'no-referrer';
+        img.loading = 'lazy';
+        img.alt = x.alt;
+        img.src = src;
+        return img;
+      }
       case 'link': {
-        if (!x.href) return el(doc, 'span', inlines(x.children, doc));
-        const a = el(doc, 'a', inlines(x.children, doc));
+        if (!x.href) return el(doc, 'span', inlines(x.children, ctx));
+        const a = el(doc, 'a', inlines(x.children, ctx));
         a.href = x.href;
         a.target = '_blank';
         a.rel = 'noopener noreferrer';
@@ -367,19 +487,20 @@ function inlines(xs: Inline[], doc: Document): Node[] {
   });
 }
 
-function block(b: Block, doc: Document): Node {
+function block(b: Block, ctx: Ctx): Node {
+  const doc = ctx.doc;
   switch (b.t) {
     case 'h':
       // h1 de la consigna → h2: la consigna es una sección de la página.
-      return el(doc, `h${Math.min(6, b.level + 1)}` as 'h2', inlines(b.children, doc));
+      return el(doc, `h${Math.min(6, b.level + 1)}` as 'h2', inlines(b.children, ctx));
     case 'p':
-      return el(doc, 'p', inlines(b.children, doc));
+      return el(doc, 'p', inlines(b.children, ctx));
     case 'hr':
       return doc.createElement('hr');
     case 'quote':
-      return el(doc, 'blockquote', b.children.map((c) => block(c, doc)));
+      return el(doc, 'blockquote', b.children.map((c) => block(c, ctx)));
     case 'list': {
-      const l = el(doc, b.ordered ? 'ol' : 'ul', b.items.map((it) => el(doc, 'li', it.map((c) => block(c, doc)))));
+      const l = el(doc, b.ordered ? 'ol' : 'ul', b.items.map((it) => el(doc, 'li', it.map((c) => block(c, ctx)))));
       if (b.ordered && b.start !== 1) (l as HTMLOListElement).start = b.start;
       return l;
     }
@@ -405,7 +526,7 @@ function block(b: Block, doc: Document): Node {
     }
     case 'table': {
       const cell = (tag: 'th' | 'td', xs: Inline[], k: number) => {
-        const c = el(doc, tag, inlines(xs, doc));
+        const c = el(doc, tag, inlines(xs, ctx));
         const a = b.align[k];
         if (a) c.style.textAlign = a;
         return c;
@@ -413,6 +534,16 @@ function block(b: Block, doc: Document): Node {
       const head = el(doc, 'thead', [el(doc, 'tr', b.head.map((h, k) => cell('th', h, k)))]);
       const body = el(doc, 'tbody', b.rows.map((r) => el(doc, 'tr', r.map((c, k) => cell('td', c, k)))));
       return el(doc, 'table', [head, body]);
+    }
+    case 'details': {
+      const d = el(doc, 'details', [el(doc, 'summary', inlines(b.summary, ctx)), ...b.children.map((c) => block(c, ctx))]);
+      d.open = b.open;
+      const n = pistaNumber(b.summary);
+      if (n !== null) {
+        d.classList.add('pista');
+        d.dataset.pista = String(n);
+      }
+      return d;
     }
   }
 }

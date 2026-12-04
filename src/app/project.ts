@@ -11,6 +11,18 @@ export interface FileEntry {
   nombre: string;
   /** Clave de almacenamiento (estable al renombrar). */
   clave: string;
+  /** El ejercicio del banco que se resuelve en este archivo (docs/banco-ejercicios.md §4.3). */
+  ejercicio?: Ejercicio;
+}
+
+/** Un ejercicio de un banco de deckard, tal como lo nombra el front matter de su `.hijitus.md`. */
+export interface Ejercicio {
+  banco: string;
+  id: string;
+  /** El código inicial con el que se abrió (para «Volver al código inicial»). */
+  inicial: string;
+  /** Cuántas pistas se abrieron (viaja con la entrega, §6). */
+  pistas: number;
 }
 
 export interface Workspace {
@@ -80,6 +92,34 @@ export function legacyWorkspace(now = Date.now()): Workspace {
   return { id: 'mi-proyecto', nombre: DEFAULT_PROJECT, archivos: [{ nombre: DEFAULT_FILE, clave: LEGACY_KEY }], activo: LEGACY_KEY, abierto: now };
 }
 
+/** Id y nombre del proyecto de práctica de un banco: ahí van los ejercicios abiertos desde su sitio. */
+export function practiceId(banco: string): string {
+  return `practica:${banco}`;
+}
+export function practiceName(banco: string): string {
+  return `Práctica — ${banco}`;
+}
+
+/** Nombre de archivo para el ejercicio `id` (los ids de deckard usan letras, números y guiones). */
+export function exerciseFileName(id: string): string {
+  return sanitizeFileName(`${id}.py`);
+}
+
+/** El archivo del proyecto que resuelve el ejercicio, si ya existe. */
+export function findExercise(ws: Workspace, banco: string, id: string): FileEntry | undefined {
+  return ws.archivos.find((f) => f.ejercicio?.banco === banco && f.ejercicio.id === id);
+}
+
+/** Proyecto de práctica nuevo, con el archivo del ejercicio como único archivo. */
+export function practiceWorkspace(banco: string, file: FileEntry, now = Date.now()): Workspace {
+  return { id: practiceId(banco), nombre: practiceName(banco), archivos: [file], activo: file.clave, abierto: now };
+}
+
+/** Cambia los datos de un archivo (p. ej. las pistas vistas de su ejercicio). */
+export function updateFile(ws: Workspace, clave: string, f: (e: FileEntry) => FileEntry): Workspace {
+  return { ...ws, archivos: ws.archivos.map((e) => (e.clave === clave ? f(e) : e)) };
+}
+
 /** Proyecto nuevo con un archivo vacío. */
 export function newWorkspace(nombre: string, now = Date.now()): Workspace {
   const clave = newKey();
@@ -91,9 +131,9 @@ export function activeFile(ws: Workspace): FileEntry {
 }
 
 /** Agrega un archivo (con nombre libre) y lo deja activo. Lanza un error si no entra. */
-export function addFile(ws: Workspace, nombre: string, clave = newKey()): { ws: Workspace; file: FileEntry } {
+export function addFile(ws: Workspace, nombre: string, clave = newKey(), ejercicio?: Ejercicio): { ws: Workspace; file: FileEntry } {
   if (ws.archivos.length >= MAX_FILES) throw new Error(`Un proyecto puede tener hasta ${MAX_FILES} archivos.`);
-  const file = { nombre: uniqueFileName(nombre, ws), clave };
+  const file: FileEntry = { nombre: uniqueFileName(nombre, ws), clave, ...(ejercicio ? { ejercicio } : {}) };
   return { ws: { ...ws, archivos: [...ws.archivos, file], activo: clave }, file };
 }
 
@@ -139,8 +179,15 @@ export function isWorkspace(v: unknown): v is Workspace {
     typeof w.abierto === 'number' &&
     Array.isArray(w.archivos) &&
     w.archivos.length > 0 &&
-    w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string')
+    w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string' && validEjercicio((f as FileEntry).ejercicio))
   );
+}
+
+function validEjercicio(e: unknown): boolean {
+  if (e === undefined) return true;
+  if (!e || typeof e !== 'object') return false;
+  const x = e as Record<string, unknown>;
+  return typeof x.banco === 'string' && typeof x.id === 'string' && typeof x.inicial === 'string' && typeof x.pistas === 'number';
 }
 
 /** Nombre de archivo para descargar el proyecto entero. */

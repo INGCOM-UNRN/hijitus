@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseInline, parseMarkdown, safeHref } from '../src/app/markdown.js';
+import { imageSrc, parseInline, parseMarkdown, pistaNumber, safeHref, splitFrontMatter } from '../src/app/markdown.js';
 
 describe('consignas en Markdown', () => {
   it('títulos, párrafos y énfasis', () => {
@@ -86,7 +86,7 @@ describe('consignas en Markdown', () => {
   });
 
   it('las imágenes quedan como su texto alternativo', () => {
-    expect(parseInline('![diagrama](https://example.com/a.png)')).toEqual([{ t: 'img', alt: 'diagrama' }]);
+    expect(parseInline('![diagrama](https://example.com/a.png)')).toEqual([{ t: 'img', alt: 'diagrama', src: 'https://example.com/a.png' }]);
   });
 
   it('guiones bajos dentro de una palabra no son cursiva; los escapes se respetan', () => {
@@ -97,5 +97,42 @@ describe('consignas en Markdown', () => {
 
   it('salto de línea con dos espacios al final', () => {
     expect(parseMarkdown('uno  \ndos')).toEqual([{ t: 'p', children: [{ t: 'text', v: 'uno' }, { t: 'br' }, { t: 'text', v: 'dos' }] }]);
+  });
+
+  it('front matter de líneas clave: valor', () => {
+    const md = '---\nbanco: enunciados-python\nid: par-o-impar\ntitulo: "Par o impar"\nentrega: https://campus/x.php?id=1#tarea   # opcional\nno es clave\n---\n\n# Par o impar\n';
+    expect(splitFrontMatter(md)).toEqual({
+      meta: { banco: 'enunciados-python', id: 'par-o-impar', titulo: 'Par o impar', entrega: 'https://campus/x.php?id=1#tarea' },
+      body: '\n# Par o impar\n',
+    });
+    // Sin cierre, o sin --- en la primera línea, no hay front matter.
+    expect(splitFrontMatter('---\nid: x\n# Título').meta).toEqual({});
+    expect(splitFrontMatter('# Título\n---\nid: x\n---').meta).toEqual({});
+  });
+
+  it('<details> con <summary>, anidados, y pistas', () => {
+    const md = '<details>\n<summary>Pista 1</summary>\n\nUsá `%`.\n\n<details open>\n<summary>Más</summary>\nadentro\n</details>\n\n```\n</details>\n```\n</details>\nSigue.';
+    const [d, p] = parseMarkdown(md);
+    expect(d).toMatchObject({ t: 'details', open: false, summary: [{ t: 'text', v: 'Pista 1' }] });
+    const kids = (d as { children: { t: string }[] }).children;
+    expect(kids.map((c) => c.t)).toEqual(['p', 'details', 'code']);
+    expect(kids[2]).toEqual({ t: 'code', lang: '', text: '</details>' });
+    expect(p).toEqual({ t: 'p', children: [{ t: 'text', v: 'Sigue.' }] });
+    expect(pistaNumber(parseInline('Pista 2'))).toBe(2);
+    expect(pistaNumber(parseInline('Pistas'))).toBeNull();
+    // Cualquier otra etiqueta sigue siendo texto.
+    expect(parseMarkdown('<summary>x</summary>')).toEqual([{ t: 'p', children: [{ t: 'text', v: '<summary>x</summary>' }] }]);
+  });
+
+  it('imágenes: https, el mismo origen o localhost, resueltas contra la consigna', () => {
+    const page = 'https://ide.example/hijitus/';
+    const base = 'https://banco.example/consignas/x.hijitus.md';
+    expect(imageSrc('esquema.svg', base, page)).toBe('https://banco.example/consignas/esquema.svg');
+    expect(imageSrc('/a.png', page, page)).toBe('https://ide.example/a.png');
+    expect(imageSrc('http://otro.example/a.png', base, page)).toBeNull();
+    expect(imageSrc('http://localhost:8000/a.png', base, page)).toBe('http://localhost:8000/a.png');
+    expect(imageSrc('data:image/png;base64,AAAA', base, page)).toBeNull();
+    expect(imageSrc('javascript:alert(1)', base, page)).toBeNull();
+    expect(imageSrc('https://u:p@banco.example/a.png', base, page)).toBeNull();
   });
 });

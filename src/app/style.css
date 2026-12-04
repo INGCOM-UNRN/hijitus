@@ -994,6 +994,39 @@ footer .warn {
 .consigna-error {
   color: var(--error);
 }
+/* Enlaces del ejercicio (front matter de la consigna, docs/banco-ejercicios.md §4.3) */
+.consigna-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0 0.4rem 0.3rem;
+  font: 12px system-ui, sans-serif;
+}
+.consigna-links[hidden] {
+  display: none;
+}
+.consigna-links a {
+  color: var(--step);
+}
+.consigna img {
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  border-radius: 3px;
+}
+.consigna details {
+  margin: 0.5rem 0;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.consigna details[hidden] {
+  display: none;
+}
+.consigna summary {
+  cursor: pointer;
+  font-weight: 600;
+}
 .consigna-source {
   display: flex;
   align-items: center;

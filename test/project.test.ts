@@ -3,17 +3,22 @@ import { describe, expect, it } from 'vitest';
 import {
   addFile,
   copyName,
+  exerciseFileName,
   fileNameError,
+  findExercise,
   isWorkspace,
   legacyWorkspace,
   LEGACY_KEY,
   MAX_FILES,
   neighbor,
   newWorkspace,
+  practiceId,
+  practiceWorkspace,
   removeFile,
   renameFile,
   sanitizeFileName,
   uniqueFileName,
+  updateFile,
   zipName,
 } from '../src/app/project.js';
 import { crc32, makeZip } from '../src/app/zip.js';
@@ -80,6 +85,23 @@ describe('proyectos con varios archivos', () => {
     let ws = legacyWorkspace();
     for (let i = 1; i < MAX_FILES; i++) ws = addFile(ws, `f${i}.py`, `k${i}`).ws;
     expect(() => addFile(ws, 'otro.py')).toThrow(/hasta/);
+  });
+
+  it('ejercicios de un banco: proyecto de práctica y archivo por ejercicio', () => {
+    const ej = { banco: 'enunciados-python', id: 'par-o-impar', inicial: 'x = ___\n', pistas: 0 };
+    let ws = practiceWorkspace('enunciados-python', { nombre: exerciseFileName('par-o-impar'), clave: 'k1', ejercicio: ej }, 5);
+    expect(ws).toMatchObject({ id: practiceId('enunciados-python'), nombre: 'Práctica — enunciados-python', activo: 'k1', abierto: 5 });
+    expect(ws.archivos[0]!.nombre).toBe('par-o-impar.py');
+    expect(isWorkspace(ws)).toBe(true);
+    expect(findExercise(ws, 'enunciados-python', 'par-o-impar')?.clave).toBe('k1');
+    expect(findExercise(ws, 'otro-banco', 'par-o-impar')).toBeUndefined();
+    // Si el nombre está ocupado, el ejercicio igual se encuentra por banco e id.
+    ws = addFile(ws, 'par-o-impar.py', 'k2', { ...ej, id: 'otro' }).ws;
+    expect(ws.archivos[1]!.nombre).toBe('par-o-impar-2.py');
+    ws = updateFile(ws, 'k1', (f) => ({ ...f, ejercicio: { ...f.ejercicio!, pistas: 2 } }));
+    expect(ws.archivos[0]!.ejercicio!.pistas).toBe(2);
+    expect(isWorkspace({ ...ws, archivos: [{ nombre: 'a.py', clave: 'a', ejercicio: { banco: 'b' } }] })).toBe(false);
+    expect(exerciseFileName('2-sumas')).toBe('_2-sumas.py');
   });
 
   it('nombre del zip del proyecto', () => {

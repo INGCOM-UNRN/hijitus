@@ -177,11 +177,11 @@ describe('barra de menús y herramientas', () => {
 
   it('Ver › Tema oscuro alterna el tema y se ve marcado', async () => {
     const before = await page.evaluate(() => document.documentElement.dataset.theme);
-    await page.click('#menubar >> text=Ver');
+    await page.click('#menubar >> text="Ver"');
     await page.click('[role="menu"]:visible >> text=Tema oscuro');
     const after = await page.evaluate(() => document.documentElement.dataset.theme);
     expect(after).not.toBe(before);
-    await page.click('#menubar >> text=Ver');
+    await page.click('#menubar >> text="Ver"');
     const item = page.locator('[role="menu"]:visible [role="menuitemcheckbox"]', { hasText: 'Tema oscuro' });
     expect(await item.getAttribute('aria-checked')).toBe(String(after === 'dark'));
     await page.keyboard.press('Escape');

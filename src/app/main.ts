@@ -34,21 +34,28 @@ import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import { Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
-import { renderMarkdown } from './markdown.js';
+import { renderMarkdown, safeHref, splitFrontMatter } from './markdown.js';
 import { consignaAddress, fetchConsigna, readShareHash, shareHash } from './share.js';
 import {
   activeFile,
   addFile,
   copyName,
+  exerciseFileName,
   fileNameError,
+  findExercise,
   legacyWorkspace,
   LEGACY_KEY,
   neighbor,
+  newKey,
   newWorkspace,
+  practiceId,
+  practiceWorkspace,
   removeFile,
   renameFile,
   sanitizeFileName,
+  updateFile,
   zipName,
+  type Ejercicio,
   type FileEntry,
   type Workspace,
 } from './project.js';
@@ -1183,6 +1190,7 @@ const shareButton = document.getElementById('share') as HTMLButtonElement;
 
 const consignaSource = document.getElementById('consigna-source')!;
 const consignaLink = document.getElementById('consigna-link') as HTMLAnchorElement;
+const consignaLinks = document.getElementById('consigna-links')!;
 
 function consignaMessage(text: string, cls = 'consigna-vacia') {
   const p = document.createElement('p');
@@ -1198,11 +1206,69 @@ function consignaMessage(text: string, cls = 'consigna-vacia') {
 function setConsigna(md: string, opts: { show?: boolean; save?: boolean; url?: string } = {}) {
   consigna = md;
   consignaUrl = opts.url ?? '';
-  if (md.trim()) consignaEl.replaceChildren(renderMarkdown(md));
-  else consignaMessage('No hay consigna. Se carga desde Archivo › Abrir consigna, o con un enlace que la traiga.');
+  const { meta, body } = splitFrontMatter(md);
+  let base: string | undefined;
+  try {
+    if (consignaUrl) base = consignaAddress(consignaUrl, location.href).href;
+  } catch {
+    base = undefined;
+  }
+  if (md.trim()) {
+    consignaEl.replaceChildren(renderMarkdown(body, document, base ? { base } : {}));
+    setupPistas();
+  } else consignaMessage('No hay consigna. Se carga desde Archivo › Abrir consigna, o con un enlace que la traiga.');
+  showConsignaLinks(meta);
   showConsignaSource();
   if (opts.show && md.trim()) r.showTab('consigna');
   if (opts.save !== false) scheduleSave();
+}
+
+/** Enlaces del front matter (§4.3): el ejercicio en el sitio, en el repositorio y la entrega. */
+function showConsignaLinks(meta: Record<string, string>) {
+  const links: [string, string | undefined, string][] = [
+    ['Ver en el sitio', meta.pagina, 'consigna-pagina'],
+    ['Ver en el repositorio', meta.repositorio, 'consigna-repositorio'],
+    ['Ir a la entrega', meta.entrega, 'consigna-entrega'],
+  ];
+  const as = links.flatMap(([label, url, id]) => {
+    const href = url ? safeHref(url) : null;
+    if (!href) return [];
+    const a = document.createElement('a');
+    a.id = id;
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = label;
+    return [a];
+  });
+  consignaLinks.replaceChildren(...as);
+  consignaLinks.hidden = as.length === 0;
+}
+
+/**
+ * Pistas progresivas (§4.3): los `<details>` «Pista N» se muestran de a uno.
+ * Abrir la última visible muestra la siguiente; en un archivo de un ejercicio,
+ * cuántas se abrieron se guarda con el archivo.
+ */
+function setupPistas() {
+  const pistas = [...consignaEl.querySelectorAll<HTMLDetailsElement>(':scope > details.pista')].sort((a, b) => Number(a.dataset.pista) - Number(b.dataset.pista));
+  if (!pistas.length) return;
+  // Se ve la pista k+1 si ya se abrieron k (`opened`).
+  let opened = Math.min(activeFile(workspace).ejercicio?.pistas ?? 0, pistas.length);
+  const refresh = () => pistas.forEach((d, k) => (d.hidden = k > opened));
+  pistas.forEach((d, k) => {
+    d.addEventListener('toggle', () => {
+      if (!d.open || k + 1 <= opened) return;
+      opened = k + 1;
+      const f = activeFile(workspace);
+      if (f.ejercicio && opened > f.ejercicio.pistas) {
+        workspace = updateFile(workspace, f.clave, (e) => ({ ...e, ejercicio: { ...e.ejercicio!, pistas: opened } }));
+        persistWorkspace();
+      }
+      refresh();
+    });
+  });
+  refresh();
 }
 
 function showConsignaSource() {
@@ -1291,14 +1357,77 @@ async function applyShareHash() {
   }
   if (!shared) return;
   history.replaceState(null, '', location.pathname + location.search);
+  // La consigna por dirección se descarga antes: si su front matter nombra
+  // `banco` e `id`, es un ejercicio de un banco (§4.3) y va a su archivo.
+  let md = shared.consigna;
+  const url = shared.consignaUrl;
+  if (md === undefined && url !== undefined) {
+    consignaMessage(`Descargando la consigna de ${url}…`);
+    r.showTab('consigna');
+    try {
+      md = await fetchConsigna(url, location.href);
+    } catch (e) {
+      const msg = `No se pudo cargar la consigna de ${url}: ${(e as Error).message}.`;
+      r.print(`(${msg})\n`, 'err');
+      if (!consigna.trim()) consignaMessage(msg, 'consigna-error');
+      else setConsigna(consigna, { save: false, url: consignaUrl });
+    }
+    const meta = md !== undefined ? splitFrontMatter(md).meta : {};
+    if (md !== undefined && meta.banco && meta.id) {
+      await openExercise(meta.banco, meta.id, md, url, shared.codigo ?? '');
+      return;
+    }
+  }
   // El programa del enlace va en un archivo nuevo del proyecto: no pisa el que
   // estaba abierto. Es de un tercero: se ejecuta aislado (§5).
   if (shared.codigo !== undefined && shared.codigo !== view.state.doc.toString()) {
     const ok = await createFile('compartido.py', shared.codigo, { external: true, consigna: '', consignaUrl: '' });
     if (ok) r.print(`(El programa del enlace se abrió en «${activeFile(workspace).nombre}». Lo que tenías sigue en su pestaña.)\n`, 'note');
   }
-  if (shared.consigna !== undefined) setConsigna(shared.consigna, { show: true });
-  else if (shared.consignaUrl !== undefined) void loadConsignaUrl(shared.consignaUrl, { show: true });
+  if (md !== undefined) setConsigna(md, { show: true, url: shared.consigna === undefined ? (url ?? '') : '' });
+}
+
+/**
+ * Abre el ejercicio `id` del banco `banco` (§4.2): en el proyecto «Práctica —
+ * banco», en su archivo `<id>.py`. Si ya existe, se abre con el código del
+ * alumno y no con el inicial; la consigna se actualiza.
+ */
+async function openExercise(banco: string, id: string, md: string, url: string, codigo: string) {
+  if (!canSwitch()) return;
+  const pid = practiceId(banco);
+  const target = workspace.id === pid ? workspace : (((await storage?.listWorkspaces().catch(() => [])) ?? []).find((w) => w.id === pid) ?? null);
+  const ejercicio: Ejercicio = { banco, id, inicial: codigo, pistas: 0 };
+  const meta: FileMeta = { external: true, consigna: md, consignaUrl: url };
+  if (!target) {
+    const file: FileEntry = { nombre: exerciseFileName(id), clave: newKey(), ejercicio };
+    fileStates.set(file.clave, EditorState.create({ doc: codigo, extensions: editorExtensions() }));
+    fileMeta.set(file.clave, meta);
+    await openWorkspace(practiceWorkspace(banco, file));
+    scheduleSave();
+    r.print(`(El ejercicio se abrió en «${file.nombre}», en el proyecto «${workspace.nombre}».)\n`, 'note');
+    return;
+  }
+  if (target.id !== workspace.id) await openWorkspace(target);
+  if (workspace.id !== pid) return;
+  const f = findExercise(workspace, banco, id);
+  if (f) {
+    if (!(await activate(f.clave))) return;
+    setConsigna(md, { show: true, url });
+    r.print(`(Se abrió tu código de «${f.nombre}». Archivo › Volver al código inicial trae el del ejercicio.)\n`, 'note');
+  } else if (await createFile(exerciseFileName(id), codigo, meta, ejercicio)) {
+    r.showTab('consigna');
+    r.print(`(El ejercicio se abrió en «${activeFile(workspace).nombre}», en el proyecto «${workspace.nombre}».)\n`, 'note');
+  }
+}
+
+/** Archivo › Volver al código inicial: el del ejercicio, como una edición más (se puede deshacer). */
+function resetToInitial() {
+  const e = activeFile(workspace).ejercicio;
+  if (!e || busy()) return;
+  const doc = view.state.doc.toString();
+  if (doc === e.inicial) return;
+  view.dispatch({ changes: { from: 0, to: doc.length, insert: e.inicial }, userEvent: 'input.reset' });
+  r.print('(Se volvió al código inicial del ejercicio. Ctrl+Z trae lo que tenías.)\n', 'note');
 }
 window.addEventListener('hashchange', () => void applyShareHash());
 
@@ -1355,6 +1484,11 @@ const menus: Menu[] = [
       { label: 'Abrir .py…', shortcut: 'Ctrl+O', action: () => openInput.click(), enabled: () => !busy() },
       { label: 'Renombrar archivo…', shortcut: 'F2', action: () => void renameActive(), enabled: () => !busy() },
       { label: 'Duplicar archivo', action: () => void duplicateActive(), enabled: () => !busy() },
+      {
+        label: 'Volver al código inicial',
+        action: resetToInitial,
+        enabled: () => !busy() && activeFile(workspace).ejercicio !== undefined,
+      },
       { label: 'Eliminar archivo…', action: () => void deleteFile(), enabled: () => !busy() && workspace.archivos.length > 1 },
       'sep',
       { label: 'Descargar el archivo', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
@@ -1555,11 +1689,11 @@ async function activate(clave: string): Promise<boolean> {
 }
 
 /** Agrega un archivo al proyecto con `text` y lo abre. */
-async function createFile(nombre: string, text: string, meta: FileMeta): Promise<boolean> {
+async function createFile(nombre: string, text: string, meta: FileMeta, ejercicio?: Ejercicio): Promise<boolean> {
   if (!canSwitch()) return false;
   let added;
   try {
-    added = addFile(workspace, nombre);
+    added = addFile(workspace, nombre, undefined, ejercicio);
   } catch (e) {
     r.print(`(${(e as Error).message})\n`, 'err');
     return false;

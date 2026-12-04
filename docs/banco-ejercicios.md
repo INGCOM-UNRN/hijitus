@@ -97,8 +97,9 @@ El detalle está en `deckard-python/docs/especificacion.md`. Resumen:
   - con front matter (§4.3);
   - los diagramas como imágenes SVG con dirección absoluta.
 - **Ficha `<id>.json`** con los casos públicos (`formato: 2`).
-- **Botón «▶ Abrir en hijitus»:** `{sitios.hijitus}#consigna-url=<.hijitus.md>&codigo=<starter.py>`. El código va comprimido como en `share.ts`; en Python, `zlib.compressobj(wbits=-15)`, con una prueba que decodifique en Node.
-- **Botón «Ver en el repositorio»:** `{repositorio}/tree/main/banco/<tema>/<id>`.
+- **Botón «▶ Abrir en hijitus»:** `{sitios.hijitus}#consigna-url-texto=<.hijitus.md>&codigo=<starter.py>` (la dirección en texto plano, legible en el enlace). El código va comprimido como en `share.ts`; en Python, `zlib.compressobj(wbits=-15)`, con una prueba que decodifique en Node.
+- **Botón «Ver en el repositorio»:** `{repositorio}/tree/<rama>/banco/<tema>/<id>` (`repositorio:` y `rama:` en la raíz de `temas.yaml`).
+- **Python no lleva `.ripkg`.** Hasta `deckard-python`, los casos de `tests/` los verifica un script del banco (`herramientas/verificar_casos.py`).
 - **`catalogo.json`** (ya existe, con las guías): suma los campos de §4.1, que hijitus lee para sus guías.
 - **Theme `unrn-ingreso`.**
 
@@ -217,6 +218,7 @@ entrega: https://campusbimodal.unrn.edu.ar/mod/assign/view.php?id=1228009   # op
 ```
 
 - **Formato:** solo `clave: valor`, una por línea. No es YAML completo, y las claves desconocidas se ignoran.
+- **Estado (fase 1):** deckard escribe `banco`, `id`, `titulo`, `pagina` y `repositorio`. `ficha` llega con «Probar casos» (fase 4), y `entrega` la pone el docente a mano.
 - **Cabecera del panel:** el título y los enlaces «Ver en el sitio» y «Ver en el repositorio», que pasan por `safeHref`.
 - **Pistas progresivas:** `<details>`/`<summary>`, la única etiqueta HTML que se acepta. Se abren de a una («Ver pista 2»), y se registra cuántas se vieron (viaja en la entrega, §6).
 - **Imágenes** (los SVG de dibu): `https` o del mismo origen, resueltas contra la dirección de la consigna y cargadas con `crossorigin`.
@@ -275,7 +277,7 @@ Lo que hay que agregar en dredd:
 | Fase | Qué | Cuándo está |
 |:--|:--|:--|
 | **0. Varios archivos** ✔ | hijitus §4.2: proyectos, pestañas, migración del esquema. | Un proyecto con tres archivos, cada uno con su historial, sus breakpoints y su vista de bloques, sobrevive a recargar. Lo que había se migra a `programa.py`. |
-| **1. Piloto** | <ul><li>`enunciados-python` con los 16 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio y de guía, campos nuevos del catálogo.</li><li>hijitus §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
+| **1. Piloto** ✔ | <ul><li>`enunciados-python` con los 15 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio, campos nuevos del catálogo. El botón de la guía pasa a la fase 2, con la pestaña Guía que lo atiende.</li><li>hijitus §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
 | **2. Guías en hijitus** | hijitus §4.1 (pestaña Guía y catálogo completo). | Se abre una guía, se recorren sus ejercicios y el estado sobrevive a recargar. |
 | **3. Banco** | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
 | **4. Casos y entrega** | <ul><li>hijitus §4.4 (probar casos) con la conformidad compartida.</li><li>§6: el zip, la tarea del campus.</li><li>dredd §6.1.</li></ul> | Un alumno entrega una guía en el campus; dredd la corrige desde el zip de Moodle y devuelve las notas al calificador. |
