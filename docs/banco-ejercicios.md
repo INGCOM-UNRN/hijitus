@@ -6,9 +6,10 @@ Estado: **propuesta**, sin implementar.
 | :- | :- |
 | **`INGCOM-UNRN/enunciados-python`** (nuevo; `~/dev/tools/python/contenido/enunciados`) | El banco y su sitio. Recibe el gimnasio del apunte. |
 | **deckard** | `lenguaje: python` en el núcleo, el sitio y los botones. |
-| **deckard-python** (`~/dev/tools/docente/contenidos/deckard-python`) | Corre los casos, revisa el estilo y corrige. Especificación en su `docs/especificacion.md`. |
+| **deckard-python** (`~/dev/tools/docente/contenidos/deckard-python`) | El soporte de Python de deckard y la semántica de los casos, que comparten hijitus y dredd. Especificación en su `docs/especificacion.md`. |
+| **dredd** (`~/dev/tools/docente/evaluacion/dredd`) | La corrección: ingesta de las entregas de Moodle, casos, análisis con `ripley-py`, devoluciones y planilla. |
 | **dibu** | Diagramas de flujo y tablas de escritorio, como SVG pre-generados. |
-| **hijitus** | El entorno de trabajo: guías, consignas, casos y entrega. La cuenta remota queda como plan (§8). |
+| **hijitus** | El entorno de trabajo: proyectos con varios archivos, guías, consignas, casos y entrega. La cuenta remota queda como plan (§8). |
 | **apunte-ingreso** | El temario. El gimnasio se va al banco y queda un enlace. |
 
 ## 1. Objetivo
@@ -26,7 +27,7 @@ Un solo recorrido, sin salir de hijitus:
  └───────────────┬─────────────────────────────────────▲──────────┘
                  │ zip                                  │ devolución
                  ▼                                      │
-        tarea del campus (Moodle) ──deckard-python corregir──▶ planilla Moodle
+        tarea del campus (Moodle) ──dredd moodle ingest · eval · paquete──▶ calificador de Moodle
 ```
 
 El sitio sigue siendo la puerta pública: se puede leer sin cuenta y se enlaza desde el apunte. hijitus es donde se trabaja.
@@ -158,13 +159,53 @@ Mientras no haya servidor, la guía hace de «curso»: es la unidad que el docen
 
 El origen por omisión del banco se fija al construir hijitus (`VITE_BANCO_URL`). Ese origen va a `connect-src` si se agrega una CSP.
 
-### 4.2 Un proyecto por ejercicio
+### 4.2 Proyectos con varios archivos
 
-Hoy hay uno solo (`PROJECT = 'proyecto'`). Pasa a haber uno por ejercicio, con clave `<banco>:<id>`, más el proyecto libre de siempre.
+Hoy hay un solo proyecto con un solo texto (`PROJECT = 'proyecto'`). Pasa a haber **proyectos con varios archivos `.py`**.
 
-- **Al abrir un ejercicio que ya tiene código guardado,** se abre ese código y no el `starter.py` del enlace. Archivo › «Volver al código inicial» lo restituye; se puede deshacer.
-- **Archivo › Proyectos** lista los guardados, con el ejercicio y la fecha.
-- **El historial de versiones** (`versions`) y el layout del lienzo pasan a ser por proyecto.
+Los archivos son independientes entre sí: cada uno se ejecuta y se depura solo, y no hace falta que se importen entre ellos. Que puedan importarse queda para después: habría que escribirlos todos en el sistema de archivos de Pyodide antes de correr.
+
+**Modelo.**
+
+- Un proyecto es `{id, nombre, archivos: [{nombre, texto, consigna?, consignaUrl?, ejercicio?}], activo}`.
+- La consigna pasa a ser del archivo: la del panel sigue al archivo activo.
+- Los nombres siguen la forma `[A-Za-z_][\w-]*\.py`, son únicos y no llevan carpetas. El tope es de 100 archivos por proyecto.
+- **Qué proyecto se abre en cada caso:**
+
+  | Origen | Proyecto | Archivo |
+  | :- | :- | :- |
+  | Una guía (§4.1) | Uno por guía (`<banco>:<guia>`) | `<id>.py` por cada ejercicio, que se crea al abrir el ejercicio por primera vez. |
+  | Un ejercicio suelto, desde el sitio | «Práctica — `<banco>`» | `<id>.py`, que se agrega. |
+  | Un enlace con `#codigo=` | El activo | Un archivo nuevo (`compartido.py`, `compartido-2.py`…), en vez de pisar el activo. Se sigue pudiendo deshacer y sigue aislado. |
+  | Lo de hoy | «Mi proyecto» | Migración: el texto guardado pasa a `programa.py`. |
+
+- **Si el ejercicio ya tiene archivo,** se abre ese archivo y no el `starter.py`. «Archivo › Volver al código inicial» lo restituye; se puede deshacer.
+
+**Interfaz.**
+
+- **Pestañas de archivos** sobre el editor, con «+» para un archivo nuevo. Doble clic para renombrar; menú contextual para Renombrar, Duplicar y Eliminar. Eliminar pide confirmación y se puede recuperar desde el historial de versiones.
+- **Archivo** gana:
+  - Nuevo archivo (Ctrl+Alt+N), Renombrar, Eliminar;
+  - Abrir…, que acepta varios `.py` y los agrega al proyecto;
+  - Descargar el archivo y Descargar el proyecto (.zip);
+  - Proyectos…, un diálogo para cambiar de proyecto, crear, renombrar y borrar.
+- **Ctrl+PageUp y Ctrl+PageDown** cambian de pestaña.
+- **La barra de estado** muestra el proyecto y el archivo.
+
+**Ejecución y depuración.**
+
+- Ejecutar y Depurar corren el archivo activo.
+- **La sesión queda atada al archivo donde empezó.** Si se cambia de pestaña, el programa sigue: el resaltado y los breakpoints se ven al volver, y la pestaña de ese archivo muestra un indicador.
+- **Los breakpoints** son por archivo.
+- **La terminal `>>>`** es una sola: ve el espacio de nombres del último programa que se ejecutó, de cualquier archivo.
+- **El traceback** muestra el nombre del archivo, aunque el código se siga compilando como `<alumno>` para los filtros.
+
+**Implementación.**
+
+- **Un `EditorState` por archivo:** al cambiar de pestaña se hace `view.setState`, así cada archivo conserva su historial de deshacer.
+- **La vista de bloques** se recalcula al cambiar de pestaña: se descartan `model`, `parsed`, `stackCache` y la caché de sentencias, y se sincroniza desde cero. Es el camino de una carga, que ya está medido (§6.1).
+- **IndexedDB:** el almacén `projects` guarda los archivos; `versions` y `layouts` pasan a tener la clave `<proyecto>/<archivo>`. La migración del esquema convierte el registro actual.
+- **El enlace «Copiar enlace»** sigue llevando solo el archivo activo y su consigna.
 
 ### 4.3 La consigna como ejercicio
 
@@ -208,28 +249,47 @@ Hasta que exista la parte remota (§8), entregar es **armar un paquete y subirlo
   - un aviso si alguno no tiene código o tiene casos en rojo (se permite igual);
   - un campo para el nombre y el legajo, que se recuerda.
 - **«Descargar la entrega»** baja `<guia>-<legajo>.zip` con:
-  - **`<id>.py`:** uno por ejercicio, con una cabecera de comentario con el nombre, el legajo, la guía, la fecha y el `sha256` del código. La cabecera es un comentario: el `.py` sigue siendo válido y el round-trip no cambia.
+  - **`<id>.py`:** los archivos del proyecto de la guía, uno por ejercicio, cada uno con una cabecera de comentario con el nombre, el legajo, la guía, la fecha y el `sha256` del código. La cabecera es un comentario: el `.py` sigue siendo válido y el round-trip no cambia.
   - **`resumen.md`:** el estado de cada ejercicio, el resultado de los casos y cuántas pistas se vieron.
-  - **`entrega.json`:** lo mismo, legible por máquina. Lo lee `deckard-python corregir --desde-zip`, así la corrección automática ya sirve sin servidor.
+  - **`entrega.json`:** lo mismo, legible por máquina.
 - **«Ir a la tarea del campus»** abre `https://campusbimodal.unrn.edu.ar/mod/assign/view.php?id=<entrega.moodle>`. Solo aparece si la guía lo declara.
 - El zip se arma en el navegador con `CompressionStream` y un escritor ZIP mínimo, sin dependencias.
 - Desde ese momento, la guía queda marcada como entregada (✉) en el navegador, con la fecha y los `sha256`.
 
 Este circuito no necesita cuentas ni datos personales en ningún servidor: el nombre y el legajo viajan solo en el zip que sube el alumno.
 
+### 6.1 Corrección con dredd
+
+dredd ya hace casi todo lo que hace falta:
+
+- **`dredd moodle ingest`:** descomprime el zip masivo de la tarea, abre los zips de adentro, aplana las carpetas, normaliza la codificación y versiona por `sha256`.
+- **`AdaptadorPython`** (`core/lenguajes/python.py`): corre los pares de E/S en su sandbox, o pytest si hay `test_*.py`, y analiza con los satélites de `ripley-py`.
+- **La guía de deckard** (`guide_integration.py`): con `tipo_entrega: archivos_individuales`, cada `<id>.py` es la entrega de un ejercicio.
+- **`dredd moodle paquete`:** lleva las notas y las devoluciones al calificador de Moodle.
+
+Lo que hay que agregar en dredd:
+
+1. **Los mensajes de `input()` no cuentan.** Hoy `AdaptadorPython` compara toda la salida, así que `input("Número: ")` haría fallar una solución correcta.
+   - Tiene que correr el programa con el ejecutor de casos de `deckard-python`, que reemplaza `input` y separa los mensajes, y comparar con la semántica de §3 de su especificación: `lineas`, `exacto` o `numeros`.
+   - Es la misma semántica que «Probar casos» de hijitus (§4.4).
+2. **Una guía con varios archivos.** `_archivo_principal_python` elige un solo archivo por entrega. Con una guía, cada `<id>.py` se corre contra los casos de su ejercicio.
+3. **`entrega.json`** como evidencia en el informe: los casos que vio el alumno, las pistas vistas y la verificación de cada `sha256` contra su cabecera.
+4. **`dredd doctor --perfil python`:** que pida `deckard-python`.
+
 ## 7. Fases
 
 | Fase | Qué | Cuándo está |
 |:--|:--|:--|
-| **1. Piloto** | <ul><li>`enunciados-python` con los 16 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio y de guía, campos nuevos del catálogo.</li><li>hijitus §4.2 y §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
+| **0. Varios archivos** | hijitus §4.2: proyectos, pestañas, migración del esquema. | Un proyecto con tres archivos, cada uno con su historial, sus breakpoints y su vista de bloques, sobrevive a recargar. Lo que había se migra a `programa.py`. |
+| **1. Piloto** | <ul><li>`enunciados-python` con los 16 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio y de guía, campos nuevos del catálogo.</li><li>hijitus §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
 | **2. Guías en hijitus** | hijitus §4.1 (pestaña Guía y catálogo completo). | Se abre una guía, se recorren sus ejercicios y el estado sobrevive a recargar. |
 | **3. Banco** | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
-| **4. Casos y entrega** | <ul><li>hijitus §4.4 (probar casos) con la conformidad compartida.</li><li>§6: el zip, la tarea del campus.</li><li>`deckard-python corregir --desde-zip`.</li></ul> | Un alumno entrega una guía en el campus, y la cátedra corre la corrección automática sobre los zips bajados de Moodle. |
+| **4. Casos y entrega** | <ul><li>hijitus §4.4 (probar casos) con la conformidad compartida.</li><li>§6: el zip, la tarea del campus.</li><li>dredd §6.1.</li></ul> | Un alumno entrega una guía en el campus; dredd la corrige desde el zip de Moodle y devuelve las notas al calificador. |
 | **5. Parte remota** | §8, cuando estén resueltas sus dependencias. | — |
 
 ## 8. Plan: parte remota (Supabase)
 
-Queda como plan. Necesita piezas que no existen: notificaciones, corrección automática en el servidor y un circuito de revisión manual. La decisión de proveedor está tomada: **Supabase**.
+Queda como plan. Necesita piezas que no existen: notificaciones, corrección automática en el servidor y un circuito de revisión manual. La decisión de proveedor está tomada: **Supabase**. Hay antecedentes en el ecosistema: `python/satelites/callisto` y `ganimedes` ya usan Supabase (Auth y Edge Functions) para JupyterLite, y conviene partir de su esquema.
 
 ### 8.1 Qué agrega sobre §6
 
@@ -263,7 +323,7 @@ avisos      (usuario, tipo, ref, creado, leido)              -- notificaciones
    - Al docente: entregas nuevas.
    - Tabla `avisos`, más correo con una Edge Function o con el MailService de `gestion`. En hijitus, una campanita en la barra.
 2. **Corrección automática.**
-   - `deckard-python corregir` sobre las entregas nuevas, con los casos ocultos.
+   - dredd sobre las entregas nuevas, con los casos ocultos: un canal de ingesta desde Supabase, además de Moodle y GitHub Classroom.
    - Corre fuera del navegador: en un workflow programado, al estilo sulaco, o en un trabajador de la cátedra. Las Edge Functions no corren CPython.
    - Escribe `correccion_auto`.
 3. **Revisión manual.**
@@ -287,5 +347,6 @@ Ingresar con Google limitado al dominio institucional si la UNRN tiene Google Wo
 
 ## 9. Decisiones abiertas
 
-1. **Casos ocultos.** ¿Se usan en la corrección del ingreso, o alcanza con los públicos más la mirada del docente? Afecta a `deckard-python corregir` y a qué publica la ficha.
-2. **`entrega` en `guia.yaml`.** ¿El id de Moodle es el de la tarea (`mod/assign/view.php?id=`)? Hoy está como `moodle_id`, sin modelar en deckard.
+1. **Imports entre archivos de un proyecto.** Quedan fuera (§4.2). ¿Hacen falta para alguna cursada, como módulos propios en el capítulo 4?
+2. **Casos ocultos.** ¿Se usan en la corrección del ingreso, o alcanza con los públicos más la mirada del docente? Afecta a qué corre dredd y a qué publica la ficha.
+3. **`entrega` en `guia.yaml`.** ¿El id de Moodle es el de la tarea (`mod/assign/view.php?id=`)? Hoy está como `moodle_id`, sin modelar en deckard.
