@@ -7,6 +7,9 @@
  *   base64url. Es lo que genera "Copiar enlace".
  * - `codigo-texto=` y `consigna-texto=`: texto plano con codificación de URL
  *   (`encodeURIComponent`), para escribir un enlace a mano.
+ * - `consigna-url=` (codificada como las anteriores) o `consigna-url-texto=`:
+ *   la dirección de un `.md` con la consigna, que se descarga al abrir el
+ *   enlace. Si el enlace trae también la consigna como texto, gana el texto.
  *
  * Es puro (sin DOM): se prueba en Node.
  */
@@ -17,6 +20,8 @@ export const MAX_DECODED = 1 << 20;
 export interface Shared {
   codigo?: string;
   consigna?: string;
+  /** Dirección de la consigna (tal como vino: puede ser relativa). */
+  consignaUrl?: string;
 }
 
 function toBase64url(bytes: Uint8Array): string {
@@ -68,7 +73,12 @@ export async function decodeText(data: string): Promise<string> {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
 
-const KEYS = ['codigo', 'consigna'] as const;
+/** Campo de `Shared` → nombre en el fragmento. */
+const KEYS = [
+  ['codigo', 'codigo', 'el programa'],
+  ['consigna', 'consigna', 'la consigna'],
+  ['consignaUrl', 'consigna-url', 'la dirección de la consigna'],
+] as const;
 
 /**
  * Lee el fragmento de la URL (con o sin `#`). Devuelve null si no trae nada
@@ -78,31 +88,104 @@ const KEYS = ['codigo', 'consigna'] as const;
 export async function readShareHash(hash: string): Promise<Shared | null> {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   const out: Shared = {};
-  for (const k of KEYS) {
-    const packed = params.get(k);
-    const plain = params.get(`${k}-texto`);
+  for (const [k, name, what] of KEYS) {
+    const packed = params.get(name);
+    const plain = params.get(`${name}-texto`);
     if (packed !== null) {
       try {
         out[k] = await decodeText(packed);
       } catch (e) {
-        throw new Error(`no se pudo leer ${k === 'codigo' ? 'el programa' : 'la consigna'} del enlace (${(e as Error).message})`);
+        throw new Error(`no se pudo leer ${what} del enlace (${(e as Error).message})`);
       }
     } else if (plain !== null) {
       // URLSearchParams ya decodificó: un `+` es un espacio, como en un formulario.
-      if (plain.length > MAX_DECODED) throw new Error(`${k === 'codigo' ? 'el programa' : 'la consigna'} del enlace es demasiado grande`);
+      if (plain.length > MAX_DECODED) throw new Error(`${what} del enlace es demasiado grande`);
       out[k] = plain;
     }
   }
   if (out.codigo !== undefined) out.codigo = out.codigo.replace(/\r\n?/g, '\n');
-  return out.codigo === undefined && out.consigna === undefined ? null : out;
+  if (out.consignaUrl !== undefined) out.consignaUrl = out.consignaUrl.trim();
+  // La consigna como texto gana sobre su dirección.
+  if (out.consigna !== undefined) delete out.consignaUrl;
+  return Object.keys(out).length ? out : null;
 }
 
 /** Fragmento (sin `#`) que lleva el programa y, si hay, la consigna. */
 export async function shareHash(s: Shared): Promise<string> {
   const parts: string[] = [];
-  for (const k of KEYS) {
+  for (const [k, name] of KEYS) {
     const v = s[k];
-    if (v !== undefined && v !== '') parts.push(`${k}=${await encodeText(v)}`);
+    if (v !== undefined && v !== '') parts.push(`${name}=${await encodeText(v)}`);
   }
   return parts.join('&');
+}
+
+/**
+ * Dirección de una consigna, resuelta contra la página. Solo `https`, el
+ * mismo origen del IDE (para servir las consignas junto a él) o `localhost`. Lanza un error
+ * con un mensaje para el alumno si no se permite.
+ */
+export function consignaAddress(url: string, base: string): URL {
+  let u: URL;
+  try {
+    u = new URL(url, base);
+  } catch {
+    throw new Error(`«${url}» no es una dirección válida`);
+  }
+  const same = u.origin === new URL(base).origin;
+  // localhost cuenta como seguro en los navegadores: sirve para probar consignas locales.
+  const local = u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  if (!same && !local && u.protocol !== 'https:') throw new Error(`la consigna tiene que estar en una dirección https (no ${u.protocol.replace(':', '')})`);
+  if (u.username || u.password) throw new Error('la dirección de la consigna no puede llevar usuario ni contraseña');
+  return u;
+}
+
+/** Tiempo máximo para descargar una consigna. */
+export const FETCH_TIMEOUT_MS = 10_000;
+
+/**
+ * Descarga la consigna (sin cookies, con tope de tamaño y de tiempo). Con la
+ * página aislada (COEP), un servidor de otro origen tiene que mandar CORS.
+ */
+export async function fetchConsigna(url: string, base: string, fetchFn: typeof fetch = fetch): Promise<string> {
+  const u = consignaAddress(url, base);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetchFn(u.href, { credentials: 'omit', mode: 'cors', signal: ctl.signal, headers: { Accept: 'text/markdown, text/plain;q=0.9, */*;q=0.1' } });
+  } catch (e) {
+    clearTimeout(timer);
+    if ((e as Error).name === 'AbortError') throw new Error(`la descarga tardó más de ${FETCH_TIMEOUT_MS / 1000} s`);
+    throw new Error(`no se pudo descargar (sin conexión, o el servidor no permite leerla desde otra página: le falta CORS)`);
+  }
+  try {
+    if (!res.ok) throw new Error(`el servidor respondió ${res.status}`);
+    if (!res.body) return '';
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > MAX_DECODED) {
+        await reader.cancel();
+        throw new Error('la consigna es demasiado grande');
+      }
+      chunks.push(value);
+    }
+    const all = new Uint8Array(total);
+    let at = 0;
+    for (const c of chunks) {
+      all.set(c, at);
+      at += c.length;
+    }
+    return new TextDecoder('utf-8').decode(all);
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw new Error(`la descarga tardó más de ${FETCH_TIMEOUT_MS / 1000} s`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }

@@ -35,7 +35,7 @@ import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBre
 import { Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { renderMarkdown } from './markdown.js';
-import { readShareHash, shareHash } from './share.js';
+import { consignaAddress, fetchConsigna, readShareHash, shareHash } from './share.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
@@ -752,6 +752,8 @@ let layoutTimer: ReturnType<typeof setTimeout> | undefined;
 let saveState = '';
 /** Consigna del proyecto, en Markdown ('' si no hay). */
 let consigna = '';
+/** Dirección de la que se descargó la consigna ('' si vino de un archivo o de un enlace con el texto). */
+let consignaUrl = '';
 
 function scheduleSave() {
   if (!storage) return;
@@ -759,7 +761,7 @@ function scheduleSave() {
   saveTimer = setTimeout(() => {
     const text = view.state.doc.toString();
     storage!
-      .saveText(PROJECT, text, external, consigna)
+      .saveText(PROJECT, text, external, consigna, consignaUrl)
       .then((pruned) => {
         saveState =
           pruned > 0
@@ -1108,18 +1110,90 @@ const consignaEl = document.getElementById('consigna')!;
 const openMd = document.getElementById('open-md') as HTMLInputElement;
 const shareButton = document.getElementById('share') as HTMLButtonElement;
 
-/** Muestra la consigna (o cómo cargar una) y la guarda con el proyecto. */
-function setConsigna(md: string, opts: { show?: boolean; save?: boolean } = {}) {
+const consignaSource = document.getElementById('consigna-source')!;
+const consignaLink = document.getElementById('consigna-link') as HTMLAnchorElement;
+
+function consignaMessage(text: string, cls = 'consigna-vacia') {
+  const p = document.createElement('p');
+  p.className = cls;
+  p.textContent = text;
+  consignaEl.replaceChildren(p);
+}
+
+/**
+ * Muestra la consigna (o cómo cargar una) y la guarda con el proyecto.
+ * `url`: de dónde se descargó, para mostrarla y poder actualizarla.
+ */
+function setConsigna(md: string, opts: { show?: boolean; save?: boolean; url?: string } = {}) {
   consigna = md;
+  consignaUrl = opts.url ?? '';
   if (md.trim()) consignaEl.replaceChildren(renderMarkdown(md));
-  else {
-    const p = document.createElement('p');
-    p.className = 'consigna-vacia';
-    p.textContent = 'No hay consigna. Se carga desde Archivo › Abrir consigna (.md) o con un enlace que la traiga.';
-    consignaEl.replaceChildren(p);
-  }
+  else consignaMessage('No hay consigna. Se carga desde Archivo › Abrir consigna, o con un enlace que la traiga.');
+  showConsignaSource();
   if (opts.show && md.trim()) r.showTab('consigna');
   if (opts.save !== false) scheduleSave();
+}
+
+function showConsignaSource() {
+  consignaSource.hidden = !consignaUrl;
+  if (!consignaUrl) return;
+  try {
+    consignaLink.href = consignaAddress(consignaUrl, location.href).href;
+  } catch {
+    consignaLink.removeAttribute('href');
+  }
+  consignaLink.textContent = consignaUrl;
+}
+
+/**
+ * Descarga la consigna de `url`. Si falla, se avisa y se conserva la que
+ * había (por ejemplo, sin conexión).
+ */
+async function loadConsignaUrl(url: string, opts: { show?: boolean } = {}): Promise<boolean> {
+  const had = consigna.trim() !== '';
+  if (!had) consignaMessage(`Descargando la consigna de ${url}…`);
+  if (opts.show) r.showTab('consigna');
+  try {
+    const md = await fetchConsigna(url, location.href);
+    setConsigna(md, { show: opts.show ?? false, url });
+    return true;
+  } catch (e) {
+    const msg = `No se pudo cargar la consigna de ${url}: ${(e as Error).message}.`;
+    r.print(`(${msg})\n`, 'err');
+    if (!had) consignaMessage(msg, 'consigna-error');
+    return false;
+  }
+}
+
+document.getElementById('consigna-reload')!.addEventListener('click', () => {
+  if (consignaUrl) void loadConsignaUrl(consignaUrl, { show: true });
+});
+
+/** Pide la dirección de una consigna en un diálogo. */
+function askConsignaUrl() {
+  const form = document.createElement('form');
+  form.className = 'ask-url';
+  const label = document.createElement('label');
+  label.textContent = 'Dirección del .md (https, o relativa al IDE):';
+  const field = document.createElement('input');
+  field.id = 'consigna-url-field';
+  field.type = 'url';
+  field.required = true;
+  field.placeholder = 'https://ejemplo.edu.ar/consignas/ejercicio1.md';
+  label.append(field);
+  const ok = document.createElement('button');
+  ok.type = 'submit';
+  ok.textContent = 'Cargar';
+  form.append(label, ok);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = field.value.trim();
+    if (!url) return;
+    helpDialog.close();
+    void loadConsignaUrl(url, { show: true });
+  });
+  showDialog('Abrir consigna desde una dirección', [form]);
+  field.focus();
 }
 setConsigna('', { save: false });
 
@@ -1147,6 +1221,7 @@ async function applyShareHash() {
   if (!shared) return;
   history.replaceState(null, '', location.pathname + location.search);
   if (shared.consigna !== undefined) setConsigna(shared.consigna, { show: true });
+  else if (shared.consignaUrl !== undefined) void loadConsignaUrl(shared.consignaUrl, { show: true });
   if (shared.codigo !== undefined && shared.codigo !== view.state.doc.toString()) {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: shared.codigo }, userEvent: 'input.share' });
     await setExternal(true);
@@ -1156,7 +1231,9 @@ async function applyShareHash() {
 window.addEventListener('hashchange', () => void applyShareHash());
 
 shareButton.addEventListener('click', async () => {
-  const hash = await shareHash({ codigo: view.state.doc.toString(), consigna });
+  // Si la consigna se descargó de una dirección, el enlace lleva la dirección:
+  // es más corto y sigue las correcciones del docente.
+  const hash = await shareHash(consignaUrl ? { codigo: view.state.doc.toString(), consignaUrl } : { codigo: view.state.doc.toString(), consigna });
   const url = `${location.origin}${location.pathname}${location.search}#${hash}`;
   let copied = false;
   try {
@@ -1203,6 +1280,7 @@ const menus: Menu[] = [
       { label: 'Descargar .py', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
       'sep',
       { label: 'Abrir consigna (.md)…', action: () => openMd.click() },
+      { label: 'Abrir consigna desde una dirección…', action: askConsignaUrl },
       { label: 'Quitar la consigna', action: () => setConsigna(''), enabled: () => consigna !== '' },
       'sep',
       { label: 'Copiar enlace para compartir', ...viaButton(shareButton) },
@@ -1295,7 +1373,8 @@ async function start() {
   const project = await storage?.loadProject(PROJECT).catch(() => null);
   const saved = project?.text;
   if (project?.external) void setExternal(true);
-  if (project?.consigna) setConsigna(project.consigna, { show: true, save: false });
+  // La consigna guardada se muestra sin volver a descargarla (funciona sin conexión).
+  if (project?.consigna) setConsigna(project.consigna, { show: true, save: false, url: project.consignaUrl });
   if (saved !== null && saved !== undefined && saved !== view.state.doc.toString()) {
     // El texto guardado no entra al historial de deshacer.
     view.dispatch({

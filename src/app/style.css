@@ -830,3 +830,57 @@ footer .warn {
   background: var(--bg);
   color: var(--fg);
 }
+.consigna-error {
+  color: var(--error);
+}
+.consigna-source {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0.4rem 0.3rem;
+  font: 12px system-ui, sans-serif;
+  color: var(--muted);
+}
+.consigna-source[hidden] {
+  display: none;
+}
+.consigna-source span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.consigna-source a {
+  color: var(--step);
+}
+.consigna-source button,
+.ask-url button {
+  font: inherit;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+.ask-url {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.ask-url label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.ask-url input {
+  font: 13px ui-monospace, monospace;
+  padding: 0.3rem;
+  min-width: 26rem;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+}
+.ask-url button {
+  align-self: flex-end;
+}

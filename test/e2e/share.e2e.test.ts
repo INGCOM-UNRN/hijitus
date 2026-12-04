@@ -6,11 +6,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Browser, type Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { readShareHash, shareHash } from '../../src/app/share.js';
+import { createServer as createHttpServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
 let base: string;
+/** Servidor de otro origen con consignas: con CORS en /con-cors.md, sin CORS en /sin-cors.md. */
+let other: Server;
+let otherBase: string;
 const errors: string[] = [];
 
 const text = () => page.evaluate(() => (window as any).__hijitus.view.state.doc.toString() as string);
@@ -20,6 +25,19 @@ beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
   base = server.resolvedUrls!.local[0]!;
+  other = createHttpServer((req, res) => {
+    const body = '# Desde otro servidor\n\nConsigna con *CORS*.\n';
+    if (req.url === '/con-cors.md') res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+    else if (req.url === '/sin-cors.md') res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+    else {
+      res.writeHead(404, { 'Access-Control-Allow-Origin': '*' });
+      res.end();
+      return;
+    }
+    res.end(body);
+  });
+  await new Promise<void>((ok) => other.listen(0, '127.0.0.1', ok));
+  otherBase = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
   browser = await launchBrowser();
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -31,6 +49,7 @@ afterAll(async () => {
   if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: process.env.E2E_SCREENSHOT });
   await browser?.close();
   await server?.close();
+  other?.close();
 });
 
 describe('enlaces y consignas', () => {
@@ -85,12 +104,46 @@ describe('enlaces y consignas', () => {
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'x = 1\nprint(x)\n' } });
     });
     await page.click('#share');
-    await page.locator('#share-url').waitFor({ state: 'visible' });
+    await page.locator('#help-dialog[open] #share-url').waitFor();
     const url = await page.inputValue('#share-url');
     const shared = await readShareHash(new URL(url).hash);
     expect(shared?.codigo).toBe('x = 1\nprint(x)\n');
     expect(shared?.consigna).toContain('onerror');
     await page.click('#help-dialog button[type="submit"]');
+  });
+
+  it('consigna por dirección: relativa al IDE, codificada en el enlace', async () => {
+    const hash = await shareHash({ consignaUrl: 'test/e2e/fixtures/consigna.md' });
+    await page.evaluate((h) => (location.hash = h), hash);
+    await page.waitForFunction(() => document.querySelector('#consigna h2')?.textContent === 'Consigna de prueba');
+    expect(await page.locator('#consigna-source').isVisible()).toBe(true);
+    expect(await page.locator('#consigna-link').innerText()).toBe('test/e2e/fixtures/consigna.md');
+    // Copiar enlace lleva la dirección, no el texto.
+    await page.click('#share');
+    await page.locator('#help-dialog[open] #share-url').waitFor();
+    const shared = await readShareHash(new URL(await page.inputValue('#share-url')).hash);
+    expect(shared?.consignaUrl).toBe('test/e2e/fixtures/consigna.md');
+    expect(shared?.consigna).toBeUndefined();
+    await page.click('#help-dialog button[type="submit"]');
+  });
+
+  it('consigna de otro origen: con CORS se descarga; sin CORS se explica por qué no', async () => {
+    await page.evaluate((u) => (location.hash = `consigna-url-texto=${encodeURIComponent(u)}`), `${otherBase}/con-cors.md`);
+    await page.waitForFunction(() => document.querySelector('#consigna h2')?.textContent === 'Desde otro servidor');
+    expect(await page.locator('#consigna em').innerText()).toBe('CORS');
+
+    // Sin CORS falla, avisa en la terminal y conserva la consigna que había.
+    await page.click('#menubar >> text=Archivo');
+    await page.click('[role="menu"]:visible >> text=Abrir consigna desde una dirección');
+    await page.fill('#consigna-url-field', `${otherBase}/sin-cors.md`);
+    await page.press('#consigna-url-field', 'Enter');
+    await page.waitForFunction(() => document.getElementById('console-out')!.textContent!.includes('No se pudo cargar la consigna'));
+    expect(await page.locator('#console-out').innerText()).toContain('CORS');
+    expect(await page.locator('#consigna h2').innerText()).toBe('Desde otro servidor');
+
+    // http a otro servidor que no es localhost: no se intenta.
+    await page.evaluate(() => (location.hash = `consigna-url-texto=${encodeURIComponent('http://example.org/a.md')}`));
+    await page.waitForFunction(() => document.getElementById('console-out')!.textContent!.includes('tiene que estar en una dirección https'));
   });
 
   it('abrir un .md, verlo después de recargar y quitarlo desde el menú', async () => {

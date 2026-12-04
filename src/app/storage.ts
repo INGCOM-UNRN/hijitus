@@ -51,20 +51,22 @@ export class Storage {
   }
 
   /** Texto y marca de "archivo externo" (de terceros: se ejecuta aislado, §5). */
-  async loadProject(project: string): Promise<{ text: string; external: boolean; consigna: string } | null> {
+  async loadProject(project: string): Promise<{ text: string; external: boolean; consigna: string; consignaUrl: string } | null> {
     const tx = this.db.transaction('projects');
-    const v = (await req(tx.objectStore('projects').get(project))) as { text: string; external?: boolean; consigna?: string } | undefined;
-    return v ? { text: v.text, external: v.external === true, consigna: v.consigna ?? '' } : null;
+    const v = (await req(tx.objectStore('projects').get(project))) as
+      | { text: string; external?: boolean; consigna?: string; consignaUrl?: string }
+      | undefined;
+    return v ? { text: v.text, external: v.external === true, consigna: v.consigna ?? '', consignaUrl: v.consignaUrl ?? '' } : null;
   }
 
   /**
    * Guarda el texto. Si se alcanza la cuota de IndexedDB, poda el historial
    * más viejo (LRU) y reintenta (§6.2); devuelve cuántas versiones se podaron.
    */
-  async saveText(project: string, text: string, external = false, consigna = ''): Promise<number> {
+  async saveText(project: string, text: string, external = false, consigna = '', consignaUrl = ''): Promise<number> {
     for (let pruned = 0; ; ) {
       try {
-        await this.saveOnce(project, text, external, consigna);
+        await this.saveOnce(project, text, external, consigna, consignaUrl);
         return pruned;
       } catch (e) {
         if ((e as DOMException | null)?.name !== 'QuotaExceededError') throw e;
@@ -87,10 +89,10 @@ export class Storage {
     return victims.length;
   }
 
-  private async saveOnce(project: string, text: string, external: boolean, consigna: string): Promise<void> {
+  private async saveOnce(project: string, text: string, external: boolean, consigna: string, consignaUrl: string): Promise<void> {
     const tx = this.db.transaction(['projects', 'versions'], 'readwrite');
-    // La consigna va con el proyecto, no con cada versión del historial.
-    tx.objectStore('projects').put({ text, external, consigna, savedAt: Date.now() }, project);
+    // La consigna (y de dónde se descargó) va con el proyecto, no con cada versión del historial.
+    tx.objectStore('projects').put({ text, external, consigna, consignaUrl, savedAt: Date.now() }, project);
     const versions = tx.objectStore('versions');
     const keys = (await req(versions.index('project').getAllKeys(project))) as number[];
     const last = keys.length ? ((await req(versions.get(keys[keys.length - 1]!))) as { text: string }) : null;
