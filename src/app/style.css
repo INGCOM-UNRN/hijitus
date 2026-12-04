@@ -759,6 +759,7 @@ footer .warn {
   font-weight: 600;
   border-color: var(--fg);
 }
+#guia-wrap[hidden],
 #consigna-wrap[hidden],
 #lienzo-wrap[hidden],
 #vars-body[hidden] {
@@ -993,6 +994,105 @@ footer .warn {
 }
 .consigna-error {
   color: var(--error);
+}
+/* Pestaña Guía (docs/banco-ejercicios.md §4.1) */
+#guia-wrap {
+  overflow: auto;
+  min-height: 0;
+}
+.guia {
+  padding: 0.4rem 0.8rem 1rem;
+  font: 14px system-ui, sans-serif;
+}
+.guia h2 {
+  font-size: 1.1rem;
+  margin: 0.3rem 0 0.2rem;
+}
+.guia-info,
+.guia-enlaces,
+.guia-leyenda {
+  margin: 0.2rem 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.guia-enlaces a {
+  color: var(--step);
+}
+.guia-modo,
+.consigna-next button {
+  font: inherit;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+.guia-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+  margin: 0.5rem 0;
+  font-size: 12px;
+}
+.guia-filtros select {
+  font: inherit;
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--border);
+}
+.guia-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.guia-ej {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.guia-ej:hover {
+  background: var(--button);
+}
+.guia-ej[aria-current='true'] {
+  background: var(--button);
+  font-weight: 600;
+}
+.guia-ej .marca {
+  width: 1.2em;
+  text-align: center;
+}
+.guia-ej .titulo {
+  flex: 1;
+}
+.guia-ej .min,
+.guia-solo-sitio .min {
+  color: var(--muted);
+  font-size: 12px;
+}
+.guia-solo-sitio {
+  padding: 0.35rem 0.5rem 0.35rem 2.2rem;
+}
+.guia-solo-sitio a {
+  color: var(--step);
+}
+.guia-error {
+  color: var(--error);
+}
+.consigna-next {
+  margin: 0.6rem 0.4rem;
+}
+.consigna-next:empty {
+  display: none;
 }
 /* Enlaces del ejercicio (front matter de la consigna, docs/banco-ejercicios.md §4.3) */
 .consigna-links {

@@ -36,6 +36,8 @@ jobs:
         run: npm run build
         env:
           HIJITUS_BASE: /${{ github.event.repository.name }}/
+          # Banco por omisión (Archivo › Guías): el de los ejercicios del ingreso.
+          VITE_BANCO_URL: https://ingcom-unrn.github.io/enunciados-python/
 
       - uses: actions/upload-pages-artifact@v3
         with:

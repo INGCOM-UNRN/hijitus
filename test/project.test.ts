@@ -89,7 +89,7 @@ describe('proyectos con varios archivos', () => {
 
   it('ejercicios de un banco: proyecto de práctica y archivo por ejercicio', () => {
     const ej = { banco: 'enunciados-python', id: 'par-o-impar', inicial: 'x = ___\n', pistas: 0 };
-    let ws = practiceWorkspace('enunciados-python', { nombre: exerciseFileName('par-o-impar'), clave: 'k1', ejercicio: ej }, 5);
+    let ws = practiceWorkspace('enunciados-python', { nombre: exerciseFileName('par-o-impar'), clave: 'k1', ejercicio: ej }, undefined, 5);
     expect(ws).toMatchObject({ id: practiceId('enunciados-python'), nombre: 'Práctica — enunciados-python', activo: 'k1', abierto: 5 });
     expect(ws.archivos[0]!.nombre).toBe('par-o-impar.py');
     expect(isWorkspace(ws)).toBe(true);

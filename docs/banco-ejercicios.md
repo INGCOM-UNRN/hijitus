@@ -144,9 +144,17 @@ Mientras no haya servidor, la guía hace de «curso»: es la unidad que el docen
 - **«Siguiente ejercicio»** está al pie de la consigna.
 - **«Todos los ejercicios»** cambia la lista por el catálogo completo, con filtros por unidad, tema y familia. Sirve para practicar fuera de la guía.
 
+**Cómo quedó (fase 2):**
+
+- **Al abrir una guía por primera vez,** se crea su proyecto con el archivo del primer ejercicio que se trabaja en hijitus. Los demás archivos se crean al elegir cada ejercicio.
+- **El código inicial** sale de la ficha `<id>.json` (`archivos_starter["starter.py"]`). Llega por la red como el de un enlace, así que el archivo es externo y corre aislado (§5).
+- **◐** significa que el texto guardado difiere del código inicial. ✔ y ✉ llegan con la fase 4.
+- **«Todos los ejercicios»** abre en el proyecto de la guía los ejercicios que son de la guía, y los demás en «Práctica — `<banco>`». La práctica también recuerda su banco (el front matter trae `sitio`, la raíz), así que su pestaña Guía muestra el catálogo.
+- **Sin conexión,** la pestaña usa la última copia del catálogo, guardada en `localStorage`.
+
 **Lo que suma deckard:**
 
-- En cada ejercicio del catálogo, `hijitus` (bool) y `hijitus_md` (ruta del `.hijitus.md`).
+- En cada ejercicio del catálogo, `hijitus` (bool) y `hijitus_md` (ruta del `.hijitus.md`); arriba, `banco`, `titulo` y `unidades`.
 - El botón de la página de la guía.
 
 **La dirección de entrega va en la consigna.** No se modela en deckard: el docente pone el enlace a la tarea del campus en el texto de la guía o del ejercicio. Para que hijitus lo ofrezca como botón, también puede ir en el front matter (`entrega: https://…`, §4.3).
@@ -278,7 +286,7 @@ Lo que hay que agregar en dredd:
 |:--|:--|:--|
 | **0. Varios archivos** ✔ | hijitus §4.2: proyectos, pestañas, migración del esquema. | Un proyecto con tres archivos, cada uno con su historial, sus breakpoints y su vista de bloques, sobrevive a recargar. Lo que había se migra a `programa.py`. |
 | **1. Piloto** ✔ | <ul><li>`enunciados-python` con los 15 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio, campos nuevos del catálogo. El botón de la guía pasa a la fase 2, con la pestaña Guía que lo atiende.</li><li>hijitus §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
-| **2. Guías en hijitus** | hijitus §4.1 (pestaña Guía y catálogo completo). | Se abre una guía, se recorren sus ejercicios y el estado sobrevive a recargar. |
+| **2. Guías en hijitus** ✔ | hijitus §4.1 (pestaña Guía y catálogo completo). | Se abre una guía, se recorren sus ejercicios y el estado sobrevive a recargar. |
 | **3. Banco** | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
 | **4. Casos y entrega** | <ul><li>hijitus §4.4 (probar casos) con la conformidad compartida.</li><li>§6: el zip, la tarea del campus.</li><li>dredd §6.1.</li></ul> | Un alumno entrega una guía en el campus; dredd la corrige desde el zip de Moodle y devuelve las notas al calificador. |
 | **5. Parte remota** | §8, cuando estén resueltas sus dependencias. | — |

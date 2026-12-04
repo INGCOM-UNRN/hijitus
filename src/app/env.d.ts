@@ -6,7 +6,7 @@ declare module '*?url' {
 interface ImportMeta {
   /** Vite reemplaza `import.meta.env.DEV` en tiempo de build (sin `?.`). */
   /** `BASE_URL`: la ruta donde se publica (`/`, o `/hijitus/` en GitHub Pages; `HIJITUS_BASE` en vite.config.ts). */
-  readonly env: { readonly DEV: boolean; readonly BASE_URL: string };
+  readonly env: { readonly DEV: boolean; readonly BASE_URL: string; readonly VITE_BANCO_URL?: string };
 }
 
 declare module '*?raw' {

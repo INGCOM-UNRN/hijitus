@@ -33,6 +33,10 @@ export interface Workspace {
   activo: string;
   /** Última vez que se abrió (para ordenar y elegir al arrancar). */
   abierto: number;
+  /** El banco de deckard del proyecto (práctica o guía): su nombre y la raíz de su sitio (§4.1). */
+  banco?: { id: string; raiz: string };
+  /** La guía que el proyecto sigue (§4.1). */
+  guia?: { id: string; nombre: string };
 }
 
 /** Tope de archivos por proyecto. */
@@ -111,8 +115,20 @@ export function findExercise(ws: Workspace, banco: string, id: string): FileEntr
 }
 
 /** Proyecto de práctica nuevo, con el archivo del ejercicio como único archivo. */
-export function practiceWorkspace(banco: string, file: FileEntry, now = Date.now()): Workspace {
-  return { id: practiceId(banco), nombre: practiceName(banco), archivos: [file], activo: file.clave, abierto: now };
+export function practiceWorkspace(banco: string, file: FileEntry, raiz?: string, now = Date.now()): Workspace {
+  return {
+    id: practiceId(banco),
+    nombre: practiceName(banco),
+    archivos: [file],
+    activo: file.clave,
+    abierto: now,
+    ...(raiz ? { banco: { id: banco, raiz } } : {}),
+  };
+}
+
+/** Proyecto de una guía (§4.1), con el archivo de su primer ejercicio. */
+export function guideWorkspace(banco: { id: string; raiz: string }, guia: { id: string; nombre: string }, file: FileEntry, now = Date.now()): Workspace {
+  return { id: `guia:${banco.id}:${guia.id}`, nombre: guia.nombre, archivos: [file], activo: file.clave, abierto: now, banco, guia };
 }
 
 /** Cambia los datos de un archivo (p. ej. las pistas vistas de su ejercicio). */
@@ -179,6 +195,8 @@ export function isWorkspace(v: unknown): v is Workspace {
     typeof w.abierto === 'number' &&
     Array.isArray(w.archivos) &&
     w.archivos.length > 0 &&
+    (w.banco === undefined || (typeof (w.banco as { id?: unknown }).id === 'string' && typeof (w.banco as { raiz?: unknown }).raiz === 'string')) &&
+    (w.guia === undefined || (typeof (w.guia as { id?: unknown }).id === 'string' && typeof (w.guia as { nombre?: unknown }).nombre === 'string')) &&
     w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string' && validEjercicio((f as FileEntry).ejercicio))
   );
 }

@@ -32,6 +32,7 @@ Ya funciona:
 
 - **Enlaces para compartir**: Archivo › Copiar enlace arma una URL con el programa y la consigna. Quien la abre los ve cargados; el programa corre aislado porque viene de otra persona.
 - **Ejercicios del banco**: el sitio del banco (deckard, `INGCOM-UNRN/enunciados-python`) tiene «Abrir en hijitus» en cada ejercicio. Se abre en el proyecto «Práctica — <banco>», en un archivo por ejercicio; volver a abrirlo desde el sitio trae el código del alumno, no el inicial (Archivo › Volver al código inicial lo restituye). La consigna muestra los enlaces al sitio, al repositorio y a la entrega, y las pistas de a una.
+- **Guías**: «▶ Trabajar en hijitus» en la página de una guía del banco abre la guía en su propio proyecto. La pestaña Guía lista sus ejercicios con su estado (○ sin empezar, ◐ con código), con «Siguiente ejercicio» al pie de cada consigna y «Todos los ejercicios» para practicar con filtros por unidad, tema y familia. Archivo › Guías vuelve a una guía o abre otra del banco.
 - **Consignas en Markdown**: una pestaña "Consigna" muestra el enunciado (títulos, listas, tablas, código de Python coloreado). Se abre desde un `.md`, desde una dirección (por ejemplo, un `.md` publicado en el repositorio del curso) o llega con un enlace, que puede traer el texto o solo la dirección.
 
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.

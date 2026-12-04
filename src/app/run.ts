@@ -44,9 +44,9 @@ function hasHole(m: Module): boolean {
 }
 
 /** Pestañas del panel de la derecha y su contenido. */
-const TABS = ['consigna', 'vars', 'lienzo'] as const;
+const TABS = ['guia', 'consigna', 'vars', 'lienzo'] as const;
 export type Tab = (typeof TABS)[number];
-const PANEL: Record<Tab, string> = { consigna: 'consigna-wrap', vars: 'vars-body', lienzo: 'lienzo-wrap' };
+const PANEL: Record<Tab, string> = { guia: 'guia-wrap', consigna: 'consigna-wrap', vars: 'vars-body', lienzo: 'lienzo-wrap' };
 
 export class Runner {
   private state: RunState;

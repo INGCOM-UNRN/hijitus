@@ -22,6 +22,9 @@ export interface Shared {
   consigna?: string;
   /** Dirección de la consigna (tal como vino: puede ser relativa). */
   consignaUrl?: string;
+  /** Raíz del sitio de un banco y una de sus guías (`#banco=…&guia=…`, texto plano, §4.1). */
+  banco?: string;
+  guia?: string;
 }
 
 function toBase64url(bytes: Uint8Array): string {
@@ -103,6 +106,14 @@ export async function readShareHash(hash: string): Promise<Shared | null> {
       out[k] = plain;
     }
   }
+  // Guías (§4.1): solo en texto plano.
+  for (const k of ['banco', 'guia'] as const) {
+    const v = params.get(k);
+    if (v !== null && v.trim()) {
+      if (v.length > 2000) throw new Error(`el enlace trae un ${k} demasiado largo`);
+      out[k] = v.trim();
+    }
+  }
   if (out.codigo !== undefined) out.codigo = out.codigo.replace(/\r\n?/g, '\n');
   if (out.consignaUrl !== undefined) out.consignaUrl = out.consignaUrl.trim();
   // La consigna como texto gana sobre su dirección.
@@ -148,12 +159,26 @@ export const FETCH_TIMEOUT_MS = 10_000;
  * página aislada (COEP), un servidor de otro origen tiene que mandar CORS.
  */
 export async function fetchConsigna(url: string, base: string, fetchFn: typeof fetch = fetch): Promise<string> {
+  return fetchText(url, base, { accept: 'text/markdown, text/plain;q=0.9, */*;q=0.1', max: MAX_DECODED, what: 'la consigna' }, fetchFn);
+}
+
+/**
+ * Descarga un texto con las reglas de una consigna (dirección permitida, sin
+ * cookies, con tope de tamaño y de tiempo): consignas, el catálogo de un
+ * banco y las fichas de sus ejercicios.
+ */
+export async function fetchText(
+  url: string,
+  base: string,
+  opts: { accept: string; max: number; what: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
   const u = consignaAddress(url, base);
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetchFn(u.href, { credentials: 'omit', mode: 'cors', signal: ctl.signal, headers: { Accept: 'text/markdown, text/plain;q=0.9, */*;q=0.1' } });
+    res = await fetchFn(u.href, { credentials: 'omit', mode: 'cors', signal: ctl.signal, headers: { Accept: opts.accept } });
   } catch (e) {
     clearTimeout(timer);
     if ((e as Error).name === 'AbortError') throw new Error(`la descarga tardó más de ${FETCH_TIMEOUT_MS / 1000} s`);
@@ -169,9 +194,9 @@ export async function fetchConsigna(url: string, base: string, fetchFn: typeof f
       const { done, value } = await reader.read();
       if (done) break;
       total += value.length;
-      if (total > MAX_DECODED) {
+      if (total > opts.max) {
         await reader.cancel();
-        throw new Error('la consigna es demasiado grande');
+        throw new Error(`${opts.what} es demasiado grande`);
       }
       chunks.push(value);
     }

@@ -35,7 +35,26 @@ import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBre
 import { Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { renderMarkdown, safeHref, splitFrontMatter } from './markdown.js';
-import { consignaAddress, fetchConsigna, readShareHash, shareHash } from './share.js';
+import { consignaAddress, fetchConsigna, fetchText, MAX_DECODED, readShareHash, shareHash } from './share.js';
+import {
+  catalogUrl,
+  estado,
+  findGuide,
+  guideExercises,
+  guideWorkspaceId,
+  MAX_CATALOG,
+  nextExercise,
+  normalizeRoot,
+  parseCatalog,
+  siteUrl,
+  starterFromFicha,
+  type CatEjercicio,
+  type CatGuia,
+  type Catalogo,
+  type Estado,
+  type Filters,
+} from './catalog.js';
+import { renderGuide, type GuideMode, type GuideView } from './guide.js';
 import {
   activeFile,
   addFile,
@@ -43,6 +62,7 @@ import {
   exerciseFileName,
   fileNameError,
   findExercise,
+  guideWorkspace,
   legacyWorkspace,
   LEGACY_KEY,
   neighbor,
@@ -820,6 +840,8 @@ async function saveNow(): Promise<void> {
     .then((pruned) => {
       saveState =
         pruned > 0 ? `guardado (se llenó el espacio del navegador: se borraron ${pruned} versiones viejas del historial)` : 'guardado';
+      // La marca ◐ de la pestaña Guía depende del código guardado.
+      if (workspace.banco) void refreshGuide();
     })
     .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
 }
@@ -1359,6 +1381,12 @@ async function applyShareHash() {
   }
   if (!shared) return;
   history.replaceState(null, '', location.pathname + location.search);
+  // Una guía de un banco (§4.1): `#banco=<raíz del sitio>&guia=<id>`.
+  if (shared.banco !== undefined) {
+    if (shared.guia !== undefined) await openGuide(shared.banco, shared.guia);
+    else await showGuides(shared.banco);
+    return;
+  }
   // La consigna por dirección se descarga antes: si su front matter nombra
   // `banco` e `id`, es un ejercicio de un banco (§4.3) y va a su archivo.
   let md = shared.consigna;
@@ -1376,7 +1404,8 @@ async function applyShareHash() {
     }
     const meta = md !== undefined ? splitFrontMatter(md).meta : {};
     if (md !== undefined && meta.banco && meta.id) {
-      await openExercise(meta.banco, meta.id, md, url, shared.codigo ?? '');
+      const raiz = bankRoot(meta.sitio);
+      await openExercise(meta.banco, meta.id, md, url, shared.codigo ?? '', raiz ? { raiz } : {});
       return;
     }
   }
@@ -1389,37 +1418,327 @@ async function applyShareHash() {
   if (md !== undefined) setConsigna(md, { show: true, url: shared.consigna === undefined ? (url ?? '') : '' });
 }
 
-/**
- * Abre el ejercicio `id` del banco `banco` (§4.2): en el proyecto «Práctica —
- * banco», en su archivo `<id>.py`. Si ya existe, se abre con el código del
- * alumno y no con el inicial; la consigna se actualiza.
- */
-async function openExercise(banco: string, id: string, md: string, url: string, codigo: string) {
-  if (!canSwitch()) return;
-  const pid = practiceId(banco);
-  const target = workspace.id === pid ? workspace : (((await storage?.listWorkspaces().catch(() => [])) ?? []).find((w) => w.id === pid) ?? null);
-  const ejercicio: Ejercicio = { banco, id, inicial: codigo, pistas: 0 };
-  const meta: FileMeta = { external: true, consigna: md, consignaUrl: url };
-  if (!target) {
-    const file: FileEntry = { nombre: exerciseFileName(id), clave: newKey(), ejercicio };
-    fileStates.set(file.clave, EditorState.create({ doc: codigo, extensions: editorExtensions() }));
-    fileMeta.set(file.clave, meta);
-    await openWorkspace(practiceWorkspace(banco, file));
-    scheduleSave();
-    r.print(`(El ejercicio se abrió en «${file.nombre}», en el proyecto «${workspace.nombre}».)\n`, 'note');
-    return;
+/** Raíz de un sitio de banco si es una dirección permitida (las de las consignas); si no, undefined. */
+function bankRoot(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    return normalizeRoot(consignaAddress(url, location.href).href);
+  } catch {
+    return undefined;
   }
-  if (target.id !== workspace.id) await openWorkspace(target);
-  if (workspace.id !== pid) return;
+}
+
+/**
+ * Abre el ejercicio `id` del banco `banco` (§4.2) en su archivo `<id>.py`.
+ * Sin `here`, en el proyecto «Práctica — banco»; con `here`, en el proyecto
+ * actual (el de una guía). Si el archivo ya existe se abre con el código del
+ * alumno, y la consigna se actualiza (si se pudo descargar: `md`). El código
+ * inicial se pide solo si hay que crear el archivo.
+ */
+async function openExercise(
+  banco: string,
+  id: string,
+  md: string | undefined,
+  url: string,
+  codigo: string | (() => Promise<string>),
+  opts: { raiz?: string; here?: boolean } = {},
+) {
+  if (!canSwitch()) return;
+  const getCode = typeof codigo === 'string' ? async () => codigo : codigo;
+  const meta = (): FileMeta => ({ external: true, consigna: md ?? '', consignaUrl: url });
+  if (!opts.here) {
+    const pid = practiceId(banco);
+    const target = workspace.id === pid ? workspace : (((await storage?.listWorkspaces().catch(() => [])) ?? []).find((w) => w.id === pid) ?? null);
+    if (!target) {
+      if (md === undefined) return;
+      const code = await getCode();
+      const file: FileEntry = { nombre: exerciseFileName(id), clave: newKey(), ejercicio: { banco, id, inicial: code, pistas: 0 } };
+      fileStates.set(file.clave, EditorState.create({ doc: code, extensions: editorExtensions() }));
+      fileMeta.set(file.clave, meta());
+      await openWorkspace(practiceWorkspace(banco, file, opts.raiz));
+      scheduleSave();
+      r.print(`(El ejercicio se abrió en «${file.nombre}», en el proyecto «${workspace.nombre}».)\n`, 'note');
+      return;
+    }
+    if (target.id !== workspace.id) await openWorkspace(target);
+    if (workspace.id !== pid) return;
+    if (opts.raiz && !workspace.banco) {
+      workspace = { ...workspace, banco: { id: banco, raiz: opts.raiz } };
+      persistWorkspace();
+      void refreshGuide();
+    }
+  }
   const f = findExercise(workspace, banco, id);
   if (f) {
     if (!(await activate(f.clave))) return;
-    setConsigna(md, { show: true, url });
-    r.print(`(Se abrió tu código de «${f.nombre}». Archivo › Volver al código inicial trae el del ejercicio.)\n`, 'note');
-  } else if (await createFile(exerciseFileName(id), codigo, meta, ejercicio)) {
-    r.showTab('consigna');
-    r.print(`(El ejercicio se abrió en «${activeFile(workspace).nombre}», en el proyecto «${workspace.nombre}».)\n`, 'note');
+    if (md !== undefined) setConsigna(md, { show: true, url });
+    else r.showTab('consigna');
+    if (!opts.here) r.print(`(Se abrió tu código de «${f.nombre}». Archivo › Volver al código inicial trae el del ejercicio.)\n`, 'note');
+  } else {
+    if (md === undefined) return;
+    const code = await getCode();
+    if (await createFile(exerciseFileName(id), code, meta(), { banco, id, inicial: code, pistas: 0 })) {
+      r.showTab('consigna');
+      if (!opts.here) r.print(`(El ejercicio se abrió en «${activeFile(workspace).nombre}», en el proyecto «${workspace.nombre}».)\n`, 'note');
+    }
   }
+  void refreshGuide();
+}
+
+// ------------------------------------------------------------------ guías de un banco (§4.1)
+
+const guiaEl = document.getElementById('guia')!;
+const tabGuia = document.getElementById('tab-guia') as HTMLButtonElement;
+const consignaNext = document.getElementById('consigna-next')!;
+/** Catálogos ya descargados, por raíz del sitio. */
+const catalogs = new Map<string, Catalogo>();
+/** Copia del último catálogo de cada banco, para trabajar sin conexión. */
+const CATALOG_CACHE = 'hijitus-catalogo:';
+let guideMode: GuideMode = 'guia';
+let guideFilters: Filters = {};
+let guideToken = 0;
+
+/** El catálogo del banco con raíz `raiz` (de la memoria, de la red o de la copia guardada). */
+async function ensureCatalog(raiz: string): Promise<Catalogo> {
+  const root = normalizeRoot(consignaAddress(raiz, location.href).href);
+  const have = catalogs.get(root);
+  if (have) return have;
+  const parse = (text: string) => {
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error('el catálogo no es JSON válido');
+    }
+    return parseCatalog(json, root);
+  };
+  let cat: Catalogo;
+  try {
+    const text = await fetchText(catalogUrl(root), location.href, { accept: 'application/json', max: MAX_CATALOG, what: 'el catálogo' });
+    cat = parse(text);
+    try {
+      localStorage.setItem(CATALOG_CACHE + root, text);
+    } catch {
+      // Sin espacio: queda solo en memoria.
+    }
+  } catch (e) {
+    const cached = localStorage.getItem(CATALOG_CACHE + root);
+    if (!cached) throw e;
+    cat = parse(cached);
+  }
+  catalogs.set(root, cat);
+  return cat;
+}
+
+/** Código inicial de un ejercicio del catálogo (de su ficha); '' si no tiene o no se pudo bajar. */
+async function starterOf(cat: Catalogo, e: CatEjercicio): Promise<string> {
+  if (!e.ficha) return '';
+  try {
+    const text = await fetchText(siteUrl(cat.raiz, e.ficha), location.href, { accept: 'application/json', max: MAX_DECODED, what: 'la ficha del ejercicio' });
+    return starterFromFicha(JSON.parse(text));
+  } catch (err) {
+    r.print(`(No se pudo bajar el código inicial de «${e.titulo}»: ${(err as Error).message}. El archivo empieza vacío.)\n`, 'err');
+    return '';
+  }
+}
+
+/** Abre un ejercicio elegido en la pestaña Guía o en «Siguiente ejercicio». */
+async function openFromCatalog(cat: Catalogo, g: CatGuia | null, e: CatEjercicio) {
+  if (!e.hijitus || !e.hijitusMd || !canSwitch()) return;
+  const url = siteUrl(cat.raiz, e.hijitusMd);
+  let md: string | undefined;
+  try {
+    md = await fetchConsigna(url, location.href);
+  } catch (err) {
+    r.print(`(No se pudo cargar la consigna de «${e.titulo}»: ${(err as Error).message}.)\n`, 'err');
+  }
+  // En el proyecto de la guía van los ejercicios de la guía; los demás, a la práctica del banco.
+  const here = workspace.banco !== undefined && normalizeRoot(workspace.banco.raiz) === cat.raiz && (!workspace.guia || (g?.ejercicios.includes(e.id) ?? false));
+  await openExercise(cat.banco, e.id, md, url, () => starterOf(cat, e), { raiz: cat.raiz, here });
+}
+
+/** Redibuja la pestaña Guía y «Siguiente ejercicio» para el proyecto y el archivo activos. */
+async function refreshGuide() {
+  const token = ++guideToken;
+  const b = workspace.banco;
+  tabGuia.hidden = !b;
+  const base: Omit<GuideView, 'cat'> = { guia: null, mode: guideMode, filters: guideFilters, activeId: activeFile(workspace).ejercicio?.id ?? null, estados: new Map() };
+  const handlers = (cat: Catalogo, g: CatGuia | null) => ({
+    open: (e: CatEjercicio) => void openFromCatalog(cat, g, e),
+    setMode: (m: GuideMode) => {
+      guideMode = m;
+      void refreshGuide();
+    },
+    setFilters: (f: Filters) => {
+      guideFilters = f;
+      void refreshGuide();
+    },
+  });
+  if (!b) {
+    if (tabGuia.getAttribute('aria-selected') === 'true') r.showTab('consigna');
+    consignaNext.replaceChildren();
+    renderGuide(guiaEl, { ...base, cat: null }, { open() {}, setMode() {}, setFilters() {} });
+    return;
+  }
+  let cat = catalogs.get(normalizeRoot(b.raiz)) ?? null;
+  if (!cat) {
+    renderGuide(guiaEl, { ...base, cat: null, message: { text: `Descargando el catálogo de ${b.raiz}…` } }, { open() {}, setMode() {}, setFilters() {} });
+    try {
+      cat = await ensureCatalog(b.raiz);
+    } catch (e) {
+      if (token === guideToken)
+        renderGuide(guiaEl, { ...base, cat: null, message: { text: `No se pudo cargar el catálogo de ${b.raiz}: ${(e as Error).message}.`, error: true } }, { open() {}, setMode() {}, setFilters() {} });
+      return;
+    }
+    if (token !== guideToken) return;
+  }
+  const g = workspace.guia ? (findGuide(cat, workspace.guia.id) ?? null) : null;
+  const estados = new Map<string, Estado>();
+  for (const f of workspace.archivos) {
+    if (f.ejercicio?.banco !== cat.banco) continue;
+    estados.set(f.ejercicio.id, estado(await fileText(f), f.ejercicio.inicial));
+  }
+  if (token !== guideToken) return;
+  const focused = guiaEl.contains(document.activeElement) ? ((document.activeElement as HTMLElement).dataset.ejercicio ?? (document.activeElement as HTMLElement).id) : null;
+  renderGuide(guiaEl, { ...base, cat, guia: g, mode: g ? guideMode : 'todos', estados }, handlers(cat, g));
+  if (focused) (guiaEl.querySelector<HTMLElement>(`[data-ejercicio="${CSS.escape(focused)}"]`) ?? document.getElementById(focused))?.focus();
+  // «Siguiente ejercicio», al pie de la consigna.
+  consignaNext.replaceChildren();
+  const ej = activeFile(workspace).ejercicio;
+  const next = g && ej ? nextExercise(guideExercises(cat, g), ej.id) : undefined;
+  if (next) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'siguiente-ejercicio';
+    btn.textContent = `Siguiente ejercicio: ${next.titulo} →`;
+    btn.addEventListener('click', () => void openFromCatalog(cat, g, next));
+    consignaNext.append(btn);
+  }
+}
+
+/**
+ * Abre la guía `guiaId` del banco con raíz `raiz` (§4.1): su proyecto, o uno
+ * nuevo con el primer ejercicio. La pestaña Guía muestra la lista.
+ */
+async function openGuide(raiz: string, guiaId: string) {
+  if (!canSwitch()) return;
+  let cat: Catalogo;
+  try {
+    cat = await ensureCatalog(raiz);
+  } catch (e) {
+    r.print(`(No se pudo cargar el catálogo de ${raiz}: ${(e as Error).message}.)\n`, 'err');
+    return;
+  }
+  const g = findGuide(cat, guiaId);
+  if (!g) {
+    r.print(`(La guía «${guiaId}» no está en el catálogo de ${cat.raiz}.)\n`, 'err');
+    return;
+  }
+  guideMode = 'guia';
+  const wid = guideWorkspaceId(cat.banco, g.id);
+  const stored = workspace.id === wid ? workspace : (((await storage?.listWorkspaces().catch(() => [])) ?? []).find((w) => w.id === wid) ?? null);
+  if (stored) {
+    if (stored.id !== workspace.id) await openWorkspace(stored);
+    r.showTab('guia');
+    void refreshGuide();
+    return;
+  }
+  const first = guideExercises(cat, g).find((e) => e.hijitus && e.hijitusMd);
+  if (!first) {
+    r.print(`(La guía «${g.nombre}» no tiene ejercicios para resolver en hijitus.)\n`, 'err');
+    return;
+  }
+  const url = siteUrl(cat.raiz, first.hijitusMd!);
+  let md: string;
+  try {
+    md = await fetchConsigna(url, location.href);
+  } catch (e) {
+    r.print(`(No se pudo cargar la consigna de «${first.titulo}»: ${(e as Error).message}.)\n`, 'err');
+    return;
+  }
+  const code = await starterOf(cat, first);
+  const file: FileEntry = { nombre: exerciseFileName(first.id), clave: newKey(), ejercicio: { banco: cat.banco, id: first.id, inicial: code, pistas: 0 } };
+  fileStates.set(file.clave, EditorState.create({ doc: code, extensions: editorExtensions() }));
+  fileMeta.set(file.clave, { external: true, consigna: md, consignaUrl: url });
+  await openWorkspace(guideWorkspace({ id: cat.banco, raiz: cat.raiz }, { id: g.id, nombre: g.nombre }, file));
+  scheduleSave();
+  r.showTab('guia');
+  r.print(`(Se abrió la guía «${g.nombre}». Los ejercicios están en la pestaña Guía.)\n`, 'note');
+}
+
+/**
+ * Archivo › Guías…: las guías que ya se abrieron y las del banco por omisión
+ * (`VITE_BANCO_URL`) o el de un enlace `#banco=` sin guía.
+ */
+async function showGuides(raiz: string | undefined = import.meta.env.VITE_BANCO_URL) {
+  const list = (await storage?.listWorkspaces().catch(() => [])) ?? [];
+  if (!list.some((w) => w.id === workspace.id)) list.unshift(workspace);
+  const mine = list.map((w) => (w.id === workspace.id ? workspace : w)).filter((w) => w.guia && w.banco);
+  const nodes: Node[] = [];
+  const button = (label: string, aria: string, f: () => void, disabled = false) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.disabled = disabled;
+    b.setAttribute('aria-label', aria);
+    b.addEventListener('click', () => {
+      helpDialog.close();
+      f();
+    });
+    return b;
+  };
+  const para = (text: string) => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    return p;
+  };
+  if (mine.length) {
+    const ul = document.createElement('ul');
+    ul.className = 'proyectos';
+    for (const w of mine) {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.className = 'proy-nombre' + (w.id === workspace.id ? ' proy-actual' : '');
+      name.textContent = `${w.nombre} · ${w.banco!.id}`;
+      li.append(
+        name,
+        button('Abrir', `Abrir la guía «${w.nombre}»`, () => {
+          guideMode = 'guia';
+          void (w.id === workspace.id ? Promise.resolve() : openWorkspace(w)).then(() => {
+            r.showTab('guia');
+            void refreshGuide();
+          });
+        }),
+      );
+      ul.append(li);
+    }
+    nodes.push(para('Tus guías:'), ul);
+  }
+  const root = bankRoot(raiz);
+  if (root) {
+    try {
+      const cat = await ensureCatalog(root);
+      const opened = new Set(mine.map((w) => w.id));
+      const others = cat.guias.filter((g) => !opened.has(guideWorkspaceId(cat.banco, g.id)) && guideExercises(cat, g).some((e) => e.hijitus));
+      if (others.length) {
+        const ul = document.createElement('ul');
+        ul.className = 'proyectos';
+        for (const g of others) {
+          const li = document.createElement('li');
+          const name = document.createElement('span');
+          name.className = 'proy-nombre';
+          name.textContent = g.nombre;
+          li.append(name, button('Abrir', `Abrir la guía «${g.nombre}»`, () => void openGuide(cat.raiz, g.id)));
+          ul.append(li);
+        }
+        nodes.push(para(`Guías de ${cat.titulo}:`), ul);
+      }
+    } catch (e) {
+      nodes.push(para(`No se pudo cargar el catálogo de ${root}: ${(e as Error).message}.`));
+    }
+  }
+  if (!nodes.length) nodes.push(para('Todavía no abriste ninguna guía. Se abren desde el sitio del banco, con «▶ Trabajar en hijitus».'));
+  showDialog('Guías', nodes);
 }
 
 /** Archivo › Volver al código inicial: el del ejercicio, como una edición más (se puede deshacer). */
@@ -1497,6 +1816,7 @@ const menus: Menu[] = [
       { label: 'Descargar el proyecto (.zip)', action: () => void downloadProject() },
       'sep',
       { label: 'Proyectos…', action: () => void showProjects() },
+      { label: 'Guías…', action: () => void showGuides(), enabled: () => !busy() },
       'sep',
       { label: 'Abrir consigna (.md)…', action: () => openMd.click() },
       { label: 'Abrir consigna desde una dirección…', action: askConsignaUrl },
@@ -1653,6 +1973,7 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   void setExternal(meta.external, false);
   setConsigna(meta.consigna, { save: false, url: meta.consignaUrl, show: opts.showConsigna === true });
   renderTabs();
+  void refreshGuide();
   onHistoryChange?.();
   if (parser) await syncWithLayout(token);
 }

@@ -137,12 +137,14 @@
       </section>
       <section id="vars" aria-label="Variables">
         <div class="vars-bar" role="tablist">
+          <button id="tab-guia" type="button" role="tab" aria-selected="false" hidden>Guía</button>
           <button id="tab-consigna" type="button" role="tab" aria-selected="false">Consigna</button>
           <button id="tab-vars" type="button" role="tab" aria-selected="true">Variables</button>
           <button id="tab-lienzo" type="button" role="tab" aria-selected="false">Lienzo</button>
           <span class="spacer"></span>
           <button id="mem-toggle" type="button" aria-pressed="false">Ver memoria</button>
         </div>
+        <div id="guia-wrap" role="tabpanel" aria-labelledby="tab-guia" hidden><div id="guia" class="guia"></div></div>
         <div id="consigna-wrap" role="tabpanel" hidden>
           <div id="consigna-source" class="consigna-source" hidden>
             <span>De <a id="consigna-link" target="_blank" rel="noopener noreferrer"></a></span>
@@ -150,6 +152,7 @@
           </div>
           <nav id="consigna-links" class="consigna-links" aria-label="Enlaces del ejercicio" hidden></nav>
           <article id="consigna" class="consigna" aria-label="Consigna"></article>
+          <p id="consigna-next" class="consigna-next"></p>
         </div>
         <div id="vars-body" role="tabpanel"></div>
         <div id="lienzo-wrap" role="tabpanel" hidden><div class="lienzo-capas"><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas><canvas id="lienzo-tortugas" width="400" height="300" aria-hidden="true"></canvas></div></div>
