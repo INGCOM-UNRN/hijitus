@@ -27,7 +27,7 @@ Ya funciona:
 - **Punto de entrada**: `if __name__ == "__main__":` tiene su propio bloque (en la categoría Funciones, ya con la llamada a `main()`).
 - **Borradores**: un bloque de valor suelto o una pila deshabilitada van al texto como líneas `# [borrador] …`. Así todo estado del lienzo tiene un `.py` válido.
 
-- **Interfaz estilo IDE**: barra de menús (Archivo, Editar, Ver, Ejecutar, Ayuda), navegable con el teclado, y barra de herramientas con botones de ícono. Ayuda › Atajos de teclado lista todos los atajos.
+- **Interfaz estilo IDE**: con el logo de la carrera (Ingeniería en Computación) a la izquierda de la barra de menús y la de herramientas; barra de menús (Archivo, Editar, Ver, Ejecutar, Ayuda), navegable con el teclado, y barra de herramientas con botones de ícono. Ayuda › Atajos de teclado lista todos los atajos.
 - **Terminal `>>>`**: una terminal interactiva de Python debajo de la salida, con historial (↑/↓) y bloques de varias líneas (`...`). Después de ejecutar el programa, ve sus variables y funciones, como IDLE.
 
 - **Enlaces para compartir**: Archivo › Copiar enlace arma una URL con el programa y la consigna. Quien la abre los ve cargados; el programa corre aislado porque viene de otra persona.
@@ -35,7 +35,8 @@ Ya funciona:
 
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
 
-- **Abrir y descargar `.py`** desde la cabecera.
+- **Proyectos con varios archivos:** pestañas sobre el editor, cada archivo con su historial, sus breakpoints, su consigna y su vista de bloques. Archivo › Proyectos… cambia de proyecto. Ejecutar corre el archivo activo.
+- **Abrir y descargar `.py`** desde la cabecera: abrir agrega los archivos al proyecto; también se descarga el proyecto entero como `.zip`.
 - **Accesibilidad (§6.2):** tema claro y tema oscuro, ambos con contraste WCAG AA (lo verifica axe-core), y navegación por teclado en el lienzo.
 - **Programas grandes:** con más de 1000 líneas, los bloques se sincronizan a mano.
 - **Bloques opacos:** muestran su código coloreado y se editan en un mini editor con Python (§1.3).
@@ -70,7 +71,7 @@ La variante JSPI se prueba con `?jspi=1`.
 En un hosting estático que no envía COOP/COEP, el Service Worker agrega esos headers y la página queda en Modo A tras una recarga. Además, el Service Worker cachea Pyodide.
 
 **Seguridad (§5):**
-- **Archivos externos:** un `.py` abierto con "Abrir .py" se considera externo y se ejecuta en un `iframe` con `sandbox` y origen opaco, sin acceso a los proyectos guardados ni a la red fuera del origen del IDE. Para eso, el hosting tiene que servir el Worker y Pyodide con CORS (`Access-Control-Allow-Origin`).
+- **Archivos externos:** un `.py` abierto con "Abrir .py" (o llegado por un enlace) se considera externo, marca que es de cada archivo, y se ejecuta en un `iframe` con `sandbox` y origen opaco, sin acceso a los proyectos guardados ni a la red fuera del origen del IDE. Para eso, el hosting tiene que servir el Worker y Pyodide con CORS (`Access-Control-Allow-Origin`).
 - **Gancho de importación:** bloquea `js`, `pyodide` y `micropip`. Es solo defensa en profundidad.
 - **Watchdog:** corta `RUN` después de 10 s de CPU continua.
 

@@ -176,22 +176,22 @@ Los archivos son independientes entre sí: cada uno se ejecuta y se depura solo,
 
 **Interfaz.**
 
-- **Pestañas de archivos** sobre el editor, con «+» para un archivo nuevo. Doble clic para renombrar; menú contextual para Renombrar, Duplicar y Eliminar. Eliminar pide confirmación y se puede recuperar desde el historial de versiones.
+- **Pestañas de archivos** sobre el editor, con «+» para un archivo nuevo. Doble clic o F2 para renombrar y Supr para eliminar (con la pestaña enfocada); Renombrar, Duplicar y Eliminar también están en el menú Archivo. Eliminar pide confirmación y borra también el historial y el layout del archivo.
 - **Archivo** gana:
   - Nuevo archivo (Ctrl+Alt+N), Renombrar, Eliminar;
   - Abrir…, que acepta varios `.py` y los agrega al proyecto;
   - Descargar el archivo y Descargar el proyecto (.zip);
   - Proyectos…, un diálogo para cambiar de proyecto, crear, renombrar y borrar.
-- **Ctrl+PageUp y Ctrl+PageDown** cambian de pestaña.
+- **Ctrl+Alt+RePág y Ctrl+Alt+AvPág** cambian de pestaña. Ctrl+RePág/AvPág no: el navegador los usa para sus propias pestañas.
 - **La barra de estado** muestra el proyecto y el archivo.
 
 **Ejecución y depuración.**
 
 - Ejecutar y Depurar corren el archivo activo.
-- **La sesión queda atada al archivo donde empezó.** Si se cambia de pestaña, el programa sigue: el resaltado y los breakpoints se ven al volver, y la pestaña de ese archivo muestra un indicador.
+- **Mientras hay una ejecución en curso no se cambia de archivo ni de proyecto.** Las otras pestañas quedan deshabilitadas, y la del archivo que corre muestra un indicador. Desvío de la idea original (que el programa siguiera al cambiar de pestaña): la sesión del depurador traslada posiciones sobre el documento congelado de su archivo, y cambiar el documento del editor la rompería.
 - **Los breakpoints** son por archivo.
 - **La terminal `>>>`** es una sola: ve el espacio de nombres del último programa que se ejecutó, de cualquier archivo.
-- **El traceback** muestra el nombre del archivo, aunque el código se siga compilando como `<alumno>` para los filtros.
+- **El traceback** sigue mostrando `<alumno>`. Mostrar el nombre del archivo queda para cuando haya imports entre archivos (ROADMAP).
 
 **Implementación.**
 
@@ -274,7 +274,7 @@ Lo que hay que agregar en dredd:
 
 | Fase | Qué | Cuándo está |
 |:--|:--|:--|
-| **0. Varios archivos** | hijitus §4.2: proyectos, pestañas, migración del esquema. | Un proyecto con tres archivos, cada uno con su historial, sus breakpoints y su vista de bloques, sobrevive a recargar. Lo que había se migra a `programa.py`. |
+| **0. Varios archivos** ✔ | hijitus §4.2: proyectos, pestañas, migración del esquema. | Un proyecto con tres archivos, cada uno con su historial, sus breakpoints y su vista de bloques, sobrevive a recargar. Lo que había se migra a `programa.py`. |
 | **1. Piloto** | <ul><li>`enunciados-python` con los 16 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio y de guía, campos nuevos del catálogo.</li><li>hijitus §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
 | **2. Guías en hijitus** | hijitus §4.1 (pestaña Guía y catálogo completo). | Se abre una guía, se recorren sus ejercicios y el estado sobrevive a recargar. |
 | **3. Banco** | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
