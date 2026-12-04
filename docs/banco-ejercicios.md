@@ -129,7 +129,7 @@ Mientras no haya servidor, la guía hace de «curso»: es la unidad que el docen
 
 **La pestaña «Guía»** va junto a Consigna, Variables y Lienzo.
 
-- **Cabecera:** el nombre, la carga estimada y, si la guía la declara, la fecha de entrega. Incluye «Ver la guía en el sitio».
+- **Cabecera:** el nombre y la carga estimada. Incluye «Ver la guía en el sitio».
 - **Lista de ejercicios,** cada uno con su estado:
 
   | Marca | Significado |
@@ -145,17 +145,10 @@ Mientras no haya servidor, la guía hace de «curso»: es la unidad que el docen
 
 **Lo que suma deckard:**
 
-- En `guia.yaml`, un bloque opcional `entrega`, que pasa al catálogo:
-
-  ```yaml
-  entrega:
-    hasta: 2027-03-20T23:59-03:00
-    moodle: 1228009        # id de la tarea en el campus (hoy `moodle_id` suelto, sin modelar)
-  ```
-
 - En cada ejercicio del catálogo, `hijitus` (bool) y `hijitus_md` (ruta del `.hijitus.md`).
-- En cada guía, `entrega`.
 - El botón de la página de la guía.
+
+**La dirección de entrega va en la consigna.** No se modela en deckard: el docente pone el enlace a la tarea del campus en el texto de la guía o del ejercicio. Para que hijitus lo ofrezca como botón, también puede ir en el front matter (`entrega: https://…`, §4.3).
 
 El origen por omisión del banco se fija al construir hijitus (`VITE_BANCO_URL`). Ese origen va a `connect-src` si se agrega una CSP.
 
@@ -163,7 +156,7 @@ El origen por omisión del banco se fija al construir hijitus (`VITE_BANCO_URL`)
 
 Hoy hay un solo proyecto con un solo texto (`PROJECT = 'proyecto'`). Pasa a haber **proyectos con varios archivos `.py`**.
 
-Los archivos son independientes entre sí: cada uno se ejecuta y se depura solo, y no hace falta que se importen entre ellos. Que puedan importarse queda para después: habría que escribirlos todos en el sistema de archivos de Pyodide antes de correr.
+Los archivos son independientes entre sí: cada uno se ejecuta y se depura solo, y no hace falta que se importen entre ellos. Que puedan importarse queda fuera de esta propuesta y está en el ROADMAP: habría que escribirlos todos en el sistema de archivos de Pyodide antes de correr.
 
 **Modelo.**
 
@@ -219,6 +212,7 @@ titulo: Par o impar
 pagina: https://ingcom-unrn.github.io/enunciados-python/consignas/condicionales/par-o-impar.html
 repositorio: https://github.com/INGCOM-UNRN/enunciados-python/tree/main/banco/condicionales/par-o-impar
 ficha: par-o-impar.json
+entrega: https://campusbimodal.unrn.edu.ar/mod/assign/view.php?id=1228009   # opcional
 ---
 ```
 
@@ -252,7 +246,7 @@ Hasta que exista la parte remota (§8), entregar es **armar un paquete y subirlo
   - **`<id>.py`:** los archivos del proyecto de la guía, uno por ejercicio, cada uno con una cabecera de comentario con el nombre, el legajo, la guía, la fecha y el `sha256` del código. La cabecera es un comentario: el `.py` sigue siendo válido y el round-trip no cambia.
   - **`resumen.md`:** el estado de cada ejercicio, el resultado de los casos y cuántas pistas se vieron.
   - **`entrega.json`:** lo mismo, legible por máquina.
-- **«Ir a la tarea del campus»** abre `https://campusbimodal.unrn.edu.ar/mod/assign/view.php?id=<entrega.moodle>`. Solo aparece si la guía lo declara.
+- **«Ir a la entrega»** abre la dirección `entrega:` de la consigna (§4.3), que suele ser la tarea del campus. Solo aparece si la consigna la declara; si no, el alumno sigue el enlace que el docente puso en el texto.
 - El zip se arma en el navegador con `CompressionStream` y un escritor ZIP mínimo, sin dependencias.
 - Desde ese momento, la guía queda marcada como entregada (✉) en el navegador, con la fecha y los `sha256`.
 
@@ -345,8 +339,17 @@ avisos      (usuario, tipo, ref, creado, leido)              -- notificaciones
 
 Ingresar con Google limitado al dominio institucional si la UNRN tiene Google Workspace; si no, enlace mágico por correo. A confirmar cuando se encare la fase.
 
-## 9. Decisiones abiertas
+## 9. Decisiones tomadas
 
-1. **Imports entre archivos de un proyecto.** Quedan fuera (§4.2). ¿Hacen falta para alguna cursada, como módulos propios en el capítulo 4?
-2. **Casos ocultos.** ¿Se usan en la corrección del ingreso, o alcanza con los públicos más la mirada del docente? Afecta a qué corre dredd y a qué publica la ficha.
-3. **`entrega` en `guia.yaml`.** ¿El id de Moodle es el de la tarea (`mod/assign/view.php?id=`)? Hoy está como `moodle_id`, sin modelar en deckard.
+| Tema | Decisión |
+| :- | :- |
+| Repositorio del banco | `INGCOM-UNRN/enunciados-python` |
+| Temas | Por sección del apunte; la unidad es el capítulo. |
+| Gimnasio del apunte | Se mueve al banco; el apunte enlaza al sitio. |
+| Diagramas | dibu, pre-renderizado. |
+| Python en deckard | Soporte completo; el lado técnico vive en `deckard-python`. |
+| Cuentas | Supabase, como plan (§8). Mientras tanto, las guías de deckard hacen de cursos (§4.1). |
+| Corrección | dredd (§6.1). |
+| Imports entre archivos | Fuera de esta propuesta; en el ROADMAP. |
+| Casos ocultos | Se usan cuando el docente corrige con dredd; el sitio y hijitus solo tienen los públicos. |
+| Dirección de entrega | Un enlace en la consigna (opcionalmente `entrega:` en el front matter). |
