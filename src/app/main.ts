@@ -14,7 +14,7 @@ import * as Es from 'blockly/msg/es';
 import { EditorView, basicSetup } from 'codemirror';
 import { python } from './pylang';
 import { hasReserved, RESERVED_MESSAGE, reservedHoles } from './reserved';
-import { Annotation, Compartment, StateEffect, StateField, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, StateEffect, StateField, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
@@ -36,6 +36,23 @@ import { Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { renderMarkdown } from './markdown.js';
 import { consignaAddress, fetchConsigna, readShareHash, shareHash } from './share.js';
+import {
+  activeFile,
+  addFile,
+  copyName,
+  fileNameError,
+  legacyWorkspace,
+  LEGACY_KEY,
+  neighbor,
+  newWorkspace,
+  removeFile,
+  renameFile,
+  sanitizeFileName,
+  zipName,
+  type FileEntry,
+  type Workspace,
+} from './project.js';
+import { makeZip } from './zip.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
@@ -51,7 +68,8 @@ const LIVE_SYNC_MAX_LINES = 1000;
 const ERROR_WINDOW_MS = 600;
 /** Guardado automático tras 2 s sin cambios (SPEC §6.2). */
 const AUTOSAVE_MS = 2000;
-const PROJECT = 'proyecto';
+/** Proyecto abierto la última vez (localStorage: la UI lo lee antes de abrir IndexedDB). */
+const CURRENT_PROJECT_KEY = 'hijitus-proyecto';
 
 const SAMPLE = `# Promedio de notas
 notas = []
@@ -73,6 +91,24 @@ else:
 `;
 
 // ------------------------------------------------------------------ estado
+
+/** Proyecto abierto (docs/banco-ejercicios.md §4.2). Se reemplaza al arrancar con el guardado. */
+let workspace: Workspace = legacyWorkspace();
+/** Clave del archivo que muestra el editor ('' mientras se cambia de archivo). */
+let shownKey = LEGACY_KEY;
+/** Estado del editor de cada archivo ya abierto en esta sesión: conserva su historial de deshacer. */
+const fileStates = new Map<string, EditorState>();
+/** Marca de externo y consigna de cada archivo ya abierto en esta sesión. */
+interface FileMeta {
+  external: boolean;
+  consigna: string;
+  consignaUrl: string;
+}
+const fileMeta = new Map<string, FileMeta>();
+/** Cada cambio de archivo invalida los anteriores que todavía esperan a IndexedDB. */
+let switchToken = 0;
+const tabsEl = document.getElementById('file-tabs')!;
+const editorPanel = document.getElementById('editor-panel')!;
 
 const fromBlocks = Annotation.define<boolean>();
 /** ¿Hay marcas de error o divergencia en el editor? (para no redespacharlas vacías) */
@@ -178,9 +214,9 @@ let theme: Theme =
 document.documentElement.dataset.theme = theme;
 const editorTheme = new Compartment();
 
-const view = new EditorView({
-  doc: SAMPLE,
-  extensions: [
+/** Extensiones del editor: cada archivo tiene su `EditorState`, con las mismas. */
+function editorExtensions(): Extension[] {
+  return [
     breakpointGutter,
     basicSetup,
     python(),
@@ -189,8 +225,13 @@ const view = new EditorView({
     runMarks,
     syncFromEditor,
     editorTheme.of(theme === 'dark' ? accessibleDark : []),
-  ],
-  parent: document.getElementById('text')!,
+  ];
+}
+
+const view = new EditorView({
+  doc: SAMPLE,
+  extensions: editorExtensions(),
+  parent: editorPanel,
 });
 
 // ------------------------------------------------------------------ Blockly
@@ -756,20 +797,24 @@ let consigna = '';
 let consignaUrl = '';
 
 function scheduleSave() {
-  if (!storage) return;
+  if (!storage || !shownKey) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const text = view.state.doc.toString();
-    storage!
-      .saveText(PROJECT, text, external, consigna, consignaUrl)
-      .then((pruned) => {
-        saveState =
-          pruned > 0
-            ? `guardado (se llenó el espacio del navegador: se borraron ${pruned} versiones viejas del historial)`
-            : 'guardado';
-      })
-      .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
-  }, AUTOSAVE_MS);
+  saveTimer = setTimeout(() => void saveNow(), AUTOSAVE_MS);
+}
+
+/** Guarda ya el archivo activo, si tiene cambios sin guardar (antes de cambiar de archivo). */
+async function saveNow(): Promise<void> {
+  if (saveTimer === undefined || !storage || !shownKey) return;
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  const text = view.state.doc.toString();
+  await storage
+    .saveText(shownKey, text, external, consigna, consignaUrl)
+    .then((pruned) => {
+      saveState =
+        pruned > 0 ? `guardado (se llenó el espacio del navegador: se borraron ${pruned} versiones viejas del historial)` : 'guardado';
+    })
+    .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
 }
 
 /**
@@ -788,19 +833,25 @@ function stackKeys(m: Module): { id: string; key: string }[] {
 }
 
 function scheduleLayoutSave() {
-  if (!storage) return;
+  if (!storage || !shownKey) return;
   clearTimeout(layoutTimer);
-  layoutTimer = setTimeout(() => {
-    const positions: Record<string, { x: number; y: number }> = {};
-    for (const { id, key } of stackKeys(model)) {
-      const b = ws.getBlockById(id);
-      if (b && !b.getParent()) {
-        const p = b.getRelativeToSurfaceXY();
-        positions[key] = { x: p.x, y: p.y };
-      }
+  layoutTimer = setTimeout(saveLayoutNow, 500);
+}
+
+/** Guarda ya el layout del archivo activo, si había un guardado pendiente. */
+function saveLayoutNow() {
+  if (layoutTimer === undefined || !storage || !shownKey) return;
+  clearTimeout(layoutTimer);
+  layoutTimer = undefined;
+  const positions: Record<string, { x: number; y: number }> = {};
+  for (const { id, key } of stackKeys(model)) {
+    const b = ws.getBlockById(id);
+    if (b && !b.getParent()) {
+      const p = b.getRelativeToSurfaceXY();
+      positions[key] = { x: p.x, y: p.y };
     }
-    void storage!.saveLayout(PROJECT, { positions });
-  }, 500);
+  }
+  void storage.saveLayout(shownKey, { positions });
 }
 
 // ------------------------------------------------------------------ ejecución y depuración (SPEC §4)
@@ -873,6 +924,7 @@ function onRunState(s: RunState) {
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
   const env = runner?.env;
   if (env === 'C') buttons.debug.disabled = true;
+  renderTabs();
   modeLabel.textContent = s === 'unavailable' ? 'Ejecución no disponible' : s === 'loading' ? 'Cargando Python…' : env ? MODE_TEXT[env] : '';
   // Embebido en un LMS sin Modo A: se ofrece abrir en pestaña nueva (§3.2).
   if (env && env !== 'A' && window.top !== window) {
@@ -939,25 +991,43 @@ window.addEventListener(
 
 // ------------------------------------------------------------------ carga y descarga de .py
 
-document.getElementById('download')!.addEventListener('click', () => {
-  const blob = new Blob([view.state.doc.toString()], { type: 'text/x-python' });
+function downloadBlob(blob: Blob, name: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'programa.py';
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 0);
+}
+
+document.getElementById('download')!.addEventListener('click', () => {
+  downloadBlob(new Blob([view.state.doc.toString()], { type: 'text/x-python' }), activeFile(workspace).nombre);
 });
+
+/** Texto actual de un archivo del proyecto (abierto o no en esta sesión). */
+async function fileText(f: FileEntry): Promise<string> {
+  if (f.clave === shownKey) return view.state.doc.toString();
+  const st = fileStates.get(f.clave);
+  if (st) return st.doc.toString();
+  return (await storage?.loadText(f.clave).catch(() => null)) ?? '';
+}
+
+async function downloadProject() {
+  const enc = new TextEncoder();
+  const entries = await Promise.all(workspace.archivos.map(async (f) => ({ nombre: f.nombre, datos: enc.encode(await fileText(f)) })));
+  downloadBlob(new Blob([(await makeZip(entries)) as BlobPart], { type: 'application/zip' }), zipName(workspace));
+}
 
 document.getElementById('open')!.addEventListener('change', async (e) => {
   const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const files = [...(input.files ?? [])];
   input.value = '';
-  if (!file) return;
-  const text = (await file.text()).replace(/\r\n?/g, '\n');
-  // Es una edición más: Ctrl+Z vuelve al programa anterior.
-  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
-  // Un archivo de afuera puede ser de un tercero: se ejecuta aislado (§5).
-  await setExternal(true);
+  if (!files.length || !canSwitch()) return;
+  for (const file of files) {
+    const text = (await file.text()).replace(/\r\n?/g, '\n');
+    // Cada .py se agrega como archivo del proyecto. Uno de afuera puede ser de
+    // un tercero: se ejecuta aislado (§5).
+    if (!(await createFile(sanitizeFileName(file.name), text, { external: true, consigna: '', consignaUrl: '' }))) break;
+  }
   view.focus();
 });
 
@@ -1028,13 +1098,14 @@ watchdogSelect.addEventListener('change', () => {
 });
 void runtimePromise.then(applyWatchdog);
 
-async function setExternal(on: boolean) {
+async function setExternal(on: boolean, save = true) {
   external = on;
   externalBadge.hidden = !on;
-  scheduleSave();
+  if (save) scheduleSave();
   if (!on) {
     const rt = await runtimePromise;
-    if (rt) r.attach(rt);
+    // Mientras se esperaba, otro archivo pudo pasar a ser externo.
+    if (rt && !external) r.attach(rt);
     return;
   }
   sandboxRuntime ??= new Runtime('/pyodide/', { reserve: true, sandbox: true });
@@ -1220,13 +1291,14 @@ async function applyShareHash() {
   }
   if (!shared) return;
   history.replaceState(null, '', location.pathname + location.search);
+  // El programa del enlace va en un archivo nuevo del proyecto: no pisa el que
+  // estaba abierto. Es de un tercero: se ejecuta aislado (§5).
+  if (shared.codigo !== undefined && shared.codigo !== view.state.doc.toString()) {
+    const ok = await createFile('compartido.py', shared.codigo, { external: true, consigna: '', consignaUrl: '' });
+    if (ok) r.print(`(El programa del enlace se abrió en «${activeFile(workspace).nombre}». Lo que tenías sigue en su pestaña.)\n`, 'note');
+  }
   if (shared.consigna !== undefined) setConsigna(shared.consigna, { show: true });
   else if (shared.consignaUrl !== undefined) void loadConsignaUrl(shared.consignaUrl, { show: true });
-  if (shared.codigo !== undefined && shared.codigo !== view.state.doc.toString()) {
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: shared.codigo }, userEvent: 'input.share' });
-    await setExternal(true);
-    r.print('(Se cargó el programa del enlace. Ctrl+Z vuelve al que tenías; también está en el historial de versiones.)\n', 'note');
-  }
 }
 window.addEventListener('hashchange', () => void applyShareHash());
 
@@ -1263,8 +1335,11 @@ const SHORTCUTS: [string, string][] = [
   ['F11', 'Entrar en la función'],
   ['Shift+F11', 'Salir de la función'],
   ['Ctrl+Z / Ctrl+Y', 'Deshacer / Rehacer (también desde los bloques)'],
-  ['Ctrl+O', 'Abrir un .py'],
-  ['Ctrl+S', 'Descargar el programa como .py'],
+  ['Ctrl+O', 'Abrir uno o varios .py (se agregan al proyecto)'],
+  ['Ctrl+S', 'Descargar el archivo activo'],
+  ['Ctrl+Alt+N', 'Nuevo archivo'],
+  ['Ctrl+Alt+RePág / AvPág', 'Archivo anterior / siguiente'],
+  ['F2 / Supr (en una pestaña)', 'Renombrar / eliminar el archivo'],
   ['Shift+Alt+F', 'Formatear'],
   ['Ctrl+`', 'Ir a la terminal'],
   ['↑ / ↓ (en la terminal)', 'Líneas anteriores'],
@@ -1276,8 +1351,16 @@ const menus: Menu[] = [
   {
     label: 'Archivo',
     items: [
-      { label: 'Abrir .py…', shortcut: 'Ctrl+O', action: () => openInput.click() },
-      { label: 'Descargar .py', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
+      { label: 'Nuevo archivo…', shortcut: 'Ctrl+Alt+N', action: () => void newFile(), enabled: () => !busy() },
+      { label: 'Abrir .py…', shortcut: 'Ctrl+O', action: () => openInput.click(), enabled: () => !busy() },
+      { label: 'Renombrar archivo…', shortcut: 'F2', action: () => void renameActive(), enabled: () => !busy() },
+      { label: 'Duplicar archivo', action: () => void duplicateActive(), enabled: () => !busy() },
+      { label: 'Eliminar archivo…', action: () => void deleteFile(), enabled: () => !busy() && workspace.archivos.length > 1 },
+      'sep',
+      { label: 'Descargar el archivo', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
+      { label: 'Descargar el proyecto (.zip)', action: () => void downloadProject() },
+      'sep',
+      { label: 'Proyectos…', action: () => void showProjects() },
       'sep',
       { label: 'Abrir consigna (.md)…', action: () => openMd.click() },
       { label: 'Abrir consigna desde una dirección…', action: askConsignaUrl },
@@ -1356,11 +1439,424 @@ window.addEventListener('keydown', (e) => {
   } else if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') {
     e.preventDefault();
     if (!formatButton.disabled) formatButton.click();
+  } else if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+    e.preventDefault();
+    if (!busy()) void newFile();
+  } else if (e.ctrlKey && e.altKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+    e.preventDefault();
+    void activate(neighbor(workspace, workspace.activo, e.key === 'PageDown' ? 1 : -1).clave);
   } else if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) {
     e.preventDefault();
     r.focusRepl();
   }
 });
+
+// ------------------------------------------------------------------ proyectos con varios archivos (docs/banco-ejercicios.md §4.2)
+
+function persistWorkspace() {
+  localStorage.setItem(CURRENT_PROJECT_KEY, workspace.id);
+  void storage?.saveWorkspace(workspace).catch(() => {});
+  document.getElementById('project-name')!.textContent = workspace.nombre;
+}
+
+/** ¿Hay una ejecución o depuración en curso? La sesión queda atada a su archivo. */
+function busy(): boolean {
+  const s = runner?.current;
+  return s === 'running' || s === 'paused' || s === 'input';
+}
+
+/** Si hay una ejecución en curso, avisa y devuelve false. */
+function canSwitch(): boolean {
+  if (!busy()) return true;
+  r.print('(Terminá la ejecución antes de cambiar de archivo o de proyecto.)\n', 'note');
+  return false;
+}
+
+/** Guarda en memoria el estado del archivo que se está mostrando. */
+function stash() {
+  if (!shownKey) return;
+  fileStates.set(shownKey, view.state);
+  fileMeta.set(shownKey, { external, consigna, consignaUrl });
+}
+
+/** Deja la sincronización como al arrancar: el archivo nuevo se sincroniza desde cero. */
+function resetSync() {
+  clearTimeout(textTimer);
+  textTimer = undefined;
+  clearTimeout(blocksTimer);
+  pendingReparse = null;
+  model = { body: [] };
+  parsed = new Map();
+  stackCache.clear();
+  dirtyTops = 'all';
+  positions.clear();
+  marksShown = false;
+  showSelected(null);
+  bpMarked = new Set();
+  if (blocksStale) markBlocksStale(false);
+}
+
+/** Muestra en el editor el archivo activo de `workspace` (lo carga de IndexedDB si hace falta). */
+async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) {
+  const key = workspace.activo;
+  let st = fileStates.get(key);
+  let meta = fileMeta.get(key);
+  if (!st || !meta) {
+    const saved = await storage?.loadProject(key).catch(() => null);
+    if (token !== switchToken) return;
+    // El primer archivo, sin nada guardado, muestra el ejemplo.
+    const text = saved?.text ?? (key === LEGACY_KEY ? SAMPLE : '');
+    st = EditorState.create({ doc: text, extensions: editorExtensions() });
+    meta = { external: saved?.external ?? false, consigna: saved?.consigna ?? '', consignaUrl: saved?.consignaUrl ?? '' };
+  }
+  shownKey = key;
+  view.setState(st);
+  // El tema pudo cambiar mientras el archivo no se veía.
+  view.dispatch({ effects: editorTheme.reconfigure(theme === 'dark' ? accessibleDark : []) });
+  resetSync();
+  void setExternal(meta.external, false);
+  setConsigna(meta.consigna, { save: false, url: meta.consignaUrl, show: opts.showConsigna === true });
+  renderTabs();
+  onHistoryChange?.();
+  if (parser) await syncWithLayout(token);
+}
+
+/** Primer parseo del archivo: las posiciones guardadas se asocian a las pilas por clave estable. */
+async function syncWithLayout(token: number) {
+  const key = shownKey;
+  const layoutSaved = await storage?.loadLayout(key).catch(() => null);
+  if (token !== switchToken || key !== shownKey) return;
+  if (layoutSaved) {
+    const text = view.state.doc.toString();
+    const first = toBlocks(parser.parseIncremental(text), text, newId, snippet).module;
+    for (const { id, key: k } of stackKeys(first)) {
+      const p = layoutSaved.positions[k];
+      if (p) positions.set(id, p);
+    }
+    // El primer modelo ya tiene IDs: la reconciliación los conserva.
+    model = first;
+  }
+  lastEditAt = 0;
+  syncTextToBlocks();
+}
+
+/** Cambia al archivo `clave` del proyecto. */
+async function activate(clave: string): Promise<boolean> {
+  if (clave === shownKey) return true;
+  if (!canSwitch()) return false;
+  await saveNow();
+  saveLayoutNow();
+  stash();
+  shownKey = '';
+  workspace = { ...workspace, activo: clave };
+  persistWorkspace();
+  await loadActive(++switchToken);
+  return true;
+}
+
+/** Agrega un archivo al proyecto con `text` y lo abre. */
+async function createFile(nombre: string, text: string, meta: FileMeta): Promise<boolean> {
+  if (!canSwitch()) return false;
+  let added;
+  try {
+    added = addFile(workspace, nombre);
+  } catch (e) {
+    r.print(`(${(e as Error).message})\n`, 'err');
+    return false;
+  }
+  await saveNow();
+  saveLayoutNow();
+  stash();
+  fileStates.set(added.file.clave, EditorState.create({ doc: text, extensions: editorExtensions() }));
+  fileMeta.set(added.file.clave, meta);
+  shownKey = '';
+  workspace = added.ws;
+  persistWorkspace();
+  await loadActive(++switchToken);
+  // Un archivo nuevo se guarda aunque no se edite.
+  scheduleSave();
+  return true;
+}
+
+async function newFile() {
+  const nombre = await askText('Nuevo archivo', 'Nombre del archivo:', 'programa.py', (v) => fileNameError(v, workspace));
+  if (nombre) await createFile(nombre, '', { external: false, consigna: '', consignaUrl: '' });
+}
+
+async function renameActive(clave = workspace.activo) {
+  if (busy()) return void canSwitch();
+  const f = workspace.archivos.find((x) => x.clave === clave);
+  if (!f) return;
+  const nombre = await askText('Renombrar archivo', 'Nombre nuevo:', f.nombre, (v) => fileNameError(v, workspace, clave));
+  if (!nombre || nombre === f.nombre) return;
+  workspace = renameFile(workspace, clave, nombre);
+  persistWorkspace();
+  renderTabs();
+}
+
+async function duplicateActive() {
+  const f = activeFile(workspace);
+  await createFile(copyName(f.nombre, workspace), view.state.doc.toString(), { external, consigna, consignaUrl });
+}
+
+async function deleteFile(clave = workspace.activo) {
+  if (!canSwitch() || workspace.archivos.length <= 1) return;
+  const f = workspace.archivos.find((x) => x.clave === clave);
+  if (!f) return;
+  const ok = await askConfirm('Eliminar archivo', `¿Eliminar «${f.nombre}» del proyecto? Se borran también su historial de versiones y la disposición de sus bloques. No se puede deshacer.`, 'Eliminar');
+  if (!ok) return;
+  const wasShown = clave === shownKey;
+  if (wasShown) {
+    // Lo pendiente de guardar es de este archivo: se descarta.
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    clearTimeout(layoutTimer);
+    layoutTimer = undefined;
+    shownKey = '';
+  }
+  fileStates.delete(clave);
+  fileMeta.delete(clave);
+  workspace = removeFile(workspace, clave);
+  persistWorkspace();
+  await storage?.deleteFile(clave).catch(() => {});
+  if (wasShown) await loadActive(++switchToken);
+  else renderTabs();
+}
+
+/** Abre otro proyecto (guardando antes lo pendiente del actual). */
+async function openWorkspace(w: Workspace) {
+  if (w.id === workspace.id || !canSwitch()) return;
+  await saveNow();
+  saveLayoutNow();
+  stash();
+  shownKey = '';
+  workspace = { ...w, abierto: Date.now() };
+  persistWorkspace();
+  await loadActive(++switchToken, { showConsigna: true });
+}
+
+/** Diálogo de proyectos: abrir, crear, renombrar y eliminar. */
+async function showProjects() {
+  const list = (await storage?.listWorkspaces().catch(() => [])) ?? [];
+  if (!list.some((w) => w.id === workspace.id)) list.unshift(workspace);
+  const ul = document.createElement('ul');
+  ul.className = 'proyectos';
+  const fmt = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+  for (const w of list) {
+    const cur = w.id === workspace.id ? workspace : w;
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'proy-nombre' + (cur.id === workspace.id ? ' proy-actual' : '');
+    name.textContent = cur.nombre;
+    const info = document.createElement('span');
+    info.className = 'proy-info';
+    info.textContent = ` · ${cur.archivos.length} ${cur.archivos.length === 1 ? 'archivo' : 'archivos'} · ${fmt.format(cur.abierto)}`;
+    name.append(info);
+    const btn = (label: string, f: () => void, disabled = false) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.disabled = disabled;
+      b.setAttribute('aria-label', `${label} «${cur.nombre}»`);
+      b.addEventListener('click', f);
+      return b;
+    };
+    li.append(
+      name,
+      btn('Abrir', () => {
+        helpDialog.close();
+        void openWorkspace(cur);
+      }, cur.id === workspace.id),
+      btn('Renombrar', () => {
+        helpDialog.close();
+        void renameWorkspace(cur);
+      }),
+      btn('Eliminar', () => {
+        helpDialog.close();
+        void deleteWorkspace(cur);
+      }, cur.id === workspace.id),
+    );
+    ul.append(li);
+  }
+  const nuevo = document.createElement('button');
+  nuevo.type = 'button';
+  nuevo.id = 'project-new';
+  nuevo.textContent = 'Nuevo proyecto…';
+  nuevo.addEventListener('click', () => {
+    helpDialog.close();
+    void createWorkspace();
+  });
+  const p = document.createElement('p');
+  p.append(nuevo);
+  showDialog('Proyectos', [ul, p]);
+}
+
+const projectNameError = (v: string) => (!v.trim() ? 'Escribí un nombre.' : v.length > 60 ? 'El nombre es demasiado largo.' : null);
+
+async function createWorkspace() {
+  if (!canSwitch()) return;
+  const nombre = await askText('Nuevo proyecto', 'Nombre del proyecto:', '', projectNameError);
+  if (!nombre) return;
+  const w = newWorkspace(nombre.trim());
+  fileStates.set(w.activo, EditorState.create({ doc: '', extensions: editorExtensions() }));
+  fileMeta.set(w.activo, { external: false, consigna: '', consignaUrl: '' });
+  await openWorkspace(w);
+  scheduleSave();
+}
+
+async function renameWorkspace(w: Workspace) {
+  const nombre = await askText('Renombrar proyecto', 'Nombre nuevo:', w.nombre, projectNameError);
+  if (!nombre || nombre.trim() === w.nombre) return;
+  if (w.id === workspace.id) {
+    workspace = { ...workspace, nombre: nombre.trim() };
+    persistWorkspace();
+  } else await storage?.saveWorkspace({ ...w, nombre: nombre.trim() });
+}
+
+async function deleteWorkspace(w: Workspace) {
+  if (w.id === workspace.id) return;
+  const ok = await askConfirm('Eliminar proyecto', `¿Eliminar el proyecto «${w.nombre}» y sus ${w.archivos.length} archivo(s)? No se puede deshacer.`, 'Eliminar');
+  if (!ok) return;
+  for (const f of w.archivos) {
+    fileStates.delete(f.clave);
+    fileMeta.delete(f.clave);
+  }
+  await storage?.deleteWorkspace(w).catch(() => {});
+}
+
+document.getElementById('project-btn')!.addEventListener('click', () => void showProjects());
+document.getElementById('file-new')!.addEventListener('click', () => void newFile());
+
+/** Pestañas de archivos (patrón `tablist` de ARIA, activación manual). */
+function renderTabs() {
+  const locked = busy();
+  const tabs = workspace.archivos.map((f, i) => {
+    const t = document.createElement('button');
+    t.type = 'button';
+    t.className = 'ftab';
+    t.id = `ftab-${i}`;
+    t.setAttribute('role', 'tab');
+    t.setAttribute('aria-controls', 'editor-panel');
+    const sel = f.clave === workspace.activo;
+    t.setAttribute('aria-selected', String(sel));
+    t.tabIndex = sel ? 0 : -1;
+    t.textContent = f.nombre;
+    t.dataset.clave = f.clave;
+    if (sel && locked) t.classList.add('running');
+    if (locked && !sel) {
+      t.setAttribute('aria-disabled', 'true');
+      t.title = 'Terminá la ejecución para cambiar de archivo';
+    } else t.title = `${f.nombre} (doble clic o F2: renombrar)`;
+    if (sel) editorPanel.setAttribute('aria-labelledby', t.id);
+    return t;
+  });
+  // Si el foco estaba en las pestañas, sigue en la seleccionada (se redibujan todas).
+  const hadFocus = tabsEl.contains(document.activeElement);
+  tabsEl.replaceChildren(...tabs);
+  const sel = tabsEl.querySelector<HTMLElement>('[aria-selected="true"]');
+  sel?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (hadFocus) sel?.focus();
+}
+
+const tabOf = (e: Event) => (e.target as HTMLElement).closest<HTMLButtonElement>('.ftab');
+tabsEl.addEventListener('click', (e) => {
+  const t = tabOf(e);
+  if (t?.dataset.clave) void activate(t.dataset.clave);
+});
+tabsEl.addEventListener('dblclick', (e) => {
+  const t = tabOf(e);
+  if (t?.dataset.clave === workspace.activo) void renameActive();
+});
+tabsEl.addEventListener('keydown', (e) => {
+  const t = tabOf(e);
+  if (!t) return;
+  const all = [...tabsEl.querySelectorAll<HTMLButtonElement>('.ftab')];
+  const i = all.indexOf(t);
+  let to: HTMLButtonElement | undefined;
+  if (e.key === 'ArrowRight') to = all[(i + 1) % all.length];
+  else if (e.key === 'ArrowLeft') to = all[(i - 1 + all.length) % all.length];
+  else if (e.key === 'Home') to = all[0];
+  else if (e.key === 'End') to = all[all.length - 1];
+  else if (e.key === 'F2' && t.dataset.clave) {
+    e.preventDefault();
+    void renameActive(t.dataset.clave);
+    return;
+  } else if (e.key === 'Delete' && t.dataset.clave) {
+    e.preventDefault();
+    void deleteFile(t.dataset.clave);
+    return;
+  } else return;
+  e.preventDefault();
+  for (const x of all) x.tabIndex = x === to ? 0 : -1;
+  to?.focus();
+});
+
+// ------------------------------------------------------------------ diálogo para pedir un dato
+
+const askDialog = document.getElementById('ask-dialog') as HTMLDialogElement;
+const askForm = document.getElementById('ask-form') as HTMLFormElement;
+const askError = document.getElementById('ask-error')!;
+const askOk = document.getElementById('ask-ok') as HTMLButtonElement;
+document.getElementById('ask-cancel')!.addEventListener('click', () => askDialog.close('cancel'));
+
+/** Muestra el diálogo con `body`; resuelve true si se aceptó. `check` puede rechazar con un mensaje. */
+function ask(title: string, body: Node[], okLabel: string, check: () => string | null = () => null): Promise<boolean> {
+  document.getElementById('ask-title')!.textContent = title;
+  document.getElementById('ask-body')!.replaceChildren(...body);
+  askError.textContent = '';
+  askOk.textContent = okLabel;
+  askDialog.returnValue = '';
+  return new Promise((resolve) => {
+    const onSubmit = (e: SubmitEvent) => {
+      const err = check();
+      if (err) {
+        e.preventDefault();
+        askError.textContent = err;
+        return;
+      }
+      askDialog.returnValue = 'ok';
+    };
+    askForm.addEventListener('submit', onSubmit);
+    askDialog.addEventListener(
+      'close',
+      () => {
+        askForm.removeEventListener('submit', onSubmit);
+        resolve(askDialog.returnValue === 'ok');
+        view.focus();
+      },
+      { once: true },
+    );
+    askDialog.showModal();
+  });
+}
+
+async function askText(title: string, label: string, initial: string, validate: (v: string) => string | null): Promise<string | null> {
+  const l = document.createElement('label');
+  l.textContent = label;
+  const field = document.createElement('input');
+  field.id = 'ask-field';
+  field.type = 'text';
+  field.value = initial;
+  field.autocomplete = 'off';
+  field.spellcheck = false;
+  field.addEventListener('input', () => (askError.textContent = ''));
+  l.append(field);
+  queueMicrotask(() => {
+    field.focus();
+    // Se selecciona el nombre sin la extensión, como en los exploradores de archivos.
+    const dot = initial.lastIndexOf('.');
+    field.setSelectionRange(0, dot > 0 ? dot : initial.length);
+  });
+  const ok = await ask(title, [l], 'Aceptar', () => validate(field.value.trim()));
+  return ok ? field.value.trim() : null;
+}
+
+function askConfirm(title: string, text: string, okLabel: string): Promise<boolean> {
+  const p = document.createElement('p');
+  p.textContent = text;
+  queueMicrotask(() => document.getElementById('ask-cancel')!.focus());
+  return ask(title, [p], okLabel);
+}
 
 // ------------------------------------------------------------------ arranque
 
@@ -1370,34 +1866,19 @@ async function start() {
   } catch {
     storage = null; // Sin IndexedDB (p. ej. navegación privada estricta): sin persistencia.
   }
-  const project = await storage?.loadProject(PROJECT).catch(() => null);
-  const saved = project?.text;
-  if (project?.external) void setExternal(true);
-  // La consigna guardada se muestra sin volver a descargarla (funciona sin conexión).
-  if (project?.consigna) setConsigna(project.consigna, { show: true, save: false, url: project.consignaUrl });
-  if (saved !== null && saved !== undefined && saved !== view.state.doc.toString()) {
-    // El texto guardado no entra al historial de deshacer.
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: saved },
-      annotations: [Transaction.addToHistory.of(false)],
-    });
+  // Proyectos (§4.2). La primera vez, lo guardado antes queda como `programa.py`
+  // de «Mi proyecto», con la misma clave: no se copia nada.
+  const list = (await storage?.listWorkspaces().catch(() => [])) ?? [];
+  if (list.length) {
+    const want = localStorage.getItem(CURRENT_PROJECT_KEY);
+    workspace = list.find((w) => w.id === want) ?? list[0]!;
   }
+  workspace = { ...workspace, abierto: Date.now() };
+  persistWorkspace();
+  shownKey = '';
+  await loadActive(++switchToken, { showConsigna: true });
   parser = await PyParser.create({ grammar: grammarUrl, locateRuntime: () => runtimeUrl });
-  // Primer parseo: las posiciones guardadas se asocian a las pilas por clave estable.
-  const layoutSaved = await storage?.loadLayout(PROJECT).catch(() => null);
-  if (layoutSaved) {
-    const text = view.state.doc.toString();
-    const first = toBlocks(parser.parseIncremental(text), text, newId, snippet).module;
-    for (const { id, key } of stackKeys(first)) {
-      const p = layoutSaved.positions[key];
-      if (p) positions.set(id, p);
-    }
-    // El primer modelo ya tiene IDs: la reconciliación los conserva.
-    model = first;
-  }
-  lastEditAt = 0;
-  clearTimeout(textTimer);
-  syncTextToBlocks();
+  await syncWithLayout(switchToken);
   markEditorReady();
   // Un enlace con el programa o la consigna (#codigo=…&consigna=…).
   await applyShareHash();
@@ -1418,7 +1899,8 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
       return { blocks: JSON.stringify(strip(workspaceModel())), text: JSON.stringify(strip(model)) };
     },
     stats: () => renderer.lastStats(),
-    versions: () => storage?.versions(PROJECT) ?? Promise.resolve([]),
+    versions: () => storage?.versions(workspace.activo) ?? Promise.resolve([]),
+    project: () => structuredClone(workspace),
     isExternal: () => external,
     setTheme: (t: Theme) => applyTheme(t),
     setBreakpoint: (line: number, on = true) => setBreakpoint(view, line, on),

@@ -436,10 +436,150 @@ body.session #text .cm-editor {
   min-height: 0;
   overflow: hidden;
   background: var(--panel);
+  display: flex;
+  flex-direction: column;
+}
+.editor-panel {
+  flex: 1;
+  min-height: 0;
 }
 #text .cm-editor {
   height: 100%;
   font-size: 14px;
+}
+/* Pestañas de archivos del proyecto */
+.file-bar {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font: 13px system-ui, sans-serif;
+  min-height: 2rem;
+}
+.project-btn,
+.file-new {
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 0.6rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.project-btn {
+  border-right: 1px solid var(--border);
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-btn:hover,
+.file-new:hover {
+  background: var(--button-hover);
+  color: var(--fg);
+}
+.file-new {
+  font-size: 1.1rem;
+}
+.file-tabs {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.ftab {
+  font: 12.5px ui-monospace, monospace;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-top: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ftab:hover {
+  background: var(--button-hover);
+}
+.ftab[aria-selected='true'] {
+  background: var(--panel);
+  color: var(--fg);
+  border-top-color: var(--step);
+}
+.ftab[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.ftab.running::after {
+  content: ' ●';
+  color: var(--go);
+}
+/* Diálogo para pedir un dato (nombre de archivo, confirmaciones) */
+#ask-dialog {
+  min-width: 24rem;
+  max-width: 34rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+}
+#ask-dialog h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+#ask-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+#ask-body input {
+  font: 13px ui-monospace, monospace;
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+}
+.ask-error {
+  color: var(--error);
+  min-height: 1.2em;
+  margin: 0.4rem 0;
+}
+.ask-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+#ask-dialog button,
+.proyectos button {
+  font: inherit;
+  padding: 0.2rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+.proyectos {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.8rem;
+}
+.proyectos li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.proyectos .proy-nombre {
+  flex: 1;
+  min-width: 0;
+}
+.proyectos .proy-actual {
+  font-weight: 600;
+}
+.proyectos .proy-info {
+  color: var(--muted);
+  font-size: 0.85em;
 }
 #blocks {
   position: relative;

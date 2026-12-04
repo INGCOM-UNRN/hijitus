@@ -1,0 +1,256 @@
+/**
+ * Proyectos con varios archivos (docs/banco-ejercicios.md §4.2): pestañas,
+ * historial y breakpoints por archivo, persistencia, migración, zip.
+ */
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { launchBrowser } from './browser.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Browser, type Page } from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+let base: string;
+const errors: string[] = [];
+
+const text = () => page.evaluate(() => (window as any).__hijitus.view.state.doc.toString() as string);
+const setText = (t: string) =>
+  page.evaluate((x) => {
+    const v = (window as any).__hijitus.view;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+  }, t);
+const tabs = () => page.locator('#file-tabs [role="tab"]').allInnerTexts();
+const activeTab = () => page.locator('#file-tabs [aria-selected="true"]').innerText();
+const blockTypes = () => page.evaluate(() => (window as any).__hijitus.ws.getTopBlocks(true).map((b: any) => b.type) as string[]);
+const synced = () => page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+/** Espera a que el lienzo tenga esos bloques (la sincronización tiene debounce). */
+const waitBlocks = (types: string[]) =>
+  page.waitForFunction((t) => JSON.stringify((window as any).__hijitus.ws.getTopBlocks(true).map((b: any) => b.type)) === JSON.stringify(t), types);
+/** Breakpoints visibles en el margen (CodeMirror dibuja además una copia oculta para medirlo). */
+const bps = () =>
+  page.evaluate(() => [...document.querySelectorAll('.cm-breakpoint')].filter((e) => getComputedStyle(e.closest('.cm-gutterElement')!).visibility !== 'hidden').length);
+const idle = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+const project = () => page.evaluate(() => (window as any).__hijitus.project() as { nombre: string; archivos: { nombre: string; clave: string }[]; activo: string });
+
+async function clickTab(name: string) {
+  await page.click(`#file-tabs [role="tab"]:text-is("${name}")`);
+  await page.waitForFunction((n) => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === n, name);
+  await synced();
+}
+
+async function answer(value: string) {
+  await page.locator('#ask-dialog[open] #ask-field').waitFor();
+  await page.fill('#ask-field', value);
+  await page.press('#ask-field', 'Enter');
+}
+
+beforeAll(async () => {
+  server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
+  await server.listen();
+  base = server.resolvedUrls!.local[0]!;
+  browser = await launchBrowser();
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(base);
+  await synced();
+}, 120_000);
+
+afterAll(async () => {
+  if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: process.env.E2E_SCREENSHOT });
+  await browser?.close();
+  await server?.close();
+});
+
+describe('proyectos con varios archivos', () => {
+  it('arranca con «Mi proyecto» y su programa.py', async () => {
+    expect(await page.locator('#project-name').innerText()).toBe('Mi proyecto');
+    expect(await tabs()).toEqual(['programa.py']);
+    expect(await page.locator('#editor-panel').getAttribute('aria-labelledby')).toBe('ftab-0');
+  });
+
+  it('un archivo nuevo tiene su texto, sus bloques y su historial de deshacer', async () => {
+    await setText('a = 1\n');
+    await waitBlocks(['py_assign']);
+    await page.click('#file-new');
+    // Un nombre inválido no se acepta: el diálogo lo explica y sigue abierto.
+    await answer('mi suma');
+    expect(await page.locator('#ask-error').innerText()).toMatch(/\.py/);
+    await answer('suma.py');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'suma.py');
+    expect(await tabs()).toEqual(['programa.py', 'suma.py']);
+    expect(await text()).toBe('');
+    await setText('for i in range(3):\n    print(i)\n');
+    await waitBlocks(['py_for']);
+
+    await clickTab('programa.py');
+    expect(await text()).toBe('a = 1\n');
+    expect(await blockTypes()).toEqual(['py_assign']);
+    // Deshacer en programa.py no toca suma.py.
+    await page.click('#undo');
+    expect(await text()).not.toBe('a = 1\n');
+    await page.click('#redo');
+    expect(await text()).toBe('a = 1\n');
+    await clickTab('suma.py');
+    expect(await text()).toBe('for i in range(3):\n    print(i)\n');
+  });
+
+  it('los breakpoints son de cada archivo, y se ejecuta el archivo activo', async () => {
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(2));
+    expect(await bps()).toBe(1);
+    await clickTab('programa.py');
+    expect(await bps()).toBe(0);
+    await clickTab('suma.py');
+    expect(await bps()).toBe(1);
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(2, false));
+    await idle();
+    await page.click('#btn-run');
+    await idle();
+    expect(await page.locator('#console-out').innerText()).toContain('0\n1\n2');
+  });
+
+  it('mientras corre un programa no se cambia de archivo', async () => {
+    await setText('n = input("¿n? ")\nprint(n)\n');
+    await waitBlocks(['py_assign']); // una sola pila
+    await page.click('#btn-run');
+    await page.locator('#console-input input').waitFor({ state: 'visible' });
+    expect(await page.locator('#file-tabs [role="tab"]:text-is("programa.py")').getAttribute('aria-disabled')).toBe('true');
+    // aria-disabled: Playwright no la cliquea sin `force`, pero un usuario sí puede.
+    await page.click('#file-tabs [role="tab"]:text-is("programa.py")', { force: true });
+    expect(await activeTab()).toBe('suma.py');
+    expect(await page.locator('#console-out').innerText()).toContain('Terminá la ejecución');
+    await page.fill('#console-input input', 'x');
+    await page.press('#console-input input', 'Enter');
+    await idle();
+    expect(await page.locator('#file-tabs [role="tab"]:text-is("programa.py")').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('renombrar con F2, y el proyecto se recupera al recargar', async () => {
+    await page.focus('#file-tabs [aria-selected="true"]');
+    await page.keyboard.press('F2');
+    await answer('programa.py');
+    expect(await page.locator('#ask-error').innerText()).toMatch(/Ya hay/);
+    await answer('eco.py');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'eco.py');
+    await page.waitForTimeout(2600); // guardado automático
+    await page.reload();
+    await synced();
+    expect(await tabs()).toEqual(['programa.py', 'eco.py']);
+    expect(await activeTab()).toBe('eco.py');
+    expect(await text()).toBe('n = input("¿n? ")\nprint(n)\n');
+    await clickTab('programa.py');
+    expect(await text()).toBe('a = 1\n');
+  });
+
+  it('abrir varios .py los agrega al proyecto como externos', async () => {
+    await page.setInputFiles('#open', [
+      { name: 'Mi Entrega.py', mimeType: 'text/x-python', buffer: Buffer.from('print("uno")\r\n') },
+      { name: 'eco.py', mimeType: 'text/x-python', buffer: Buffer.from('print("dos")\n') },
+    ]);
+    await page.waitForFunction(() => document.querySelectorAll('#file-tabs [role="tab"]').length === 4);
+    expect(await tabs()).toEqual(['programa.py', 'eco.py', 'Mi_Entrega.py', 'eco-2.py']);
+    expect(await activeTab()).toBe('eco-2.py');
+    expect(await text()).toBe('print("dos")\n');
+    expect(await page.evaluate(() => (window as any).__hijitus.isExternal())).toBe(true);
+    await clickTab('programa.py');
+    expect(await page.evaluate(() => (window as any).__hijitus.isExternal())).toBe(false);
+  });
+
+  it('descargar el archivo y el proyecto (.zip)', async () => {
+    const [one] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
+    expect(one.suggestedFilename()).toBe('programa.py');
+    await page.click('#menubar >> text=Archivo');
+    const [zip] = await Promise.all([page.waitForEvent('download'), page.click('[role="menu"]:visible >> text=Descargar el proyecto (.zip)')]);
+    expect(zip.suggestedFilename()).toBe('mi-proyecto.zip');
+    const listed = execFileSync('python3', ['-c', 'import sys, zipfile, json; z = zipfile.ZipFile(sys.argv[1]); print(json.dumps({n: z.read(n).decode() for n in z.namelist()}))', await zip.path()]);
+    expect(JSON.parse(listed.toString())).toEqual({
+      'programa.py': 'a = 1\n',
+      'eco.py': 'n = input("¿n? ")\nprint(n)\n',
+      'Mi_Entrega.py': 'print("uno")\n',
+      'eco-2.py': 'print("dos")\n',
+    });
+    expect(readFileSync(await one.path(), 'utf8')).toBe('a = 1\n');
+  });
+
+  it('eliminar un archivo pide confirmación', async () => {
+    await clickTab('eco-2.py');
+    await page.keyboard.press('Delete'); // el foco quedó en la pestaña
+    await page.locator('#ask-dialog[open]').waitFor();
+    await page.click('#ask-cancel');
+    expect(await tabs()).toHaveLength(4);
+    await page.focus('#file-tabs [aria-selected="true"]');
+    await page.keyboard.press('Delete');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => document.querySelectorAll('#file-tabs [role="tab"]').length === 3);
+    // El activo pasa al vecino.
+    expect(await activeTab()).toBe('Mi_Entrega.py');
+  });
+
+  it('otro proyecto, y volver', async () => {
+    await page.click('#project-btn');
+    await page.click('#project-new');
+    await answer('Guía 1');
+    await page.waitForFunction(() => document.getElementById('project-name')!.textContent === 'Guía 1');
+    expect(await tabs()).toEqual(['programa.py']);
+    expect(await text()).toBe('');
+    await setText('print("guía")\n');
+    await waitBlocks(['py_expr']);
+    await page.click('#project-btn');
+    await page.click('button[aria-label="Abrir «Mi proyecto»"]');
+    await page.waitForFunction(() => document.getElementById('project-name')!.textContent === 'Mi proyecto');
+    await synced();
+    expect(await tabs()).toEqual(['programa.py', 'eco.py', 'Mi_Entrega.py']);
+    await page.click('#project-btn');
+    expect(await page.locator('.proyectos li').count()).toBe(2);
+    await page.click('button[aria-label="Abrir «Guía 1»"]');
+    await page.waitForFunction(() => document.getElementById('project-name')!.textContent === 'Guía 1');
+    await synced();
+    expect(await text()).toBe('print("guía")\n');
+    expect((await project()).nombre).toBe('Guía 1');
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('migración', () => {
+  it('lo guardado antes de los proyectos queda como programa.py, con su historial', async () => {
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    const errs: string[] = [];
+    p.on('pageerror', (e) => errs.push(String(e)));
+    // Una página del mismo origen que no es la app, para preparar IndexedDB v1.
+    await p.goto(`${base}test/e2e/fixtures/consigna.md`);
+    await p.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const r = indexedDB.open('hijitus', 1);
+          r.onupgradeneeded = () => {
+            const db = r.result;
+            db.createObjectStore('projects');
+            db.createObjectStore('layouts');
+            db.createObjectStore('versions', { autoIncrement: true }).createIndex('project', 'project');
+          };
+          r.onsuccess = () => {
+            const db = r.result;
+            const tx = db.transaction(['projects', 'versions'], 'readwrite');
+            tx.objectStore('projects').put({ text: 'viejo = 42\n', external: false, consigna: '# Vieja', consignaUrl: '' }, 'proyecto');
+            tx.objectStore('versions').add({ project: 'proyecto', text: 'viejo = 42\n', savedAt: 1 });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+          };
+          r.onerror = () => reject(r.error);
+        }),
+    );
+    await p.goto(base);
+    await p.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+    expect(await p.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toBe('viejo = 42\n');
+    expect(await p.locator('#file-tabs [role="tab"]').allInnerTexts()).toEqual(['programa.py']);
+    expect(await p.locator('#consigna h2').innerText()).toBe('Vieja');
+    const versions = await p.evaluate(async () => ((await (window as any).__hijitus.versions()) as { text: string }[]).map((v) => v.text));
+    expect(versions).toEqual(['viejo = 42\n']);
+    expect(errs).toEqual([]);
+    await ctx.close();
+  });
+});

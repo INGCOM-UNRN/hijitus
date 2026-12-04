@@ -53,7 +53,7 @@ afterAll(async () => {
 });
 
 describe('enlaces y consignas', () => {
-  it('un enlace carga el programa (aislado) y la consigna, y se puede deshacer', async () => {
+  it('un enlace abre el programa en un archivo nuevo (aislado), con la consigna', async () => {
     const before = await text();
     const consigna = '# Doble\n\nPedí un número y mostrá **el doble**.\n\n```python\nn = int(input())\nprint(n * 2)\n```\n\n| Entrada | Salida |\n|--|--|\n| 3 | 6 |';
     const hash = await shareHash({ codigo: 'n = int(input("Número: "))\nprint(n * 2)\n', consigna });
@@ -70,14 +70,16 @@ describe('enlaces y consignas', () => {
     expect(await page.locator('#consigna td').allInnerTexts()).toEqual(['3', '6']);
     // El fragmento se limpia: recargar no pisa lo que se escriba después.
     expect(await page.evaluate(() => location.hash)).toBe('');
-    // Ctrl+Z vuelve al programa anterior.
-    await page.evaluate(() => {
-      const { view } = (window as any).__hijitus;
-      view.focus();
-    });
-    await page.keyboard.press('Control+z');
-    expect(await text()).toBe(before);
+    // El programa va en un archivo nuevo del proyecto: lo que había sigue en su pestaña.
+    expect(await page.locator('#file-tabs [aria-selected="true"]').innerText()).toBe('compartido.py');
+    expect(await page.locator('#console-out').innerText()).toContain('se abrió en «compartido.py»');
     await page.click('#trust');
+    await page.click('#file-tabs [role="tab"]:text-is("programa.py")');
+    await page.waitForFunction((b) => (window as any).__hijitus.view.state.doc.toString() === b, before);
+    // La consigna es del archivo: programa.py no tiene.
+    expect(await page.locator('#consigna').innerText()).toContain('No hay consigna');
+    await page.click('#file-tabs [role="tab"]:text-is("compartido.py")');
+    await page.waitForFunction(() => document.querySelector('#consigna h2')?.textContent === 'Doble');
   });
 
   it('un enlace en texto plano, pegado en la misma pestaña', async () => {

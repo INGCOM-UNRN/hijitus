@@ -618,14 +618,14 @@ describe('IDE en el navegador', () => {
     await page.selectOption('#watchdog', '10');
   });
 
-  it('abrir y descargar un .py', async () => {
+  it('abrir y descargar un .py (se agrega al proyecto y se descarga con su nombre)', async () => {
     const src = 'for i in range(3):\r\n    print(i)\r\n';
     await page.setInputFiles('#open', { name: 'otro.py', mimeType: 'text/x-python', buffer: Buffer.from(src) });
     await settle();
     expect(await text()).toBe('for i in range(3):\n    print(i)\n');
     expect(await blockTypes()).toContain('py_for');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
-    expect(download.suggestedFilename()).toBe('programa.py');
+    expect(download.suggestedFilename()).toBe('otro.py');
     const path = await download.path();
     expect(readFileSync(path, 'utf8')).toBe('for i in range(3):\n    print(i)\n');
   });

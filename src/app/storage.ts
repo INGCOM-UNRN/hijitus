@@ -1,11 +1,17 @@
 /**
- * Persistencia local en IndexedDB (SPEC §2.6, §3.1, §6.2): el texto del
- * proyecto, un historial de versiones con tope, y el layout del lienzo.
- * El layout nunca va en el `.py`.
+ * Persistencia local en IndexedDB (SPEC §2.6, §3.1, §6.2).
+ *
+ * - `workspaces`: los proyectos (nombre, archivos y archivo activo; ver `project.ts`).
+ * - `projects`: el texto de cada archivo, por su clave (el nombre del almacén
+ *   es de cuando había un solo archivo).
+ * - `versions`: historial con tope, por clave de archivo.
+ * - `layouts`: posiciones de las pilas del lienzo, por clave de archivo. El
+ *   layout nunca va en el `.py`.
  */
+import { isWorkspace, type Workspace } from './project.js';
 
 const DB_NAME = 'hijitus';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 export const MAX_VERSIONS = 50;
 
 export interface Layout {
@@ -33,17 +39,53 @@ export class Storage {
 
   static async open(): Promise<Storage> {
     const r = indexedDB.open(DB_NAME, DB_VERSION);
-    r.onupgradeneeded = () => {
+    r.onupgradeneeded = (e) => {
       const db = r.result;
-      db.createObjectStore('projects');
-      db.createObjectStore('layouts');
-      const v = db.createObjectStore('versions', { autoIncrement: true });
-      v.createIndex('project', 'project');
+      if (e.oldVersion < 1) {
+        db.createObjectStore('projects');
+        db.createObjectStore('layouts');
+        const v = db.createObjectStore('versions', { autoIncrement: true });
+        v.createIndex('project', 'project');
+      }
+      // v2: proyectos con varios archivos. Lo guardado en v1 queda donde estaba:
+      // el primer proyecto usa su clave (`LEGACY_KEY`) para `programa.py`.
+      if (e.oldVersion < 2) db.createObjectStore('workspaces', { keyPath: 'id' });
     };
     const db = await req(r);
     // Pedido de almacenamiento persistente al navegador (§6.2), best-effort.
     void navigator.storage?.persist?.();
     return new Storage(db);
+  }
+
+  /** Los proyectos guardados, del abierto más recientemente al más viejo. Descarta registros dañados. */
+  async listWorkspaces(): Promise<Workspace[]> {
+    const tx = this.db.transaction('workspaces');
+    const all = (await req(tx.objectStore('workspaces').getAll())) as unknown[];
+    return all.filter(isWorkspace).sort((a, b) => b.abierto - a.abierto);
+  }
+
+  async saveWorkspace(ws: Workspace): Promise<void> {
+    const tx = this.db.transaction('workspaces', 'readwrite');
+    tx.objectStore('workspaces').put(ws);
+    await done(tx);
+  }
+
+  /** Borra el proyecto y los datos de todos sus archivos. */
+  async deleteWorkspace(ws: Workspace): Promise<void> {
+    for (const f of ws.archivos) await this.deleteFile(f.clave);
+    const tx = this.db.transaction('workspaces', 'readwrite');
+    tx.objectStore('workspaces').delete(ws.id);
+    await done(tx);
+  }
+
+  /** Borra el texto, el historial y el layout de un archivo. */
+  async deleteFile(clave: string): Promise<void> {
+    const tx = this.db.transaction(['projects', 'versions', 'layouts'], 'readwrite');
+    tx.objectStore('projects').delete(clave);
+    tx.objectStore('layouts').delete(clave);
+    const versions = tx.objectStore('versions');
+    for (const k of (await req(versions.index('project').getAllKeys(clave))) as number[]) versions.delete(k);
+    await done(tx);
   }
 
   async loadText(project: string): Promise<string | null> {
