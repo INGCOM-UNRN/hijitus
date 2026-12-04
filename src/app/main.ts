@@ -1839,6 +1839,7 @@ const menus: Menu[] = [
     label: 'Ver',
     items: [
       { label: 'Tema oscuro', action: () => themeButton.click(), checked: () => theme === 'dark' },
+      { label: 'Archivos del proyecto', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
       { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
       'sep',
       { label: 'Consigna', action: () => r.showTab('consigna') },
@@ -2215,7 +2216,84 @@ function renderTabs() {
   const sel = tabsEl.querySelector<HTMLElement>('[aria-selected="true"]');
   sel?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (hadFocus) sel?.focus();
+  renderExplorer();
 }
+
+// ------------------------------------------------------------------ panel «Archivos del proyecto»
+
+const explorerEl = document.getElementById('explorer')!;
+const explorerToggle = document.getElementById('explorer-toggle') as HTMLButtonElement;
+const explorerFiles = document.getElementById('explorer-files')!;
+const EXPLORER_KEY = 'hijitus-explorer';
+
+/** Muestra u oculta el panel; se recuerda en el navegador. Por omisión, visible si la ventana es ancha. */
+function showExplorer(on: boolean, save = true) {
+  explorerEl.hidden = !on;
+  explorerToggle.setAttribute('aria-pressed', String(on));
+  if (save) localStorage.setItem(EXPLORER_KEY, on ? '1' : '0');
+  // CodeMirror y Blockly miden su contenedor.
+  view.requestMeasure();
+  window.dispatchEvent(new Event('resize'));
+}
+showExplorer((localStorage.getItem(EXPLORER_KEY) ?? (window.innerWidth >= 1100 ? '1' : '0')) === '1', false);
+explorerToggle.addEventListener('click', () => showExplorer(explorerEl.hidden !== false));
+
+/** La lista de archivos del panel (se redibuja junto con las pestañas). */
+function renderExplorer() {
+  // Se busca cada vez: renderTabs puede correr antes de que este módulo llegue a esta sección.
+  const explorerFiles = document.getElementById('explorer-files')!;
+  const locked = busy();
+  document.getElementById('explorer-project')!.textContent = workspace.nombre;
+  const hadFocus = explorerFiles.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.clave : undefined;
+  explorerFiles.replaceChildren(
+    ...workspace.archivos.map((f) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'efile';
+      b.textContent = f.nombre;
+      b.dataset.clave = f.clave;
+      const sel = f.clave === workspace.activo;
+      if (sel) b.setAttribute('aria-current', 'true');
+      if (locked && !sel) b.setAttribute('aria-disabled', 'true');
+      b.title = f.ejercicio ? `${f.nombre}: ejercicio ${f.ejercicio.id} (${f.ejercicio.banco})` : `${f.nombre} (doble clic o F2: renombrar; Supr: eliminar)`;
+      li.append(b);
+      return li;
+    }),
+  );
+  if (hadFocus) explorerFiles.querySelector<HTMLElement>(`[data-clave="${CSS.escape(hadFocus)}"]`)?.focus();
+  for (const id of ['explorer-new', 'explorer-open', 'explorer-new-project']) (document.getElementById(id) as HTMLButtonElement).disabled = locked;
+}
+
+const efileOf = (e: Event) => (e.target as HTMLElement).closest<HTMLButtonElement>('.efile');
+explorerFiles.addEventListener('click', (e) => {
+  const b = efileOf(e);
+  if (b?.dataset.clave) void activate(b.dataset.clave);
+});
+explorerFiles.addEventListener('dblclick', (e) => {
+  const b = efileOf(e);
+  if (b?.dataset.clave) void renameActive(b.dataset.clave);
+});
+explorerFiles.addEventListener('keydown', (e) => {
+  const b = efileOf(e);
+  if (!b?.dataset.clave) return;
+  if (e.key === 'F2') {
+    e.preventDefault();
+    void renameActive(b.dataset.clave);
+  } else if (e.key === 'Delete') {
+    e.preventDefault();
+    void deleteFile(b.dataset.clave);
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const all = [...explorerFiles.querySelectorAll<HTMLButtonElement>('.efile')];
+    const i = all.indexOf(b);
+    all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
+  }
+});
+document.getElementById('explorer-project')!.addEventListener('click', () => void showProjects());
+document.getElementById('explorer-new')!.addEventListener('click', () => void newFile());
+document.getElementById('explorer-open')!.addEventListener('click', () => openInput.click());
+document.getElementById('explorer-new-project')!.addEventListener('click', () => void createWorkspace());
 
 const tabOf = (e: Event) => (e.target as HTMLElement).closest<HTMLButtonElement>('.ftab');
 tabsEl.addEventListener('click', (e) => {

@@ -37,7 +37,7 @@ Ya funciona:
 
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
 
-- **Proyectos con varios archivos:** pestañas sobre el editor, cada archivo con su historial, sus breakpoints, su consigna y su vista de bloques. Archivo › Proyectos… cambia de proyecto. Ejecutar corre el archivo activo.
+- **Proyectos con varios archivos:** el panel «Proyecto», a la izquierda del editor (☰ o Ver › Archivos del proyecto), muestra el proyecto y sus archivos, con botones para crear un archivo, abrir `.py` y crear un proyecto. También hay pestañas sobre el editor, cada archivo con su historial, sus breakpoints, su consigna y su vista de bloques. Archivo › Proyectos… cambia de proyecto. Ejecutar corre el archivo activo.
 - **Abrir y descargar `.py`** desde la cabecera: abrir agrega los archivos al proyecto; también se descarga el proyecto entero como `.zip`.
 - **Accesibilidad (§6.2):** tema claro y tema oscuro, ambos con contraste WCAG AA (lo verifica axe-core), y navegación por teclado en el lienzo.
 - **Programas grandes:** con más de 1000 líneas, los bloques se sincronizan a mano.

@@ -111,11 +111,24 @@
     <main>
       <section id="text" aria-label="Código Python">
         <div class="file-bar">
+          <button id="explorer-toggle" class="explorer-toggle" type="button" aria-controls="explorer" aria-pressed="true" title="Mostrar u ocultar los archivos del proyecto" aria-label="Archivos del proyecto">☰</button>
           <button id="project-btn" class="project-btn" type="button" title="Proyectos…"><span id="project-name">Mi proyecto</span> ▾</button>
           <div id="file-tabs" class="file-tabs" role="tablist" aria-label="Archivos del proyecto"></div>
           <button id="file-new" class="file-new" type="button" title="Nuevo archivo (Ctrl+Alt+N)" aria-label="Nuevo archivo">+</button>
         </div>
-        <div id="editor-panel" class="editor-panel" role="tabpanel"></div>
+        <div class="text-body">
+          <aside id="explorer" class="explorer" aria-labelledby="explorer-title">
+            <h2 id="explorer-title" class="explorer-title">Proyecto</h2>
+            <button id="explorer-project" class="explorer-project" type="button" title="Cambiar de proyecto, crear o renombrar"></button>
+            <ul id="explorer-files" class="explorer-files" aria-label="Archivos"></ul>
+            <div class="explorer-actions">
+              <button id="explorer-new" type="button">+ Nuevo archivo</button>
+              <button id="explorer-open" type="button">Abrir .py…</button>
+              <button id="explorer-new-project" type="button">Nuevo proyecto…</button>
+            </div>
+          </aside>
+          <div id="editor-panel" class="editor-panel" role="tabpanel"></div>
+        </div>
       </section>
       <section id="blocks" aria-label="Bloques"></section>
       <section id="console" aria-label="Terminal">

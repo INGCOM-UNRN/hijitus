@@ -210,6 +210,41 @@ describe('proyectos con varios archivos', () => {
     expect((await project()).nombre).toBe('Guía 1');
     expect(errors).toEqual([]);
   });
+
+  it('el panel de archivos muestra el proyecto y crea con Aceptar (clic)', async () => {
+    const files = () => page.locator('#explorer-files .efile').allInnerTexts();
+    expect(await page.locator('#explorer').isVisible()).toBe(true);
+    expect(await page.locator('#explorer-project').innerText()).toBe('Guía 1');
+    expect(await files()).toEqual(['programa.py']);
+    // «Nuevo archivo» propone un nombre libre: Aceptar con el ratón lo crea.
+    await page.click('#explorer-new');
+    await page.locator('#ask-dialog[open] #ask-field').waitFor();
+    expect(await page.inputValue('#ask-field')).toBe('programa-2.py');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => document.querySelectorAll('#explorer-files .efile').length === 2);
+    expect(await files()).toEqual(['programa.py', 'programa-2.py']);
+    expect(await page.locator('#explorer-files .efile[aria-current="true"]').innerText()).toBe('programa-2.py');
+    expect(await tabs()).toEqual(['programa.py', 'programa-2.py']);
+    // Elegir un archivo en el panel lo abre.
+    await page.click('#explorer-files .efile:text-is("programa.py")');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'programa.py');
+    await synced();
+    expect(await text()).toBe('print("guía")\n');
+    // Nuevo proyecto desde el panel, también con clic en Aceptar.
+    await page.click('#explorer-new-project');
+    await page.locator('#ask-dialog[open] #ask-field').waitFor();
+    await page.fill('#ask-field', 'Desde el panel');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => document.getElementById('explorer-project')!.textContent === 'Desde el panel');
+    expect(await files()).toEqual(['programa.py']);
+    // El panel se oculta y se muestra; se recuerda.
+    await page.click('#explorer-toggle');
+    expect(await page.locator('#explorer').isHidden()).toBe(true);
+    expect(await page.evaluate(() => localStorage.getItem('hijitus-explorer'))).toBe('0');
+    await page.click('#explorer-toggle');
+    expect(await page.locator('#explorer').isVisible()).toBe(true);
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('migración', () => {
