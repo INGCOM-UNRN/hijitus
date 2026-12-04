@@ -83,9 +83,11 @@ function waitAtomics(): SyncReply {
   }
   const cmd = Atomics.load(ctrl, CTRL.CMD);
   Atomics.store(ctrl, CTRL.FLAG, 0);
-  if (cmd !== Cmd.INPUT) return { cmd };
+  if (cmd === Cmd.STOP) return { cmd };
   const len = Atomics.load(ctrl, CTRL.INPUT_LEN);
-  return { cmd, text: new TextDecoder().decode(inputBuf.slice(0, len)) };
+  const text = new TextDecoder().decode(inputBuf.slice(0, len));
+  if (cmd === Cmd.INPUT) return { cmd, text };
+  return text ? { cmd, breakpoints: JSON.parse(text) as number[] } : { cmd };
 }
 
 /**
@@ -116,6 +118,14 @@ function waitReply(seq: number): SyncReply {
     return waitAtomics();
   }
   return waitSync(seq);
+}
+
+/** Breakpoints que trajo la respuesta a una pausa, hasta que el harness los tome. */
+let newBreakpoints: string | undefined;
+
+function resumed(r: SyncReply): number {
+  newBreakpoints = Array.isArray(r.breakpoints) ? JSON.stringify(r.breakpoints.filter((n) => Number.isInteger(n))) : undefined;
+  return r.cmd;
 }
 
 function nextSeq(): number {
@@ -172,8 +182,18 @@ const hostModule = {
     msg.seq = seq;
     self.postMessage(msg);
     // Modo J: Python espera la promesa con run_sync (la pila queda suspendida).
-    if (env === 'J') return waitJspi(seq).then((r) => r.cmd);
-    return waitReply(seq).cmd;
+    if (env === 'J') return waitJspi(seq).then(resumed);
+    return resumed(waitReply(seq));
+  },
+  /**
+   * Breakpoints nuevos que llegaron con el último comando, en JSON, o
+   * `undefined` (→ `None`) si no cambiaron. El harness lo consulta al salir
+   * de cada pausa.
+   */
+  take_breakpoints(): string | undefined {
+    const b = newBreakpoints;
+    newBreakpoints = undefined;
+    return b;
   },
   /**
    * `input()` síncrono; `undefined` (→ `None` en Python) si la UI pidió

@@ -259,6 +259,54 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('.cm-breakpoint >> visible=true').count()).toBe(0);
   });
 
+  it('los breakpoints que se cambian en pausa rigen en la ejecución en curso', async () => {
+    const bp = (line: number, on = true) =>
+      page.evaluate(([n, o]) => (window as any).__hijitus.setBreakpoint(n, o), [line, on] as const);
+    const vars = () => page.locator('#vars').innerText();
+    await setText('for i in range(3):\n    a = i\n    b = i\nprint("fin")\n');
+    await page.waitForTimeout(400);
+    // RUN: en la primera pausa la línea 3 todavía no corrió; en la segunda, sí
+    // (y quedó desactivada para sys.monitoring).
+    await bp(2);
+    await page.click('#btn-run');
+    await paused();
+    expect(await activeText()).toEqual(['a = i']);
+    await page.click('#btn-run');
+    await paused();
+    expect(await vars()).toContain('i = 1');
+    await bp(2, false);
+    await bp(3);
+    await page.click('#btn-run');
+    await paused();
+    expect(await activeText()).toEqual(['b = i']);
+    expect(await vars()).toContain('i = 1');
+    await bp(3, false);
+    await page.click('#btn-run');
+    await idle();
+    expect((await consoleText()).trim().split('\n').at(-1)).toBe('fin');
+
+    // DEBUG con el texto editado: el breakpoint se traslada a la línea que
+    // corre, y uno en una línea escrita durante la sesión no cuenta.
+    await page.click('#btn-debug');
+    await paused();
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, insert: 'x = 0\n' }, userEvent: 'input.type' });
+    });
+    await page.waitForTimeout(400);
+    await bp(1); // x = 0: no existe en lo que corre
+    await bp(5); // print("fin"), la línea 4 de lo que corre
+    await page.click('#btn-run');
+    await paused();
+    expect(await activeText()).toEqual(['print("fin")']);
+    expect(await vars()).toContain('b = 2');
+    await page.click('#btn-run');
+    await idle();
+    await bp(1, false);
+    await bp(5, false);
+    expect(errors).toEqual([]);
+  });
+
   it('breakpoint desde el menú contextual del bloque: se ve en el margen y en el bloque', async () => {
     await setText('a = 1\nb = a + 1\nprint(b)\n');
     await page.waitForTimeout(400);

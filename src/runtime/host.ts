@@ -184,11 +184,12 @@ class Slot implements ExecSlot {
   /** Respuesta a la espera en curso, por el canal del modo. */
   reply(r: SyncReply) {
     if (this.env === 'A') {
-      if (r.text !== undefined) {
-        const bytes = new TextEncoder().encode(r.text).slice(0, INPUT_BYTES);
-        new Uint8Array(this.inputBuf!).set(bytes);
-        Atomics.store(this.ctrl, CTRL.INPUT_LEN, bytes.length);
-      }
+      // El buffer de entrada lleva el texto de input() o, con un comando de
+      // paso, los breakpoints en JSON. Vacío si no hay ninguno de los dos.
+      const text = r.text ?? (r.breakpoints ? JSON.stringify(r.breakpoints) : '');
+      const bytes = new TextEncoder().encode(text).slice(0, INPUT_BYTES);
+      new Uint8Array(this.inputBuf!).set(bytes);
+      Atomics.store(this.ctrl, CTRL.INPUT_LEN, bytes.length);
       Atomics.store(this.ctrl, CTRL.CMD, r.cmd);
       Atomics.store(this.ctrl, CTRL.FLAG, 1);
       Atomics.notify(this.ctrl, CTRL.FLAG);
@@ -382,8 +383,8 @@ export class Runtime {
   }
 
   /** Comando de control (§4.5): memoria compartida (A) o Service Worker (B). */
-  command(cmd: CmdCode) {
-    this.active.reply({ cmd });
+  command(cmd: CmdCode, breakpoints?: number[]) {
+    this.active.reply(breakpoints && cmd !== Cmd.STOP ? { cmd, breakpoints } : { cmd });
     if (cmd !== Cmd.STOP) this.dogResume();
   }
 

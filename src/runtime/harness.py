@@ -325,8 +325,24 @@ def _pause(reason, frame, pos, return_value=None, exception=None):
     cmd = _wait(host.pause(json.dumps(msg), st.seq))
     if cmd == STOP:
         raise Detenido()
+    _update_breakpoints(host.take_breakpoints())
     st.cmd = cmd
     st.depth = len(_student_frames(frame))
+
+
+def _update_breakpoints(raw):
+    """Breakpoints cambiados durante la pausa (llegan con el comando)."""
+    if raw is None:
+        return
+    st = _state
+    new = set(json.loads(raw))
+    if new == st.breakpoints:
+        return
+    st.breakpoints = new
+    # En RUN, cada línea sin breakpoint devolvió DISABLE: hay que reactivarlas
+    # para que un breakpoint nuevo en una línea que ya corrió se vea.
+    if st.mode == "run":
+        mon.restart_events()
 
 
 def _on_line(code, line):

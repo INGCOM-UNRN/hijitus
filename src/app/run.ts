@@ -9,7 +9,7 @@
  * - `RUN` se niega a ejecutar si hay huecos `___` (§2.5).
  */
 import * as Blockly from 'blockly/core';
-import { ChangeSet } from '@codemirror/state';
+import { ChangeSet, type Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
@@ -46,6 +46,7 @@ function hasHole(m: Module): boolean {
 export class Runner {
   private state: RunState;
   private frozenText = '';
+  private frozenDoc: Text | null = null;
   /** Cambios al texto desde que empezó la sesión (null: no hay sesión). */
   private edits: ChangeSet | null = null;
   private frozenModel: Module = { body: [] };
@@ -160,7 +161,8 @@ export class Runner {
       this.print('Hay huecos vacíos (___) en el programa: completalos antes de ejecutar.\n', 'err');
       return;
     }
-    this.frozenText = this.d.view.state.doc.toString();
+    this.frozenDoc = this.d.view.state.doc;
+    this.frozenText = this.frozenDoc.toString();
     this.frozenModel = structuredClone(model);
     this.starts = lineStarts(this.frozenText);
     this.clearConsole();
@@ -203,7 +205,29 @@ export class Runner {
   command(cmd: (typeof Cmd)[keyof typeof Cmd]) {
     if (this.state !== 'paused') return;
     this.set('running');
-    this.rt!.command(cmd);
+    // Los breakpoints van con cada comando: los que se cambiaron durante la
+    // pausa rigen desde ya.
+    this.rt!.command(cmd, this.frozenBreakpoints());
+  }
+
+  /**
+   * Líneas con breakpoint, numeradas en el texto que está corriendo. Si el
+   * texto cambió, cada línea se traslada al texto congelado; una línea que
+   * no existía al empezar (escrita durante la sesión) se descarta.
+   */
+  private frozenBreakpoints(): number[] {
+    const st = this.d.view.state;
+    const lines = breakpointLines(st);
+    if (!this.edits || this.edits.empty || !this.frozenDoc) return lines;
+    const back = this.edits.invert(this.frozenDoc);
+    const out = new Set<number>();
+    for (const n of lines) {
+      const l = st.doc.line(n);
+      const from = back.mapPos(l.from, -1);
+      const to = back.mapPos(l.to, 1);
+      if (to > from) out.add(this.frozenDoc.lineAt(from).number);
+    }
+    return [...out];
   }
 
   stop() {
@@ -212,6 +236,7 @@ export class Runner {
 
   private lock(on: boolean) {
     this.edits = on ? ChangeSet.empty(this.frozenText.length) : null;
+    if (!on) this.frozenDoc = null;
     document.body.classList.toggle('session', on);
   }
 

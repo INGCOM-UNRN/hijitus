@@ -24,6 +24,11 @@ export const SYNC_PREFIX = '/__hijitus/sync/';
 export interface SyncReply {
   cmd: number;
   text?: string;
+  /**
+   * Con un comando de paso o Continuar: las líneas con breakpoint (1-based,
+   * del texto con que empezó la ejecución), si cambiaron durante la pausa.
+   */
+  breakpoints?: number[];
 }
 
 /** Marca de fin de la entrada precargada del Modo C. */
