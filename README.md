@@ -30,6 +30,9 @@ Ya funciona:
 - **Interfaz estilo IDE**: barra de menús (Archivo, Editar, Ver, Ejecutar, Ayuda), navegable con el teclado, y barra de herramientas con botones de ícono. Ayuda › Atajos de teclado lista todos los atajos.
 - **Terminal `>>>`**: una terminal interactiva de Python debajo de la salida, con historial (↑/↓) y bloques de varias líneas (`...`). Después de ejecutar el programa, ve sus variables y funciones, como IDLE.
 
+- **Enlaces para compartir**: Archivo › Copiar enlace arma una URL con el programa y la consigna. Quien la abre los ve cargados; el programa corre aislado porque viene de otra persona.
+- **Consignas en Markdown**: una pestaña "Consigna" muestra el enunciado (títulos, listas, tablas, código de Python coloreado). Se abre desde un `.md` o llega con un enlace.
+
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
 
 - **Abrir y descargar `.py`** desde la cabecera.
