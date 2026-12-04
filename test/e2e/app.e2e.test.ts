@@ -173,6 +173,43 @@ describe('IDE en el navegador', () => {
     console.log(`redibujo incremental, 300 líneas: ${times.map((t) => t.toFixed(1)).join(', ')} ms`);
   });
 
+  it('punto de entrada: if __name__ == "__main__" tiene bloque propio', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: "def main():\n    print('hola')\n\n\nif __name__ == '__main__':\n    main()\n" } });
+    });
+    await settle();
+    expect(await blockTypes()).toContain('py_main');
+    expect(await blockTypes()).not.toContain('py_compare');
+    // Editar el cuerpo desde el bloque toca solo esa línea y conserva las comillas.
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const m = ws.getAllBlocks(true).find((b: any) => b.type === 'py_main');
+      m.getInputTargetBlock('DO0').getInputTargetBlock('VALUE').setFieldValue('inicio', 'CALLEE');
+    });
+    await settle(100);
+    expect(await text()).toBe("def main():\n    print('hola')\n\n\nif __name__ == '__main__':\n    inicio()\n");
+
+    // Un bloque nuevo, como el de la caja de herramientas, emite la forma canónica.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'x = 1\n' } });
+    });
+    await settle();
+    await page.evaluate(() => {
+      const { ws, Blockly } = (window as any).__hijitus;
+      const call = { type: 'py_call', extraState: { n: 0, kw: [] }, fields: { CALLEE: 'main' } };
+      const b = Blockly.serialization.blocks.append(
+        { type: 'py_main', inputs: { DO0: { block: { type: 'py_expr', inputs: { VALUE: { block: call } } } } } },
+        ws,
+      );
+      b.moveTo(new Blockly.utils.Coordinate(0, 2000));
+    });
+    await settle(100);
+    expect(await text()).toMatch(/^x = 1\n+if __name__ == "__main__":\n {4}main\(\)\n$/);
+    expect(consoleErrors).toEqual([]);
+  });
+
   it('borradores (SPEC §2.5): bloque de valor suelto y pila deshabilitada', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;

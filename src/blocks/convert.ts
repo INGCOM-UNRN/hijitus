@@ -242,6 +242,26 @@ function isDisabled(b: BState): boolean {
   return (b.disabledReasons?.length ?? 0) > 0 || b.enabled === false;
 }
 
+/** `__name__ == "__main__"`, como lo emite un bloque `py_main` nuevo. */
+const MAIN_TEST: Expr = { kind: 'compare', left: { kind: 'name', name: '__name__' }, ops: ['=='], rest: [{ kind: 'string', raw: '"__main__"' }] };
+
+function isMainString(e: Expr): boolean {
+  return e.kind === 'string' && (e.raw === '"__main__"' || e.raw === "'__main__'");
+}
+
+/**
+ * `if __name__ == "__main__":` sin elif ni else (en cualquier orden y con
+ * cualquiera de las dos comillas): se dibuja como el bloque `py_main`.
+ */
+export function isMainGuard(s: Stmt): boolean {
+  if (s.kind !== 'if' || s.clauses.length !== 1 || s.orelse !== null) return false;
+  const t = s.clauses[0]!.test;
+  if (t.kind !== 'compare' || t.ops.length !== 1 || t.ops[0] !== '==') return false;
+  const [a, b] = [t.left, t.rest[0]!];
+  const isName = (e: Expr) => e.kind === 'name' && e.name === '__name__';
+  return (isName(a) && isMainString(b)) || (isMainString(a) && isName(b));
+}
+
 export function stmtState(s: Stmt): BState {
   const meta: Record<string, unknown> = {};
   if (s.inner) meta.inner = s.inner;
@@ -276,6 +296,14 @@ export function stmtState(s: Stmt): BState {
       put('VALUE', s.value);
       break;
     case 'if':
+      if (isMainGuard(s)) {
+        // Punto de entrada (§1.1): el modelo sigue siendo un `if`; la
+        // comparación viaja en meta para reemitirla igual (comillas, orden).
+        st.type = 'py_main';
+        meta.test = s.clauses[0]!.test;
+        body('DO0', s.clauses[0]!.body);
+        break;
+      }
       st.type = 'py_if';
       extra = { elifs: s.clauses.length - 1, else: s.orelse !== null };
       s.clauses.forEach((c, i) => {
@@ -585,7 +613,7 @@ export function setInteriorFn(f: InteriorFn) {
 export function stateStmt(b: BState): Stmt {
   const f = b.fields ?? {};
   const x = b.extraState ?? {};
-  const meta = (x.meta ?? {}) as { inner?: string[]; blankBefore?: number; headerComments?: (string | null)[]; elseComment?: string };
+  const meta = (x.meta ?? {}) as { inner?: string[]; blankBefore?: number; headerComments?: (string | null)[]; elseComment?: string; test?: Expr };
   const n = (x.n as number | undefined) ?? 0;
   const at = (k: string) => stateExpr(inp(b, k));
   const body = (k: string) => stateBody(inp(b, k));
@@ -605,6 +633,9 @@ export function stateStmt(b: BState): Stmt {
       break;
     case 'py_aug_assign':
       s = { kind: 'aug_assign', id, target: stateTarget(inp(b, 'TARGET')), op: f.OP, value: at('VALUE') };
+      break;
+    case 'py_main':
+      s = { kind: 'if', id, clauses: [{ test: meta.test ?? MAIN_TEST, body: body('DO0') }], orelse: null };
       break;
     case 'py_if': {
       const k = 1 + ((x.elifs as number | undefined) ?? 0);

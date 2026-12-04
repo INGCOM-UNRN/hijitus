@@ -242,6 +242,16 @@ export function defineBlocks() {
     menu: (b) => [...counter(b, 'elifs', 'elif', 0), toggle(b, 'else', '＋ else', '− else')],
   });
 
+  define('py_main', {
+    kind: 'stmt',
+    colour: HUE.fn,
+    tooltip: 'Punto de entrada del programa: el cuerpo corre cuando el archivo se ejecuta, no cuando otro lo importa.',
+    build(b) {
+      b.appendDummyInput('HEAD').appendField('if __name__ == "__main__":');
+      b.appendStatementInput('DO0');
+    },
+  });
+
   define('py_try', {
     kind: 'stmt',
     colour: HUE.control,
@@ -663,6 +673,14 @@ export const toolbox = {
         { kind: 'block', type: 'py_call' },
         { kind: 'block', type: 'py_def' },
         { kind: 'block', type: 'py_return' },
+        // Punto de entrada, con la llamada a main() ya puesta.
+        {
+          kind: 'block',
+          type: 'py_main',
+          inputs: {
+            DO0: { block: { type: 'py_expr', inputs: { VALUE: { block: { type: 'py_call', extraState: { n: 0, kw: [] }, fields: { CALLEE: 'main' } } } } } },
+          },
+        },
         { kind: 'block', type: 'py_import' },
       ],
     },
