@@ -6,7 +6,7 @@
  */
 import harnessSource from './harness.py?raw';
 import tortugaSource from './tortuga.py?raw';
-import { Cmd, CTRL, EOF_MARK, SYNC_PREFIX, type EnvMode, type FromWorker, type SyncReply, type ToWorker } from './protocol.js';
+import { BPS_BYTES, Cmd, CTRL, EOF_MARK, readBreakpoints, SYNC_PREFIX, type EnvMode, type FromWorker, type SyncReply, type ToWorker } from './protocol.js';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -30,6 +30,7 @@ let env: EnvMode = 'A';
 let ctrl: Int32Array;
 let inputBuf: Uint8Array;
 let interrupt: Uint8Array = new Uint8Array(1);
+let bps: Int32Array = new Int32Array(BPS_BYTES / 4);
 /** Modo B: canal propio en el Service Worker y número de espera. */
 let channel = '';
 let segmentMs: number | undefined;
@@ -83,11 +84,9 @@ function waitAtomics(): SyncReply {
   }
   const cmd = Atomics.load(ctrl, CTRL.CMD);
   Atomics.store(ctrl, CTRL.FLAG, 0);
-  if (cmd === Cmd.STOP) return { cmd };
+  if (cmd !== Cmd.INPUT) return { cmd };
   const len = Atomics.load(ctrl, CTRL.INPUT_LEN);
-  const text = new TextDecoder().decode(inputBuf.slice(0, len));
-  if (cmd === Cmd.INPUT) return { cmd, text };
-  return text ? { cmd, breakpoints: JSON.parse(text) as number[] } : { cmd };
+  return { cmd, text: new TextDecoder().decode(inputBuf.slice(0, len)) };
 }
 
 /**
@@ -120,8 +119,10 @@ function waitReply(seq: number): SyncReply {
   return waitSync(seq);
 }
 
-/** Breakpoints que trajo la respuesta a una pausa, hasta que el harness los tome. */
+/** Modos B y J: breakpoints que trajo la respuesta a una pausa, hasta que el harness los tome. */
 let newBreakpoints: string | undefined;
+/** Modo A: versión de los breakpoints compartidos que el harness ya tomó. */
+let bpsSeen = -1;
 
 function resumed(r: SyncReply): number {
   newBreakpoints = Array.isArray(r.breakpoints) ? JSON.stringify(r.breakpoints.filter((n) => Number.isInteger(n))) : undefined;
@@ -186,11 +187,17 @@ const hostModule = {
     return resumed(waitReply(seq));
   },
   /**
-   * Breakpoints nuevos que llegaron con el último comando, en JSON, o
-   * `undefined` (→ `None`) si no cambiaron. El harness lo consulta al salir
-   * de cada pausa.
+   * Breakpoints nuevos, en JSON, o `undefined` (→ `None`) si no cambiaron.
+   * El harness lo consulta al empezar, al salir de cada pausa y, en el Modo
+   * A, cuando llega la señal `BP_SIGNAL`.
    */
   take_breakpoints(): string | undefined {
+    if (env === 'A') {
+      const r = readBreakpoints(bps, bpsSeen);
+      if (!r) return undefined;
+      bpsSeen = r.version;
+      return JSON.stringify(r.lines);
+    }
     const b = newBreakpoints;
     newBreakpoints = undefined;
     return b;
@@ -230,6 +237,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
         ctrl = new Int32Array(m.ctrl);
         inputBuf = new Uint8Array(m.input);
         interrupt = new Uint8Array(m.interrupt);
+        bps = new Int32Array(m.bps);
       } else if (m.env === 'B') {
         channel = m.channel;
         segmentMs = m.segmentMs;
@@ -255,7 +263,11 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
     }
     if (m.type === 'start') {
       if (!py) throw new Error('Pyodide no está listo');
+      // Un aviso de breakpoints que llegue antes de esto se pierde, pero no
+      // hace falta: el harness los toma igual al arrancar.
       interrupt[0] = 0;
+      bpsSeen = -1;
+      newBreakpoints = undefined;
       preloaded = [...(m.inputs ?? [])];
       const harness = py.pyimport('_hijitus');
       const args = [m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits)] as const;

@@ -25,8 +25,9 @@ export interface SyncReply {
   cmd: number;
   text?: string;
   /**
-   * Con un comando de paso o Continuar: las líneas con breakpoint (1-based,
-   * del texto con que empezó la ejecución), si cambiaron durante la pausa.
+   * Modos B y J, con un comando de paso o Continuar: las líneas con
+   * breakpoint (1-based, del texto con que empezó la ejecución). En el Modo A
+   * viajan por la memoria compartida (`BPS`).
    */
   breakpoints?: number[];
 }
@@ -46,6 +47,47 @@ export const Cmd = {
   INPUT: 6,
 } as const;
 export type CmdCode = (typeof Cmd)[keyof typeof Cmd];
+
+/**
+ * Breakpoints en memoria compartida (Modo A): Int32Array con un seqlock.
+ * Escribe solo la UI y lee solo el Worker, en cualquier momento: también
+ * mientras el programa corre, después de la señal `BP_SIGNAL`.
+ */
+export const BPS = {
+  /** Impar mientras la UI escribe. */
+  VERSION: 0,
+  COUNT: 1,
+  LINES: 2,
+} as const;
+export const BP_MAX = 4096;
+export const BPS_BYTES = (BPS.LINES + BP_MAX) * 4;
+
+/**
+ * Señal con la que la UI avisa por el interrupt buffer que cambiaron los
+ * breakpoints mientras el programa corre (SIGUSR1; SIGINT es Stop).
+ */
+export const BP_SIGNAL = 10;
+
+export function writeBreakpoints(b: Int32Array<ArrayBufferLike>, lines: readonly number[]) {
+  const n = Math.min(lines.length, BP_MAX);
+  Atomics.add(b, BPS.VERSION, 1);
+  for (let i = 0; i < n; i++) Atomics.store(b, BPS.LINES + i, lines[i]!);
+  Atomics.store(b, BPS.COUNT, n);
+  Atomics.add(b, BPS.VERSION, 1);
+}
+
+/** Versión (par) y líneas, o null si la versión es `since`. */
+export function readBreakpoints(b: Int32Array<ArrayBufferLike>, since: number): { version: number; lines: number[] } | null {
+  for (;;) {
+    const v = Atomics.load(b, BPS.VERSION);
+    if (v === since) return null;
+    if (v % 2) continue;
+    const n = Math.min(Atomics.load(b, BPS.COUNT), BP_MAX);
+    const lines: number[] = [];
+    for (let i = 0; i < n; i++) lines.push(Atomics.load(b, BPS.LINES + i));
+    if (Atomics.load(b, BPS.VERSION) === v) return { version: v, lines };
+  }
+}
 
 /** Disposición de la memoria de control: Int32Array. */
 export const CTRL = {
@@ -120,7 +162,7 @@ export type InitMsg = {
   type: 'init';
   indexURL: string;
 } & (
-  | { env: 'A'; ctrl: SharedArrayBuffer; input: SharedArrayBuffer; interrupt: SharedArrayBuffer }
+  | { env: 'A'; ctrl: SharedArrayBuffer; input: SharedArrayBuffer; interrupt: SharedArrayBuffer; bps: SharedArrayBuffer }
   | { env: 'B'; channel: string; segmentMs?: number }
   | { env: 'C' }
   | { env: 'J' }

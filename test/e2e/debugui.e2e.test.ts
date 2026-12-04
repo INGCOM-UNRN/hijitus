@@ -307,6 +307,43 @@ describe('ejecución desde la interfaz', () => {
     expect(errors).toEqual([]);
   });
 
+  it('un breakpoint puesto con el programa corriendo lo detiene ya (Modo A)', async () => {
+    const bp = (line: number, on = true) =>
+      page.evaluate(([n, o]) => (window as any).__hijitus.setBreakpoint(n, o), [line, on] as const);
+    const running = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'running');
+    await setText('i = 0\nwhile i < 10**9:\n    i += 1\nprint("fin")\n');
+    await page.waitForTimeout(400);
+    // RUN sin breakpoints: no hay eventos de sys.monitoring hasta que se pone uno.
+    await page.click('#btn-run');
+    await running();
+    await page.waitForTimeout(300);
+    await bp(3);
+    await paused();
+    expect(await activeText()).toEqual(['i += 1']);
+    // Quitado con el programa corriendo de nuevo: ya no para.
+    await bp(3, false);
+    await page.click('#btn-run');
+    await running();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).__hijitus.runner().current)).toBe('running');
+    await page.click('#btn-stop');
+    await idle();
+
+    // DEBUG con Continuar: el breakpoint nuevo también detiene el bucle en curso.
+    await page.click('#btn-debug');
+    await paused();
+    await page.click('#btn-run');
+    await running();
+    await page.waitForTimeout(300);
+    await bp(3);
+    await paused();
+    expect(await activeText()).toEqual(['i += 1']);
+    await bp(3, false);
+    await page.click('#btn-stop');
+    await idle();
+    expect(errors).toEqual([]);
+  });
+
   it('breakpoint desde el menú contextual del bloque: se ve en el margen y en el bloque', async () => {
     await setText('a = 1\nb = a + 1\nprint(b)\n');
     await page.waitForTimeout(400);

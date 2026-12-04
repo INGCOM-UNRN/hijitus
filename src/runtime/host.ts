@@ -7,11 +7,14 @@
  */
 import { defaultMemoryMeter, MEMORY_GROWTH_LIMIT } from './memguard.js';
 import {
+  BP_SIGNAL,
+  BPS_BYTES,
   Cmd,
   CTRL,
   DEFAULT_LIMITS,
   INPUT_BYTES,
   validate,
+  writeBreakpoints,
   type CmdCode,
   type EnvMode,
   type FromWorker,
@@ -97,6 +100,12 @@ export interface ExecSlot {
   reply(r: SyncReply): void;
   /** Modo A: interrupción por el interrupt buffer (`KeyboardInterrupt`). */
   interruptNow(): void;
+  /**
+   * Modo A: escribe los breakpoints en la memoria compartida. Con `signal`,
+   * además avisa por el interrupt buffer (`BP_SIGNAL`), para que el programa
+   * los tome aunque esté corriendo sin pausar.
+   */
+  setBreakpoints(lines: readonly number[], signal: boolean): void;
   terminate(): void;
 }
 
@@ -112,6 +121,7 @@ class Slot implements ExecSlot {
   readonly ctrl: Int32Array<ArrayBufferLike> = new Int32Array(0);
   readonly inputBuf: SharedArrayBuffer | null = null;
   readonly interrupt: Uint8Array<ArrayBufferLike> = new Uint8Array(1);
+  readonly bps: Int32Array<ArrayBufferLike> = new Int32Array(0);
   // Modo B
   readonly channel: string = '';
 
@@ -152,10 +162,12 @@ class Slot implements ExecSlot {
       const ctrlBuf = new SharedArrayBuffer(CTRL.SIZE * 4);
       const inputBuf = new SharedArrayBuffer(INPUT_BYTES);
       const interruptBuf = new SharedArrayBuffer(1);
+      const bpsBuf = new SharedArrayBuffer(BPS_BYTES);
       this.ctrl = new Int32Array(ctrlBuf);
       this.inputBuf = inputBuf;
       this.interrupt = new Uint8Array(interruptBuf);
-      init = { type: 'init', indexURL, env, ctrl: ctrlBuf, input: inputBuf, interrupt: interruptBuf };
+      this.bps = new Int32Array(bpsBuf);
+      init = { type: 'init', indexURL, env, ctrl: ctrlBuf, input: inputBuf, interrupt: interruptBuf, bps: bpsBuf };
     } else if (env === 'B') {
       this.channel = crypto.randomUUID();
       init = { type: 'init', indexURL, env, channel: this.channel, ...(segmentMs ? { segmentMs } : {}) };
@@ -169,12 +181,20 @@ class Slot implements ExecSlot {
     if (this.env === 'A') {
       Atomics.store(this.ctrl, CTRL.FLAG, 0);
       this.interrupt[0] = 0;
+      writeBreakpoints(this.bps, msg.breakpoints);
     }
     this.worker.postMessage(msg);
   }
 
   interruptNow() {
     if (this.env === 'A') this.interrupt[0] = 2; // SIGINT
+  }
+
+  setBreakpoints(lines: readonly number[], signal: boolean) {
+    if (this.env !== 'A') return;
+    writeBreakpoints(this.bps, lines);
+    // Un Stop pendiente (SIGINT) gana: no se pisa.
+    if (signal) Atomics.compareExchange(this.interrupt, 0, 0, BP_SIGNAL);
   }
 
   terminate() {
@@ -184,12 +204,11 @@ class Slot implements ExecSlot {
   /** Respuesta a la espera en curso, por el canal del modo. */
   reply(r: SyncReply) {
     if (this.env === 'A') {
-      // El buffer de entrada lleva el texto de input() o, con un comando de
-      // paso, los breakpoints en JSON. Vacío si no hay ninguno de los dos.
-      const text = r.text ?? (r.breakpoints ? JSON.stringify(r.breakpoints) : '');
-      const bytes = new TextEncoder().encode(text).slice(0, INPUT_BYTES);
-      new Uint8Array(this.inputBuf!).set(bytes);
-      Atomics.store(this.ctrl, CTRL.INPUT_LEN, bytes.length);
+      if (r.text !== undefined) {
+        const bytes = new TextEncoder().encode(r.text).slice(0, INPUT_BYTES);
+        new Uint8Array(this.inputBuf!).set(bytes);
+        Atomics.store(this.ctrl, CTRL.INPUT_LEN, bytes.length);
+      }
       Atomics.store(this.ctrl, CTRL.CMD, r.cmd);
       Atomics.store(this.ctrl, CTRL.FLAG, 1);
       Atomics.notify(this.ctrl, CTRL.FLAG);
@@ -384,8 +403,27 @@ export class Runtime {
 
   /** Comando de control (§4.5): memoria compartida (A) o Service Worker (B). */
   command(cmd: CmdCode, breakpoints?: number[]) {
-    this.active.reply(breakpoints && cmd !== Cmd.STOP ? { cmd, breakpoints } : { cmd });
+    const a = this.active;
+    if (breakpoints && cmd !== Cmd.STOP) {
+      // A: por memoria compartida, antes de soltar la pausa. B y J: con la respuesta.
+      if (a.env === 'A') a.setBreakpoints(breakpoints, false);
+      else {
+        a.reply({ cmd, breakpoints });
+        this.dogResume();
+        return;
+      }
+    }
+    a.reply({ cmd });
     if (cmd !== Cmd.STOP) this.dogResume();
+  }
+
+  /**
+   * Breakpoints cambiados con el programa en marcha (sin pausa). Solo el
+   * Modo A puede avisarle a un programa que corre; en B y J rigen desde la
+   * próxima pausa, porque viajan con el comando siguiente.
+   */
+  updateBreakpoints(lines: number[]) {
+    if (this.running) this.active.setBreakpoints(lines, true);
   }
 
   /** Respuesta a un `input_request`. */

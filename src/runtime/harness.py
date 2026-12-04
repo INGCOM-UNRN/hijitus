@@ -8,12 +8,17 @@ nombre de archivo `<alumno>` y todo filtro de frames usa ese nombre (§4.1).
   `DISABLE` la primera vez, así que el costo es casi nulo después.
 - DEBUG: `LINE`, `PY_START` y `PY_RETURN` en el código del alumno.
 
+Los breakpoints pueden cambiar durante la ejecución: llegan con cada comando
+de la UI y, en el Modo A, también mientras el programa corre, con la señal
+`BP_SIGNAL` por el interrupt buffer de Pyodide.
+
 La pausa la implementa `_hijitus_js.pause`, que bloquea el Worker en
 `Atomics.wait` hasta que la UI escribe un comando en memoria compartida.
 """
 
 import builtins
 import json
+import signal
 import sys
 import traceback
 import types
@@ -41,6 +46,8 @@ E = mon.events
 # Comandos (ver protocol.ts)
 STEP_INTO, STEP_OVER, STEP_OUT, CONTINUE, STOP = 1, 2, 3, 4, 5
 EOF_MARK = "\x00EOF"
+# Aviso de breakpoints cambiados (ver BP_SIGNAL en protocol.ts).
+BP_SIGNAL = 10
 
 
 class Detenido(BaseException):
@@ -62,6 +69,8 @@ class _State:
         self.last_in_frame = {}
         self.source = ""
         self.tree = None
+        # Eventos de sys.monitoring activos (0: ninguno, la herramienta está libre).
+        self.events = 0
 
 
 def _statement_lines(tree):
@@ -331,7 +340,7 @@ def _pause(reason, frame, pos, return_value=None, exception=None):
 
 
 def _update_breakpoints(raw):
-    """Breakpoints cambiados durante la pausa (llegan con el comando)."""
+    """Breakpoints cambiados durante la sesión (`None`: no cambiaron)."""
     if raw is None:
         return
     st = _state
@@ -339,10 +348,32 @@ def _update_breakpoints(raw):
     if new == st.breakpoints:
         return
     st.breakpoints = new
-    # En RUN, cada línea sin breakpoint devolvió DISABLE: hay que reactivarlas
-    # para que un breakpoint nuevo en una línea que ya corrió se vea.
-    if st.mode == "run":
+    if st.mode != "run":
+        return
+    if not st.events:
+        # RUN que empezó sin breakpoints: todavía no había eventos.
+        if new:
+            _set_events(E.LINE)
+    else:
+        # Cada línea sin breakpoint devolvió DISABLE: hay que reactivarlas
+        # para que un breakpoint nuevo en una línea que ya corrió se vea.
         mon.restart_events()
+
+
+def _on_bp_signal(signum, frame):
+    """La UI cambió los breakpoints con el programa corriendo (Modo A)."""
+    if _state is not None:
+        _update_breakpoints(host.take_breakpoints())
+
+
+def _set_events(events):
+    _state.events = events
+    mon.use_tool_id(TOOL, "hijitus")
+    mon.register_callback(TOOL, E.LINE, _on_line)
+    mon.register_callback(TOOL, E.PY_RETURN, _on_return)
+    mon.register_callback(TOOL, E.PY_START, _on_start)
+    mon.register_callback(TOOL, E.RAISE, _on_raise)
+    mon.set_events(TOOL, events)
 
 
 def _on_line(code, line):
@@ -585,6 +616,7 @@ def run(src, mode, breakpoints_json, limits_json):
         return _run(src, mode, breakpoints_json, limits_json)
     except KeyboardInterrupt:
         _teardown()
+        signal.signal(BP_SIGNAL, signal.SIG_DFL)
         builtins.input = _real_input
         builtins.__import__ = _real_import
         return json.dumps({"status": "stopped"})
@@ -612,18 +644,13 @@ def _run(src, mode, breakpoints_json, limits_json):
     except SyntaxError:
         pass
     ns = {"__name__": "__main__", "__builtins__": builtins}
-    events = 0
     if mode == "debug":
-        events = E.LINE | E.PY_START | E.PY_RETURN | E.RAISE
+        _set_events(E.LINE | E.PY_START | E.PY_RETURN | E.RAISE)
     elif _state.breakpoints:
-        events = E.LINE
-    if events:
-        mon.use_tool_id(TOOL, "hijitus")
-        mon.register_callback(TOOL, E.LINE, _on_line)
-        mon.register_callback(TOOL, E.PY_RETURN, _on_return)
-        mon.register_callback(TOOL, E.PY_START, _on_start)
-        mon.register_callback(TOOL, E.RAISE, _on_raise)
-        mon.set_events(TOOL, events)
+        _set_events(E.LINE)
+    # Los que cambiaron entre que se pidió la ejecución y ahora.
+    _update_breakpoints(host.take_breakpoints())
+    old_bp_handler = signal.signal(BP_SIGNAL, _on_bp_signal)
     old_input = builtins.input
     builtins.input = _input
     builtins.__import__ = _guarded_import
@@ -644,7 +671,8 @@ def _run(src, mode, breakpoints_json, limits_json):
         builtins.input = old_input
         builtins.__import__ = _real_import
         _time.sleep = old_sleep
-        if events:
+        signal.signal(BP_SIGNAL, old_bp_handler)
+        if _state.events:
             _teardown()
         sys.stdout.flush()
         sys.stderr.flush()

@@ -14,7 +14,7 @@
  *   controla orígenes opacos) y se degrada a Modo C.
  */
 import workerUrl from './worker.ts?worker&url';
-import { validate, type EnvMode, type FromWorker, type StartMsg, type SyncReply } from './protocol.js';
+import { BP_MAX, BP_SIGNAL, BPS, BPS_BYTES, validate, type EnvMode, type FromWorker, type StartMsg, type SyncReply } from './protocol.js';
 import type { ExecSlot } from './host.js';
 
 /**
@@ -45,13 +45,23 @@ const wrapper = [
 const worker = new Worker(URL.createObjectURL(new Blob([wrapper], { type: 'text/javascript' })));
 worker.onmessage = (e) => toParent({ msg: e.data });
 worker.onerror = (e) => toParent({ msg: { type: 'fatal', message: 'Worker aislado: ' + (e.message || 'error al cargar') } });
-let ctrl = null, inputBuf = null, interrupt = null;
+let ctrl = null, inputBuf = null, interrupt = null, bps = null;
 const init = { type: 'init', indexURL: ${JSON.stringify(indexURL)}, env };
 if (env === 'A') {
   const c = new SharedArrayBuffer(16), i = new SharedArrayBuffer(65536), k = new SharedArrayBuffer(1);
-  ctrl = new Int32Array(c); inputBuf = new Uint8Array(i); interrupt = new Uint8Array(k);
-  Object.assign(init, { ctrl: c, input: i, interrupt: k });
+  const b = new SharedArrayBuffer(${BPS_BYTES});
+  ctrl = new Int32Array(c); inputBuf = new Uint8Array(i); interrupt = new Uint8Array(k); bps = new Int32Array(b);
+  Object.assign(init, { ctrl: c, input: i, interrupt: k, bps: b });
 }
+// Igual que writeBreakpoints de protocol.ts (seqlock).
+const writeBps = (lines) => {
+  if (!Array.isArray(lines)) return;
+  const n = Math.min(lines.length, ${BP_MAX});
+  Atomics.add(bps, ${BPS.VERSION}, 1);
+  for (let j = 0; j < n; j++) Atomics.store(bps, ${BPS.LINES} + j, lines[j] | 0);
+  Atomics.store(bps, ${BPS.COUNT}, n);
+  Atomics.add(bps, ${BPS.VERSION}, 1);
+};
 worker.postMessage(init);
 toParent({ hello: env });
 window.addEventListener('message', (e) => {
@@ -59,7 +69,7 @@ window.addEventListener('message', (e) => {
   const m = e.data;
   if (!m || typeof m !== 'object') return;
   if (m.kind === 'start') {
-    if (ctrl) { Atomics.store(ctrl, 0, 0); interrupt[0] = 0; }
+    if (ctrl) { Atomics.store(ctrl, 0, 0); interrupt[0] = 0; writeBps(m.msg.breakpoints); }
     worker.postMessage(m.msg);
   } else if (m.kind === 'reply' && ctrl) {
     if (typeof m.reply.text === 'string') {
@@ -72,6 +82,9 @@ window.addEventListener('message', (e) => {
     Atomics.notify(ctrl, 0);
   } else if (m.kind === 'interrupt' && interrupt) {
     interrupt[0] = 2;
+  } else if (m.kind === 'breakpoints' && bps) {
+    writeBps(m.lines);
+    if (m.signal) Atomics.compareExchange(interrupt, 0, 0, ${BP_SIGNAL});
   }
 });
 `;
@@ -161,6 +174,10 @@ export class SandboxSlot implements ExecSlot {
 
   interruptNow() {
     this.post({ kind: 'interrupt' });
+  }
+
+  setBreakpoints(lines: readonly number[], signal: boolean) {
+    if (this.env === 'A') this.post({ kind: 'breakpoints', lines: [...lines], signal });
   }
 
   terminate() {

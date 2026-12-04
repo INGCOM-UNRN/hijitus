@@ -189,6 +189,15 @@ export class Runner {
       );
   }
 
+  /**
+   * Se agregó o quitó un breakpoint. En pausa no hace falta nada: viajan con
+   * el próximo comando. Con el programa en marcha, en el Modo A le llegan
+   * ya; en B y J, en la próxima pausa.
+   */
+  breakpointsChanged() {
+    if (this.state === 'running' || this.state === 'input') this.rt?.updateBreakpoints(this.frozenBreakpoints());
+  }
+
   /** ¿El texto cambió desde que empezó la sesión? */
   get edited(): boolean {
     return !!this.edits && !this.edits.empty;

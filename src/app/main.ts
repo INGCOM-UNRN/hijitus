@@ -139,6 +139,7 @@ const reserved = reservedHoles((tr) => tr.annotation(fromBlocks) === true);
 
 /** Aviso de cambios del texto para la sesión de depuración (se conecta al crear el Runner). */
 let onDocChange: ((changes: ChangeSet) => void) | null = null;
+let onBreakpointsChange: (() => void) | null = null;
 
 const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.docChanged) scheduleSave();
@@ -155,7 +156,10 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
     }
   }
   if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
-  if (u.transactions.some(changesBreakpoints)) queueMicrotask(refreshBreakpointMarks);
+  if (u.transactions.some(changesBreakpoints)) {
+    queueMicrotask(refreshBreakpointMarks);
+    onBreakpointsChange?.();
+  }
 });
 
 // ------------------------------------------------------------------ tema (SPEC §6.2)
@@ -898,6 +902,7 @@ runner = new Runner({
 });
 // Durante una sesión se sigue editando: el Runner traslada sus posiciones con estos cambios.
 onDocChange = (changes) => runner?.noteChanges(changes);
+onBreakpointsChange = () => runner?.breakpointsChanged();
 
 const r = runner;
 const continueOrRun = () => (r.current === 'paused' ? r.command(Cmd.CONTINUE) : r.start('run'));
