@@ -27,6 +27,9 @@ Ya funciona:
 - **Punto de entrada**: `if __name__ == "__main__":` tiene su propio bloque (en la categoría Funciones, ya con la llamada a `main()`).
 - **Borradores**: un bloque de valor suelto o una pila deshabilitada van al texto como líneas `# [borrador] …`. Así todo estado del lienzo tiene un `.py` válido.
 
+- **Interfaz estilo IDE**: barra de menús (Archivo, Editar, Ver, Ejecutar, Ayuda), navegable con el teclado, y barra de herramientas con botones de ícono. Ayuda › Atajos de teclado lista todos los atajos.
+- **Terminal `>>>`**: una terminal interactiva de Python debajo de la salida, con historial (↑/↓) y bloques de varias líneas (`...`). Después de ejecutar el programa, ve sus variables y funciones, como IDLE.
+
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
 
 - **Abrir y descargar `.py`** desde la cabecera.

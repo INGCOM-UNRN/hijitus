@@ -270,6 +270,7 @@ El código del alumno se compila con nombre de archivo `<alumno>` y todo filtro 
 ### 4.9 Salida y recursión
 
 - `stdout` se envía en lotes cada 16 ms o 4 KB. La consola guarda las últimas 10.000 líneas y avisa cuando descarta.
+- **Terminal `>>>`:** debajo de la salida hay una terminal interactiva de Python, como la de CPython: cada entrada se compila con `codeop` en modo `single` (las expresiones muestran su valor) y una entrada incompleta sigue con `...` hasta la línea en blanco. Corre en el mismo Worker que el programa, así que `input()`, Terminar, el límite de tiempo, `lienzo`, `turtle` y el aislamiento de §5 valen igual; no se depura. Como en IDLE, después de ejecutar el programa la terminal trabaja en el espacio de nombres de esa ejecución (sus variables y funciones), y la próxima ejecución lo reemplaza. Un error en la terminal se explica en la consola pero no marca el editor, porque no es una posición del programa.
 - `sys.setrecursionlimit` se fija a un valor medido como seguro en la versión de Pyodide elegida, para que la recursión infinita dé `RecursionError` y no rompa el intérprete.
 
 ## 5. Seguridad y aislamiento
@@ -309,7 +310,8 @@ Los objetivos de carga se ajustan tras medir el tamaño real de la versión de P
 ### 6.2 Compatibilidad, accesibilidad y persistencia
 
 - **Navegadores:** últimas dos versiones de Chrome, Edge, Firefox y Safari, y ChromeOS. Se prueba cada modo de §3.2.
-- **Teclado:** F5 ejecutar o continuar, F10 Step Over, F11 Step Into, Shift+F11 Step Out, Shift+F5 Stop (convención de VS Code, la que el alumno va a encontrar después).
+- **Interfaz estilo IDE:** barra de menús (Archivo, Editar, Ver, Ejecutar, Ayuda) con navegación por teclado según el patrón `menubar` de ARIA, y debajo una barra de herramientas con botones de ícono (abrir, descargar, deshacer, rehacer, formatear, ejecución y depuración, límite de tiempo, tema). Cada ítem de menú que repite un botón toma de él su efecto y su estado habilitado.
+- **Teclado:** F5 ejecutar o continuar, F10 Step Over, F11 Step Into, Shift+F11 Step Out, Shift+F5 Stop (convención de VS Code, la que el alumno va a encontrar después). Además, Ctrl+O abrir, Ctrl+S descargar, Shift+Alt+F formatear y Ctrl+` ir a la terminal. F10 no abre los menús (es Paso).
 - **Accesibilidad:** navegación por teclado en Blockly con su plugin oficial. La vista de texto es el camino accesible completo para lectores de pantalla. Contraste WCAG AA en ambos temas.
 - **Idioma:** interfaz, ayudas y catálogo de errores en español; palabras clave de Python sin traducir.
 - **Persistencia y límites:** guardado automático tras 2 s sin cambios, historial local de las últimas 50 versiones por proyecto, pedido de almacenamiento persistente al navegador y descarga/carga de `.py`. Si se alcanza la cuota de IndexedDB se aplica poda LRU sobre el historial antiguo con aviso al usuario. La sincronización en vivo está diseñada para programas de hasta 1.000 líneas (~500 bloques); por encima de ese umbral se desactiva la actualización automática de bloques mientras se escribe y se ofrece sincronización manual.
