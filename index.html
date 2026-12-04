@@ -24,6 +24,11 @@
             <span class="sr-only">Abrir .py</span>
             <input id="open" type="file" accept=".py,text/x-python" hidden />
           </label>
+          <input id="open-md" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden />
+          <button id="share" class="tb-btn" type="button" title="Copiar un enlace con el programa y la consigna">
+            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2.3-2.3a2.8 2.8 0 0 0-4-4L8 4M9.2 6.8a2.8 2.8 0 0 0-4 0L2.9 9.1a2.8 2.8 0 0 0 4 4L8 12" /></svg>
+            <span class="sr-only">Copiar enlace</span>
+          </button>
           <button id="download" class="tb-btn" type="button" title="Descargar el programa como .py (Ctrl+S)">
             <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8v8.4M4.6 7 8 10.4 11.4 7M2.5 11.5v2.5h11v-2.5" /></svg>
             <span class="sr-only">Descargar .py</span>
@@ -124,10 +129,14 @@
       </section>
       <section id="vars" aria-label="Variables">
         <div class="vars-bar" role="tablist">
+          <button id="tab-consigna" type="button" role="tab" aria-selected="false">Consigna</button>
           <button id="tab-vars" type="button" role="tab" aria-selected="true">Variables</button>
           <button id="tab-lienzo" type="button" role="tab" aria-selected="false">Lienzo</button>
           <span class="spacer"></span>
           <button id="mem-toggle" type="button" aria-pressed="false">Ver memoria</button>
+        </div>
+        <div id="consigna-wrap" role="tabpanel" hidden>
+          <article id="consigna" class="consigna" aria-label="Consigna"></article>
         </div>
         <div id="vars-body" role="tabpanel"></div>
         <div id="lienzo-wrap" role="tabpanel" hidden><div class="lienzo-capas"><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas><canvas id="lienzo-tortugas" width="400" height="300" aria-hidden="true"></canvas></div></div>

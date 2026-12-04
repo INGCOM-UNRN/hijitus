@@ -34,6 +34,8 @@ import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import { Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
+import { renderMarkdown } from './markdown.js';
+import { readShareHash, shareHash } from './share.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
@@ -748,6 +750,8 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let layoutTimer: ReturnType<typeof setTimeout> | undefined;
 /** Último estado del guardado, para la barra de estado. */
 let saveState = '';
+/** Consigna del proyecto, en Markdown ('' si no hay). */
+let consigna = '';
 
 function scheduleSave() {
   if (!storage) return;
@@ -755,7 +759,7 @@ function scheduleSave() {
   saveTimer = setTimeout(() => {
     const text = view.state.doc.toString();
     storage!
-      .saveText(PROJECT, text, external)
+      .saveText(PROJECT, text, external, consigna)
       .then((pruned) => {
         saveState =
           pruned > 0
@@ -1072,10 +1076,14 @@ onHistoryChange();
 const viaButton = (b: HTMLButtonElement) => ({ action: () => b.click(), enabled: () => !b.disabled });
 
 const helpDialog = document.getElementById('help-dialog') as HTMLDialogElement;
-/** Muestra la ayuda: un título y filas de dos columnas (siempre como texto, nunca HTML). */
-function showHelp(title: string, rows: [string, string][], note?: string) {
+/** Diálogo con un título y nodos armados a mano (nunca HTML). */
+function showDialog(title: string, nodes: Node[]) {
   document.getElementById('help-title')!.textContent = title;
-  const body = document.getElementById('help-body')!;
+  document.getElementById('help-body')!.replaceChildren(...nodes);
+  helpDialog.showModal();
+}
+/** Muestra la ayuda: un título y filas de dos columnas. */
+function showHelp(title: string, rows: [string, string][], note?: string) {
   const table = document.createElement('table');
   for (const [a, b] of rows) {
     const tr = table.insertRow();
@@ -1085,14 +1093,91 @@ function showHelp(title: string, rows: [string, string][], note?: string) {
     tr.append(k);
     tr.insertCell().textContent = b;
   }
-  body.replaceChildren(table);
+  const nodes: Node[] = [table];
   if (note) {
     const p = document.createElement('p');
     p.textContent = note;
-    body.append(p);
+    nodes.push(p);
   }
-  helpDialog.showModal();
+  showDialog(title, nodes);
 }
+
+// ------------------------------------------------------------------ consigna (Markdown) y enlaces
+
+const consignaEl = document.getElementById('consigna')!;
+const openMd = document.getElementById('open-md') as HTMLInputElement;
+const shareButton = document.getElementById('share') as HTMLButtonElement;
+
+/** Muestra la consigna (o cómo cargar una) y la guarda con el proyecto. */
+function setConsigna(md: string, opts: { show?: boolean; save?: boolean } = {}) {
+  consigna = md;
+  if (md.trim()) consignaEl.replaceChildren(renderMarkdown(md));
+  else {
+    const p = document.createElement('p');
+    p.className = 'consigna-vacia';
+    p.textContent = 'No hay consigna. Se carga desde Archivo › Abrir consigna (.md) o con un enlace que la traiga.';
+    consignaEl.replaceChildren(p);
+  }
+  if (opts.show && md.trim()) r.showTab('consigna');
+  if (opts.save !== false) scheduleSave();
+}
+setConsigna('', { save: false });
+
+openMd.addEventListener('change', async () => {
+  const file = openMd.files?.[0];
+  openMd.value = '';
+  if (file) setConsigna(await file.text(), { show: true });
+});
+
+/**
+ * Carga lo que trae el fragmento de la URL (§5: un programa de un enlace es
+ * de un tercero, así que se ejecuta aislado). Es una edición más: Ctrl+Z
+ * vuelve al programa anterior. Después se limpia el fragmento, para que
+ * recargar la página no pise lo que el alumno escriba.
+ */
+async function applyShareHash() {
+  let shared;
+  try {
+    shared = await readShareHash(location.hash);
+  } catch (e) {
+    r.print(`(El enlace está dañado: ${(e as Error).message}.)\n`, 'err');
+    history.replaceState(null, '', location.pathname + location.search);
+    return;
+  }
+  if (!shared) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (shared.consigna !== undefined) setConsigna(shared.consigna, { show: true });
+  if (shared.codigo !== undefined && shared.codigo !== view.state.doc.toString()) {
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: shared.codigo }, userEvent: 'input.share' });
+    await setExternal(true);
+    r.print('(Se cargó el programa del enlace. Ctrl+Z vuelve al que tenías; también está en el historial de versiones.)\n', 'note');
+  }
+}
+window.addEventListener('hashchange', () => void applyShareHash());
+
+shareButton.addEventListener('click', async () => {
+  const hash = await shareHash({ codigo: view.state.doc.toString(), consigna });
+  const url = `${location.origin}${location.pathname}${location.search}#${hash}`;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(url);
+    copied = true;
+  } catch {
+    // Sin permiso para el portapapeles: queda el campo para copiar a mano.
+  }
+  const p = document.createElement('p');
+  p.textContent = copied
+    ? `Se copió el enlace (${url.length} caracteres). Quien lo abra ve ${consigna ? 'este programa y la consigna' : 'este programa'}.`
+    : 'Copiá el enlace:';
+  const field = document.createElement('input');
+  field.id = 'share-url';
+  field.readOnly = true;
+  field.value = url;
+  field.setAttribute('aria-label', 'Enlace para compartir');
+  field.addEventListener('focus', () => field.select());
+  showDialog('Compartir', [p, field]);
+  field.focus();
+});
 
 const SHORTCUTS: [string, string][] = [
   ['F5', 'Ejecutar, o Continuar en una pausa'],
@@ -1116,6 +1201,11 @@ const menus: Menu[] = [
     items: [
       { label: 'Abrir .py…', shortcut: 'Ctrl+O', action: () => openInput.click() },
       { label: 'Descargar .py', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
+      'sep',
+      { label: 'Abrir consigna (.md)…', action: () => openMd.click() },
+      { label: 'Quitar la consigna', action: () => setConsigna(''), enabled: () => consigna !== '' },
+      'sep',
+      { label: 'Copiar enlace para compartir', ...viaButton(shareButton) },
     ],
   },
   {
@@ -1133,6 +1223,7 @@ const menus: Menu[] = [
       { label: 'Tema oscuro', action: () => themeButton.click(), checked: () => theme === 'dark' },
       { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
       'sep',
+      { label: 'Consigna', action: () => r.showTab('consigna') },
       { label: 'Variables', action: () => document.getElementById('tab-vars')!.click() },
       { label: 'Lienzo', action: () => document.getElementById('tab-lienzo')!.click() },
       'sep',
@@ -1204,6 +1295,7 @@ async function start() {
   const project = await storage?.loadProject(PROJECT).catch(() => null);
   const saved = project?.text;
   if (project?.external) void setExternal(true);
+  if (project?.consigna) setConsigna(project.consigna, { show: true, save: false });
   if (saved !== null && saved !== undefined && saved !== view.state.doc.toString()) {
     // El texto guardado no entra al historial de deshacer.
     view.dispatch({
@@ -1228,6 +1320,8 @@ async function start() {
   clearTimeout(textTimer);
   syncTextToBlocks();
   markEditorReady();
+  // Un enlace con el programa o la consigna (#codigo=…&consigna=…).
+  await applyShareHash();
 }
 
 start().catch((err: unknown) => status([{ text: `No se pudo iniciar: ${String(err)}`, cls: 'error' }]));

@@ -598,6 +598,7 @@ footer .warn {
   font-weight: 600;
   border-color: var(--fg);
 }
+#consigna-wrap[hidden],
 #lienzo-wrap[hidden],
 #vars-body[hidden] {
   display: none;
@@ -735,4 +736,97 @@ footer .warn {
 .cm-subexpr {
   background: rgba(26, 90, 168, 0.22);
   outline: 1px solid rgba(26, 90, 168, 0.6);
+}
+
+/* ---------------------------------------------------------------- consigna (Markdown) */
+.consigna {
+  font: 14px/1.55 system-ui, sans-serif;
+  max-width: 48rem;
+  padding: 0 0.4rem 1rem;
+}
+.consigna h2,
+.consigna h3,
+.consigna h4,
+.consigna h5,
+.consigna h6 {
+  margin: 0.9rem 0 0.4rem;
+  line-height: 1.25;
+}
+.consigna h2 {
+  font-size: 1.3rem;
+}
+.consigna h3 {
+  font-size: 1.1rem;
+}
+.consigna h4,
+.consigna h5,
+.consigna h6 {
+  font-size: 1rem;
+}
+.consigna p,
+.consigna ul,
+.consigna ol,
+.consigna pre,
+.consigna table,
+.consigna blockquote {
+  margin: 0.5rem 0;
+}
+.consigna code {
+  font: 0.92em ui-monospace, monospace;
+  background: var(--button-hover);
+  border-radius: 3px;
+  padding: 0.05rem 0.25rem;
+}
+.consigna pre {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.5rem 0.7rem;
+  overflow: auto;
+}
+.consigna pre code {
+  background: none;
+  padding: 0;
+  font-size: 13px;
+}
+.consigna blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.8rem;
+  color: var(--muted);
+}
+.consigna table {
+  border-collapse: collapse;
+}
+.consigna th,
+.consigna td {
+  border: 1px solid var(--border);
+  padding: 0.2rem 0.6rem;
+}
+.consigna a {
+  color: var(--step);
+}
+.consigna hr {
+  border: none;
+  border-top: 1px solid var(--border);
+}
+.consigna-vacia {
+  color: var(--muted);
+}
+.consigna .hz-kw { color: #7b2f9a; font-weight: 600; }
+.consigna .hz-str { color: #1f6b2a; }
+.consigna .hz-num { color: #8a4b00; }
+.consigna .hz-com { color: #5b6573; font-style: italic; }
+.consigna .hz-fn { color: #1a5aa8; }
+:root[data-theme='dark'] .consigna .hz-kw { color: #e1a6ff; }
+:root[data-theme='dark'] .consigna .hz-str { color: #98c379; }
+:root[data-theme='dark'] .consigna .hz-num { color: #e5c07b; }
+:root[data-theme='dark'] .consigna .hz-com { color: #a9b2bf; }
+:root[data-theme='dark'] .consigna .hz-fn { color: #61afef; }
+#share-url {
+  width: 100%;
+  font: 12px ui-monospace, monospace;
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
 }

@@ -43,6 +43,11 @@ function hasHole(m: Module): boolean {
   return json.includes('"kind":"hole"');
 }
 
+/** Pestañas del panel de la derecha y su contenido. */
+const TABS = ['consigna', 'vars', 'lienzo'] as const;
+export type Tab = (typeof TABS)[number];
+const PANEL: Record<Tab, string> = { consigna: 'consigna-wrap', vars: 'vars-body', lienzo: 'lienzo-wrap' };
+
 export class Runner {
   private state: RunState;
   private frozenText = '';
@@ -78,8 +83,7 @@ export class Runner {
     this.vars = document.getElementById('vars-body')!;
     this.canvas = document.getElementById('lienzo') as HTMLCanvasElement;
     this.turtleLayer = document.getElementById('lienzo-tortugas') as HTMLCanvasElement;
-    document.getElementById('tab-vars')!.addEventListener('click', () => this.showTab('vars'));
-    document.getElementById('tab-lienzo')!.addEventListener('click', () => this.showTab('lienzo'));
+    for (const t of TABS) document.getElementById(`tab-${t}`)!.addEventListener('click', () => this.showTab(t));
     // Vista de memoria estilo Python Tutor (§4.7, F3), alternable y recordada.
     const toggle = document.getElementById('mem-toggle') as HTMLButtonElement;
     this.memoryView = localStorage.getItem('hijitus-memory-view') === '1';
@@ -543,11 +547,11 @@ export class Runner {
   private turtlesDirty = false;
   private drewThisRun = false;
 
-  private showTab(t: 'vars' | 'lienzo') {
-    document.getElementById('vars-body')!.hidden = t !== 'vars';
-    document.getElementById('lienzo-wrap')!.hidden = t !== 'lienzo';
-    document.getElementById('tab-vars')!.setAttribute('aria-selected', String(t === 'vars'));
-    document.getElementById('tab-lienzo')!.setAttribute('aria-selected', String(t === 'lienzo'));
+  showTab(t: Tab) {
+    for (const k of TABS) {
+      document.getElementById(PANEL[k])!.hidden = k !== t;
+      document.getElementById(`tab-${k}`)!.setAttribute('aria-selected', String(k === t));
+    }
   }
 
   private clearCanvas() {
