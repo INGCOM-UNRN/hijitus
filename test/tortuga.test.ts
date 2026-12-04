@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { validDrawOp, validate } from '../src/runtime/protocol.js';
+import { loadCorpus } from './helpers.js';
 
 const runtimeDir = path.resolve(__dirname, '../src/runtime');
 
@@ -22,7 +23,9 @@ def show(x): out.append(x)
 exec(compile(sys.stdin.read(), "<alumno>", "exec"), {"show": show})
 print(json.dumps({"out": out, "ops": ops, "sleeps": sleeps}))
 `;
-  return JSON.parse(execFileSync('python3', ['-I', '-c', script], { input: code, stdio: ['pipe', 'pipe', 'pipe'] }).toString('utf8'));
+  // El resultado es la última línea: antes puede estar lo que imprima el programa.
+  const stdout = execFileSync('python3', ['-I', '-c', script], { input: code, stdio: ['pipe', 'pipe', 'pipe'] }).toString('utf8');
+  return JSON.parse(stdout.trimEnd().split('\n').at(-1)!);
 }
 
 function error(code: string): string {
@@ -139,4 +142,14 @@ describe('heurística de memoria (§5)', () => {
     const { defaultMemoryMeter } = await import('../src/runtime/memguard.js');
     expect(defaultMemoryMeter()).toBeUndefined();
   });
+});
+
+describe('programas del corpus con turtle', () => {
+  for (const { name, src } of loadCorpus({ synthetic: false }).filter((c) => /^import turtle$/m.test(c.src))) {
+    it(`${name}: corre y todas sus operaciones son válidas`, () => {
+      const r = turtle(src);
+      expect(r.ops.length).toBeGreaterThan(10);
+      for (const op of r.ops) expect(validDrawOp(op), JSON.stringify(op)).not.toBeNull();
+    });
+  }
 });

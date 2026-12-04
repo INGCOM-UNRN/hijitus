@@ -128,7 +128,7 @@ La spec, la UI, las ayudas y el catálogo de errores van en español. Las palabr
 ## Validación prevista
 
 Estado de los criterios de §6.3:
-- Hay 50 programas escritos a mano y 300 sintéticos en el corpus. Los sintéticos cubren variedad de formas, pero no reemplazan los 300 ejercicios reales del curso que pide la spec.
+- Hay 55 programas escritos a mano (cinco con `lienzo` y `turtle`) y 300 sintéticos en el corpus. Los sintéticos cubren variedad de formas, pero no reemplazan los 300 ejercicios reales del curso que pide la spec.
 - Hay 51 trazas de referencia del depurador, como pide la spec (50 o más).
 - Las pruebas de propiedades, la conformidad de parsers, la matriz de modos (en `.github/workflows/ci.yml`) y la prueba de seguridad están completas.
 
