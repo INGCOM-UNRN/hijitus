@@ -21,7 +21,7 @@ import type {
   StmtBody,
   Target,
 } from './model.js';
-import { childBodies, isCode } from './model.js';
+import { CALL_KWARGS, childBodies, isCode } from './model.js';
 import { extraSyntaxIssues, type SyntaxIssue } from './lint.js';
 
 export const HOLE = '___';
@@ -120,7 +120,6 @@ const CMP_OPS = new Set<string>(['==', '!=', '<', '<=', '>', '>=', 'in', 'not in
 const AUG_OPS = new Set<string>(['+=', '-=', '*=', '/=', '//=', '%=', '**=']);
 const MODULES = new Set<string>(['math', 'random', 'lienzo', 'turtle']);
 const METHODS = new Set<string>(['append', 'pop', 'insert', 'keys', 'values', 'items']);
-const PRINT_KWARGS = new Set<string>(['sep', 'end']);
 
 /**
  * Nodos que no son una expresión por sí solos: si aparecen como hijo, el
@@ -845,9 +844,10 @@ class Converter {
     for (const a of this.named(argList)) {
       if (a.type === 'keyword_argument') {
         const name = field(a, 'name').text;
-        if (callee !== 'print' || !PRINT_KWARGS.has(name)) fail();
+        // Uno repetido es un error de CPython, y en el bloque serían dos entradas iguales.
+        if (!CALL_KWARGS.get(callee)?.includes(name) || kwargs.some((k) => k.name === name)) fail();
         this.named(a);
-        kwargs.push({ name: name as 'sep' | 'end', value: this.expr(field(a, 'value')) });
+        kwargs.push({ name, value: this.expr(field(a, 'value')) });
       } else {
         if (kwargs.length) fail();
         args.push(this.expr(a));

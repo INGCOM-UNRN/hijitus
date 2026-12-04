@@ -10,6 +10,7 @@ import * as Blockly from 'blockly/core';
 import { FieldMultilineInput, registerFieldMultilineInput } from '@blockly/field-multilineinput';
 import { GREY, HSV_SATURATION, HSV_VALUE, HUE as PALETTE_HUE } from './palette.js';
 import { FieldCode } from './fieldcode.js';
+import { CALL_KWARGS } from '../sync/model.js';
 
 const HUE = { ...PALETTE_HUE, opaque: GREY.opaque, comment: GREY.comment };
 
@@ -504,18 +505,17 @@ export function defineBlocks() {
     menu(b) {
       const kw = (b.st.kw ?? []) as string[];
       const opts = counter(b, 'n', 'argumento', 0);
-      if (b.getFieldValue('CALLEE') === 'print') {
-        for (const k of ['sep', 'end']) {
-          opts.push({
-            text: kw.includes(k) ? `− ${k}=` : `＋ ${k}=`,
-            enabled: true,
-            callback: () => {
-              b.st.kw = kw.includes(k) ? kw.filter((x) => x !== k) : [...kw, k];
-              b.rebuild();
-              shapeChanged(b);
-            },
-          });
-        }
+      // Los argumentos por nombre que tiene esta función (print: sep/end; lienzo: color…).
+      for (const k of CALL_KWARGS.get(b.getFieldValue('CALLEE')) ?? []) {
+        opts.push({
+          text: kw.includes(k) ? `− ${k}=` : `＋ ${k}=`,
+          enabled: true,
+          callback: () => {
+            b.st.kw = kw.includes(k) ? kw.filter((x) => x !== k) : [...kw, k];
+            b.rebuild();
+            shapeChanged(b);
+          },
+        });
       }
       return opts;
     },

@@ -41,7 +41,7 @@ La equivalencia se define sobre el árbol sintáctico, no sobre el texto. Todo l
 | Control de flujo | `if/elif/else`, `while`, `for x in range(...)`, `for x in iterable`, `for k, v in d.items()`, `for i, x in enumerate(...)`, `break`, `continue`, `pass` | `else` en bucles, `match/case`, comprensiones |
 | Datos | `list` y `dict`: literal, acceso, `append`, `pop`, `insert`, `in`, `len`, `keys/values/items`; slicing `a[i:j]` con límites opcionales; tuplas solo como resultado de `return a, b` o de unpacking | `set`, slicing con paso, métodos fuera de la lista |
 | Funciones | `def` con parámetros posicionales, `return`, recursión; el punto de entrada `if __name__ == "__main__":` | Valores por defecto (v2), `*args`, `**kwargs`, `lambda`, decoradores, generadores, clases |
-| E/S y stdlib | `print` (con `sep`/`end`), `input`, `int`, `float`, `str`, `round`, `abs`, `min`, `max`, `sum`, `range`; `import math`, `import random` y sus funciones más usadas | Cualquier otro `import`, archivos, `try/except` (bloque opaco en v1; candidato a bloque propio en v2) |
+| E/S y stdlib | `print` (con `sep`/`end`), las funciones de `lienzo` con sus argumentos por nombre (`color`, `grosor`, `relleno`, `tamaño`) y las de `turtle` (`circle` con `extent`/`steps`, `write` con `move`/`align`/`font`), `input`, `int`, `float`, `str`, `round`, `abs`, `min`, `max`, `sum`, `range`; `import math`, `import random` y sus funciones más usadas | Cualquier otro `import`, archivos, `try/except` (bloque opaco en v1; candidato a bloque propio en v2) |
 
 ### 1.2 Contrato formal
 

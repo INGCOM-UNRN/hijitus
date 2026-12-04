@@ -210,6 +210,31 @@ describe('IDE en el navegador', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  it('lienzo: las llamadas con argumentos por nombre usan el bloque, no el opaco', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'import lienzo\nlienzo.rect(0, 0, 50, 50, "red", relleno=True)\n' } });
+    });
+    await settle();
+    const types = await blockTypes();
+    expect(types).not.toContain('py_opaque_stmt');
+    expect(types).not.toContain('py_opaque_expr');
+    // El menú ofrece los argumentos por nombre de la función. Al quitar uno, su
+    // valor queda suelto en el lienzo y va al texto como borrador (§2.5).
+    const menu = await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const c = ws.getAllBlocks(true).find((b: any) => b.type === 'py_call');
+      const opts: any[] = [];
+      c.customContextMenu(opts);
+      opts.find((o) => o.text === '− relleno=').callback();
+      return opts.map((o) => o.text).filter((t: string) => t.endsWith('='));
+    });
+    expect(menu).toEqual(['＋ color=', '− relleno=']);
+    await settle(100);
+    expect(await text()).toBe('import lienzo\nlienzo.rect(0, 0, 50, 50, "red")\n# [borrador] True\n');
+    expect(consoleErrors).toEqual([]);
+  });
+
   it('borradores (SPEC §2.5): bloque de valor suelto y pila deshabilitada', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;

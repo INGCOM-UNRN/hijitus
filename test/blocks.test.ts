@@ -65,3 +65,38 @@ describe('punto de entrada (py_main)', () => {
     expect(generate(back)).toBe('if __name__ == "__main__":\n    ...\n');
   });
 });
+
+describe('argumentos por nombre (CALL_KWARGS)', () => {
+  const call = async (src: string) => {
+    const m = await blocksOf(src);
+    const s = m.body[0]!;
+    return s.kind === 'expr' ? s.value : null;
+  };
+
+  it('las funciones de lienzo y turtle con sus argumentos por nombre tienen bloque', async () => {
+    for (const src of [
+      'lienzo.rect(0, 0, 10, 10, "red", relleno=True)\n',
+      'lienzo.linea(0, 0, 9, 9, color="blue", grosor=3)\n',
+      'lienzo.circulo(5, 5, 2, relleno=True)\n',
+      'lienzo.texto(1, 2, "hola", tamaño=20, color="white")\n',
+      'turtle.circle(50, extent=180)\n',
+      'turtle.write("fin", align="center")\n',
+      'print(1, 2, sep="", end="")\n',
+    ]) {
+      expect((await call(src))?.kind, src).toBe('call');
+    }
+    const v = await call('lienzo.texto(1, 2, "hola", tamaño=20, color="white")\n');
+    expect(v?.kind === 'call' && v.kwargs.map((k) => k.name)).toEqual(['tamaño', 'color']);
+  });
+
+  it('un argumento por nombre ajeno a la función, o repetido, va a opaco', async () => {
+    for (const src of [
+      'lienzo.rect(0, 0, 10, 10, grosor=2)\n',
+      'print(1, color="red")\n',
+      'f(x=1)\n',
+      'lienzo.rect(0, 0, 1, 1, relleno=True, relleno=False)\n',
+    ]) {
+      expect((await call(src))?.kind, src).toBe('opaque');
+    }
+  });
+});

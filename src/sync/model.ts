@@ -55,9 +55,25 @@ export type AugOp = '+=' | '-=' | '*=' | '/=' | '//=' | '%=' | '**=';
 export type AllowedModule = 'math' | 'random' | 'lienzo' | 'turtle';
 export type ListDictMethod = 'append' | 'pop' | 'insert' | 'keys' | 'values' | 'items';
 export interface Kwarg {
-  name: 'sep' | 'end';
+  /** Uno de los de `CALL_KWARGS` para la función llamada. */
+  name: string;
   value: Expr;
 }
+
+/**
+ * Argumentos por nombre con bloque propio, por función (§1.1). Una llamada
+ * con otro argumento por nombre va a bloque opaco. El orden es el del menú
+ * del bloque; el del texto se conserva tal cual.
+ */
+export const CALL_KWARGS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['print', ['sep', 'end']],
+  ['lienzo.linea', ['color', 'grosor']],
+  ['lienzo.rect', ['color', 'relleno']],
+  ['lienzo.circulo', ['color', 'relleno']],
+  ['lienzo.texto', ['color', 'tamaño']],
+  ['turtle.circle', ['extent', 'steps']],
+  ['turtle.write', ['move', 'align', 'font']],
+]);
 
 /** Destino de asignación: nombre, `a[i]` o `d[k]`. */
 export type Target = { kind: 'name'; name: string } | { kind: 'subscript'; value: Expr; index: Expr };
