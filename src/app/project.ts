@@ -1,0 +1,155 @@
+/**
+ * Proyectos con varios archivos `.py` independientes (docs/banco-ejercicios.md §4.2).
+ *
+ * Un proyecto es una lista de archivos con nombre; cada archivo tiene una
+ * clave estable (`clave`) con la que se guardan su texto, su historial de
+ * versiones y su layout en IndexedDB. Renombrar no cambia la clave, así que
+ * el historial sobrevive. Es puro (sin DOM): se prueba en Node.
+ */
+
+export interface FileEntry {
+  nombre: string;
+  /** Clave de almacenamiento (estable al renombrar). */
+  clave: string;
+}
+
+export interface Workspace {
+  id: string;
+  nombre: string;
+  archivos: FileEntry[];
+  /** Clave del archivo activo. */
+  activo: string;
+  /** Última vez que se abrió (para ordenar y elegir al arrancar). */
+  abierto: number;
+}
+
+/** Tope de archivos por proyecto. */
+export const MAX_FILES = 100;
+
+/**
+ * Clave del texto que se guardaba antes de los proyectos con varios archivos:
+ * el primer proyecto la reutiliza como clave de `programa.py`, así el texto,
+ * el historial y el layout guardados siguen valiendo sin copiar nada.
+ */
+export const LEGACY_KEY = 'proyecto';
+export const DEFAULT_FILE = 'programa.py';
+export const DEFAULT_PROJECT = 'Mi proyecto';
+
+const NAME_RE = /^[A-Za-z_À-￿][\wÀ-￿-]*\.py$/;
+
+/** Mensaje de error si `nombre` no sirve como nombre de archivo del proyecto; null si sirve. */
+export function fileNameError(nombre: string, ws: Workspace, except?: string): string | null {
+  if (!nombre) return 'Escribí un nombre.';
+  if (nombre.length > 60) return 'El nombre es demasiado largo (60 caracteres como máximo).';
+  if (!nombre.endsWith('.py')) return 'El nombre tiene que terminar en .py.';
+  if (!NAME_RE.test(nombre))
+    return 'Usá letras, números, _ o -, sin espacios ni carpetas, y que no empiece con un número (por ejemplo, ejercicio_1.py).';
+  const lower = nombre.toLowerCase();
+  if (ws.archivos.some((f) => f.clave !== except && f.nombre.toLowerCase() === lower)) return `Ya hay un archivo «${nombre}» en el proyecto.`;
+  return null;
+}
+
+/** Lleva un nombre cualquiera (p. ej. de un archivo subido) a uno válido. */
+export function sanitizeFileName(raw: string): string {
+  let base = raw.replace(/\\/g, '/').split('/').pop() ?? '';
+  base = base.replace(/\.py$/i, '').normalize('NFC');
+  base = base.replace(/\s+/g, '_').replace(/[^\wÀ-￿-]/g, '');
+  if (!base) base = 'programa';
+  if (/^[\d-]/.test(base)) base = `_${base}`;
+  return `${base.slice(0, 57)}.py`;
+}
+
+/** `nombre` si está libre; si no, `nombre-2.py`, `nombre-3.py`… */
+export function uniqueFileName(nombre: string, ws: Workspace): string {
+  if (!fileNameError(nombre, ws)) return nombre;
+  const base = nombre.replace(/\.py$/, '');
+  for (let i = 2; ; i++) {
+    const cand = `${base.slice(0, 52)}-${i}.py`;
+    if (!fileNameError(cand, ws)) return cand;
+  }
+}
+
+/** Clave nueva al azar. */
+export function newKey(prefix = 'archivo'): string {
+  const rnd = crypto.getRandomValues(new Uint32Array(2));
+  return `${prefix}:${rnd[0]!.toString(36)}${rnd[1]!.toString(36)}`;
+}
+
+/** El primer proyecto: un `programa.py` que reutiliza la clave anterior. */
+export function legacyWorkspace(now = Date.now()): Workspace {
+  return { id: 'mi-proyecto', nombre: DEFAULT_PROJECT, archivos: [{ nombre: DEFAULT_FILE, clave: LEGACY_KEY }], activo: LEGACY_KEY, abierto: now };
+}
+
+/** Proyecto nuevo con un archivo vacío. */
+export function newWorkspace(nombre: string, now = Date.now()): Workspace {
+  const clave = newKey();
+  return { id: newKey('proyecto'), nombre, archivos: [{ nombre: DEFAULT_FILE, clave }], activo: clave, abierto: now };
+}
+
+export function activeFile(ws: Workspace): FileEntry {
+  return ws.archivos.find((f) => f.clave === ws.activo) ?? ws.archivos[0]!;
+}
+
+/** Agrega un archivo (con nombre libre) y lo deja activo. Lanza un error si no entra. */
+export function addFile(ws: Workspace, nombre: string, clave = newKey()): { ws: Workspace; file: FileEntry } {
+  if (ws.archivos.length >= MAX_FILES) throw new Error(`Un proyecto puede tener hasta ${MAX_FILES} archivos.`);
+  const file = { nombre: uniqueFileName(nombre, ws), clave };
+  return { ws: { ...ws, archivos: [...ws.archivos, file], activo: clave }, file };
+}
+
+export function renameFile(ws: Workspace, clave: string, nombre: string): Workspace {
+  const err = fileNameError(nombre, ws, clave);
+  if (err) throw new Error(err);
+  return { ...ws, archivos: ws.archivos.map((f) => (f.clave === clave ? { ...f, nombre } : f)) };
+}
+
+/**
+ * Saca un archivo. El activo pasa al vecino (el de la derecha, o el de la
+ * izquierda si era el último). No se puede sacar el único archivo.
+ */
+export function removeFile(ws: Workspace, clave: string): Workspace {
+  if (ws.archivos.length <= 1) throw new Error('El proyecto tiene que tener al menos un archivo.');
+  const i = ws.archivos.findIndex((f) => f.clave === clave);
+  if (i < 0) return ws;
+  const archivos = ws.archivos.filter((f) => f.clave !== clave);
+  const activo = ws.activo === clave ? archivos[Math.min(i, archivos.length - 1)]!.clave : ws.activo;
+  return { ...ws, archivos, activo };
+}
+
+/** Nombre para la copia de `nombre`: `x-copia.py`, `x-copia-2.py`… */
+export function copyName(nombre: string, ws: Workspace): string {
+  return uniqueFileName(`${nombre.replace(/\.py$/, '').slice(0, 50)}-copia.py`, ws);
+}
+
+/** Vecino de `clave` hacia `dir` (+1 / -1), circular. */
+export function neighbor(ws: Workspace, clave: string, dir: 1 | -1): FileEntry {
+  const i = ws.archivos.findIndex((f) => f.clave === clave);
+  const n = ws.archivos.length;
+  return ws.archivos[(((i < 0 ? 0 : i) + dir) % n + n) % n]!;
+}
+
+/** Valida lo que viene de IndexedDB: un registro dañado no debe romper el arranque. */
+export function isWorkspace(v: unknown): v is Workspace {
+  if (!v || typeof v !== 'object') return false;
+  const w = v as Record<string, unknown>;
+  return (
+    typeof w.id === 'string' &&
+    typeof w.nombre === 'string' &&
+    typeof w.activo === 'string' &&
+    typeof w.abierto === 'number' &&
+    Array.isArray(w.archivos) &&
+    w.archivos.length > 0 &&
+    w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string')
+  );
+}
+
+/** Nombre de archivo para descargar el proyecto entero. */
+export function zipName(ws: Workspace): string {
+  const base = ws.nombre
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\w-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase();
+  return `${base || 'proyecto'}.zip`;
+}
