@@ -8,6 +8,11 @@ nombre de archivo `<alumno>` y todo filtro de frames usa ese nombre (§4.1).
   `DISABLE` la primera vez, así que el costo es casi nulo después.
 - DEBUG: `LINE`, `PY_START` y `PY_RETURN` en el código del alumno.
 
+- REPL (la terminal `>>>`): cada entrada se compila con `codeop` en modo
+  `single`, sin eventos. Si está incompleta, se devuelve `incomplete` y la UI
+  pide la línea siguiente (`...`). Corre en el espacio de nombres de la última
+  ejecución del programa, como en IDLE.
+
 Los breakpoints pueden cambiar durante la ejecución: llegan con cada comando
 de la UI y, en el Modo A, también mientras el programa corre, con la señal
 `BP_SIGNAL` por el interrupt buffer de Pyodide.
@@ -39,6 +44,7 @@ def _wait(v):
     return v
 
 FILENAME = "<alumno>"
+CONSOLE = "<consola>"
 mon = sys.monitoring
 TOOL = mon.DEBUGGER_ID
 E = mon.events
@@ -592,7 +598,7 @@ def _error_info(e):
     lines = [
         ln
         for ln in traceback.format_exception(type(e), e, e.__traceback__)
-        if 'File "<alumno>"' in ln or not ln.startswith("  File ")
+        if 'File "<alumno>"' in ln or 'File "<consola>"' in ln or not ln.startswith("  File ")
     ]
     return {"type": type(e).__name__, "message": str(e), "pos": pos, "traceback": "".join(lines)}
 
@@ -625,25 +631,50 @@ def run(src, mode, breakpoints_json, limits_json):
 _real_input = builtins.input
 
 
-def _run(src, mode, breakpoints_json, limits_json):
-    global _state
-    _state = _State(mode, json.loads(breakpoints_json), json.loads(limits_json))
-    try:
-        code = compile(src, FILENAME, "exec")
-    except SyntaxError as e:
-        pos = {"line": e.lineno or 1, "endLine": e.end_lineno or e.lineno or 1, "col": None, "endCol": None}
-        return json.dumps(
-            {"status": "error", "error": {"type": "SyntaxError", "message": e.msg, "pos": pos, "traceback": "".join(traceback.format_exception_only(e))}}
-        )
-    try:
-        import ast
+def _fresh_ns():
+    return {"__name__": "__main__", "__builtins__": builtins}
 
-        _state.tree = ast.parse(src)
-        _state.source = src
-        _state.stmt_of = _statement_lines(_state.tree)
-    except SyntaxError:
-        pass
-    ns = {"__name__": "__main__", "__builtins__": builtins}
+
+# Espacio de nombres de la terminal: el de la última ejecución del programa.
+_repl_ns = _fresh_ns()
+
+
+def _syntax_error(e):
+    pos = {"line": e.lineno or 1, "endLine": e.end_lineno or e.lineno or 1, "col": None, "endCol": None}
+    return json.dumps(
+        {"status": "error", "error": {"type": type(e).__name__, "message": getattr(e, "msg", str(e)), "pos": pos, "traceback": "".join(traceback.format_exception_only(e))}}
+    )
+
+
+def _run(src, mode, breakpoints_json, limits_json):
+    global _state, _repl_ns
+    if mode == "repl":
+        import codeop
+
+        _state = _State("repl", [], json.loads(limits_json))
+        try:
+            code = codeop.compile_command(src, CONSOLE, "single")
+        except (SyntaxError, OverflowError, ValueError) as e:
+            return _syntax_error(e)
+        if code is None:
+            return json.dumps({"status": "incomplete"})
+        ns = _repl_ns
+    else:
+        _state = _State(mode, json.loads(breakpoints_json), json.loads(limits_json))
+        try:
+            code = compile(src, FILENAME, "exec")
+        except SyntaxError as e:
+            return _syntax_error(e)
+        try:
+            import ast
+
+            _state.tree = ast.parse(src)
+            _state.source = src
+            _state.stmt_of = _statement_lines(_state.tree)
+        except SyntaxError:
+            pass
+        # Después, la terminal ve las variables y funciones del programa.
+        ns = _repl_ns = _fresh_ns()
     if mode == "debug":
         _set_events(E.LINE | E.PY_START | E.PY_RETURN | E.RAISE)
     elif _state.breakpoints:
@@ -654,8 +685,12 @@ def _run(src, mode, breakpoints_json, limits_json):
     old_input = builtins.input
     builtins.input = _input
     builtins.__import__ = _guarded_import
-    sys.modules["lienzo"] = _make_lienzo()
-    sys.modules["turtle"] = _make_turtle()
+    # La terminal sigue con los del programa (la tortuga no vuelve al centro
+    # en cada línea); una ejecución del programa empieza con módulos nuevos.
+    if mode != "repl" or "lienzo" not in sys.modules:
+        sys.modules["lienzo"] = _make_lienzo()
+    if mode != "repl" or "turtle" not in sys.modules:
+        sys.modules["turtle"] = _make_turtle()
     import time as _time
 
     old_sleep = _time.sleep

@@ -335,7 +335,7 @@ export class Runtime {
     this.running = true;
     const a = this.active;
     // Modo C: sin paso a paso (§3.2).
-    const m = a.env === 'C' ? 'run' : mode;
+    const m = a.env === 'C' && mode === 'debug' ? 'run' : mode;
     a.start({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}) });
     this.runMode = m;
     this.dogUsed = 0;
@@ -385,7 +385,7 @@ export class Runtime {
 
   private dogResume() {
     clearTimeout(this.dogTimer);
-    if (this.runMode !== 'run' || this.dogLimitMs <= 0 || !this.running) return;
+    if (this.runMode === 'debug' || this.dogLimitMs <= 0 || !this.running) return;
     this.dogSince = performance.now();
     this.dogTimer = setTimeout(() => {
       this.emit({ type: 'watchdog', seconds: this.dogLimitMs / 1000 });

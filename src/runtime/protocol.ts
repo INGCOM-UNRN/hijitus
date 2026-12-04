@@ -6,7 +6,8 @@
  * Worker está bloqueado en `Atomics.wait` mientras espera (Modo A, §3.2).
  */
 
-export type RunMode = 'run' | 'debug';
+/** `repl`: una entrada de la terminal `>>>` (sin depuración, en el espacio de nombres de la última ejecución). */
+export type RunMode = 'run' | 'debug' | 'repl';
 
 /**
  * Modo de ejecución según el entorno (SPEC §3.2):
@@ -220,7 +221,8 @@ export type FromWorker =
   | { type: 'input_request'; seq: number; prompt: string }
   | {
       type: 'finished';
-      status: 'ok' | 'error' | 'stopped';
+      /** `incomplete`: entrada de la terminal que sigue en la línea siguiente (`...`). */
+      status: 'ok' | 'error' | 'stopped' | 'incomplete';
       error?: { type: string; message: string; pos: PyPos | null; traceback: string };
     }
   | { type: 'fatal'; message: string };
@@ -257,7 +259,7 @@ export function validate(m: unknown): FromWorker | null {
         ? (o as FromWorker)
         : null;
     case 'finished':
-      return ['ok', 'error', 'stopped'].includes(o.status as string) ? (o as FromWorker) : null;
+      return ['ok', 'error', 'stopped', 'incomplete'].includes(o.status as string) ? (o as FromWorker) : null;
     case 'fatal':
       return str('message') ? (o as FromWorker) : null;
     default:
