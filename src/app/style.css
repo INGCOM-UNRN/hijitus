@@ -58,6 +58,27 @@ body {
   min-width: 0;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
+  /* El logo de la carrera ocupa a la izquierda el alto de las dos barras. */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.ide-top > .menurow,
+.ide-top > .toolbar {
+  grid-column: 2;
+  min-width: 0;
+}
+.logo-carrera {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  height: 3.6rem;
+  width: auto;
+  padding: 0.15rem 0.4rem 0.15rem 0.5rem;
+  border-right: 1px solid var(--border);
+}
+/* El logo es negro: en el tema oscuro se invierte para que se vea. */
+[data-theme='dark'] .logo-carrera {
+  filter: invert(1);
 }
 .menurow {
   display: flex;
