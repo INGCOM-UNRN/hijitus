@@ -83,6 +83,22 @@ facetas: [tipo, familia]
 
 **Migración.** Un script de una sola vez corta cada `### Ejercicio N:`. La solución pasa a `solucion.py`. Cada diagrama mermaid pasa a un bloque `{dibu}` con `type: flowchart`, con SVG pre-generado por `deckard exercise diagramas-dibu`. Los metadatos que propone el script se revisan a mano.
 
+**Cómo quedó (fase 3):** 116 ejercicios en 15 temas, todos verificados con `deckard verify`. El gimnasio tenía 101 ejercicios fuera de `programacion.md`, no los ~120 que se estimaron.
+
+- **Parsons:**
+  - Cada línea simple es un borrador.
+  - `if`, `while`, `for` y `def` llegan con el cuerpo vacío (`...`), con sus `elif`/`else` tomados de la solución.
+- **Escritorio:**
+  - La tabla de la solución del apunte se convierte en un `trace_table` (`variant: program`, `blankValues`).
+  - La tabla completa va en `explicacion.md`, junto con la solución.
+- **Depuración:** las soluciones que mostraban dos opciones en el mismo programa quedan con una en `solucion.py`; las dos siguen en la explicación.
+- **Guías:** una por zona del gimnasio (`parsons-python`, `depuracion`, `escritorio-python`, `pseudocodigo`, `uso-ia`) y una por capítulo (`capitulo-1` a `capitulo-4`), además de `primeros-programas`.
+- **Apunte:**
+  - Se borró `enunciados/`.
+  - Cada capítulo tiene su bloque «Ejercicios para practicar».
+  - Los enlaces del texto van a las guías.
+  - «Gimnasio de ejercicios» es un enlace al sitio.
+
 En el apunte, `enunciados/` se reemplaza por una página que enlaza al sitio. Cada capítulo recibe su bloque «Ejercicios para practicar» con `deckard export apunte`. La entrada «Gimnasio de ejercicios» del TOC de `myst.yml` pasa a ser un enlace externo.
 
 **Prerrequisito en dibu:** `flowchart` necesita las extensiones `break`/`continue`/`return` de `dibu/docs/python.md` §3 para los capítulos 2 y 4, y `trace_table` con la variante `program` (§4) para la familia `escritorio`.
@@ -99,7 +115,10 @@ El detalle está en `deckard-python/docs/especificacion.md`. Resumen:
 - **Ficha `<id>.json`** con los casos públicos (`formato: 2`).
 - **Botón «▶ Abrir en hijitus»:** `{sitios.hijitus}#consigna-url-texto=<.hijitus.md>&codigo=<starter.py>` (la dirección en texto plano, legible en el enlace). El código va comprimido como en `share.ts`; en Python, `zlib.compressobj(wbits=-15)`, con una prueba que decodifique en Node.
 - **Botón «Ver en el repositorio»:** `{repositorio}/tree/<rama>/banco/<tema>/<id>` (`repositorio:` y `rama:` en la raíz de `temas.yaml`).
-- **Python no lleva `.ripkg`.** Hasta `deckard-python`, los casos de `tests/` los verifica un script del banco (`herramientas/verificar_casos.py`).
+- **Python no lleva `.ripkg`.** `deckard verify` corre los casos con `deckard-python casos` (fase 1 de su especificación).
+- **`explicacion.md`** acompaña a la solución en el sitio y nunca va al `.hijitus.md`.
+- **La ficha** trae `comparar` y los casos públicos, para «Probar casos» (fase 4).
+- **`export apunte`** enlaza en un banco de Python a las páginas de `export html` y a hijitus.
 - **`catalogo.json`** (ya existe, con las guías): suma los campos de §4.1, que hijitus lee para sus guías.
 - **Theme `unrn-ingreso`.**
 
@@ -287,7 +306,7 @@ Lo que hay que agregar en dredd:
 | **0. Varios archivos** ✔ | hijitus §4.2: proyectos, pestañas, migración del esquema. | Un proyecto con tres archivos, cada uno con su historial, sus breakpoints y su vista de bloques, sobrevive a recargar. Lo que había se migra a `programa.py`. |
 | **1. Piloto** ✔ | <ul><li>`enunciados-python` con los 15 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio, campos nuevos del catálogo. El botón de la guía pasa a la fase 2, con la pestaña Guía que lo atiende.</li><li>hijitus §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
 | **2. Guías en hijitus** ✔ | hijitus §4.1 (pestaña Guía y catálogo completo). | Se abre una guía, se recorren sus ejercicios y el estado sobrevive a recargar. |
-| **3. Banco** | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
+| **3. Banco** ✔ | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
 | **4. Casos y entrega** | <ul><li>hijitus §4.4 (probar casos) con la conformidad compartida.</li><li>§6: el zip, la tarea del campus.</li><li>dredd §6.1.</li></ul> | Un alumno entrega una guía en el campus; dredd la corrige desde el zip de Moodle y devuelve las notas al calificador. |
 | **5. Parte remota** | §8, cuando estén resueltas sus dependencias. | — |
 
