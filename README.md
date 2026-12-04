@@ -31,7 +31,7 @@ Ya funciona:
 - **Terminal `>>>`**: una terminal interactiva de Python debajo de la salida, con historial (↑/↓) y bloques de varias líneas (`...`). Después de ejecutar el programa, ve sus variables y funciones, como IDLE.
 
 - **Enlaces para compartir**: Archivo › Copiar enlace arma una URL con el programa y la consigna. Quien la abre los ve cargados; el programa corre aislado porque viene de otra persona.
-- **Consignas en Markdown**: una pestaña "Consigna" muestra el enunciado (títulos, listas, tablas, código de Python coloreado). Se abre desde un `.md` o llega con un enlace.
+- **Consignas en Markdown**: una pestaña "Consigna" muestra el enunciado (títulos, listas, tablas, código de Python coloreado). Se abre desde un `.md`, desde una dirección (por ejemplo, un `.md` publicado en el repositorio del curso) o llega con un enlace, que puede traer el texto o solo la dirección.
 
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
 
