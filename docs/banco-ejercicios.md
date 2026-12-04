@@ -8,7 +8,7 @@ Estado: **propuesta**, sin implementar.
 | **deckard** | `lenguaje: python` en el núcleo, el sitio y los botones. |
 | **deckard-python** (`~/dev/tools/docente/contenidos/deckard-python`) | Corre los casos, revisa el estilo y corrige. Especificación en su `docs/especificacion.md`. |
 | **dibu** | Diagramas de flujo y tablas de escritorio, como SVG pre-generados. |
-| **hijitus** | El entorno de trabajo: consignas, catálogo, casos, cuenta y entregas. |
+| **hijitus** | El entorno de trabajo: guías, consignas, casos y entrega. La cuenta remota queda como plan (§8). |
 | **apunte-ingreso** | El temario. El gimnasio se va al banco y queda un enlace. |
 
 ## 1. Objetivo
@@ -20,16 +20,18 @@ Un solo recorrido, sin salir de hijitus:
                                                   │ «Abrir en hijitus»
                                                   ▼
  ┌──────────────────────────── hijitus ────────────────────────────┐
- │ Catálogo ▸ ejercicio ▸ consigna + código inicial ▸ pistas        │
- │ ▸ ejecutar / depurar ▸ Probar casos ▸ Enviar al docente          │
+ │ Guía ▸ ejercicio ▸ consigna + código inicial ▸ pistas            │
+ │ ▸ ejecutar / depurar ▸ Probar casos ▸ Entregar la guía (zip)     │
  │ «Ver en el sitio» · «Ver en el repositorio»                      │
  └───────────────┬─────────────────────────────────────▲──────────┘
-                 │ guardar / enviar                     │ devolución
+                 │ zip                                  │ devolución
                  ▼                                      │
-           almacén de la cátedra ──deckard-python corregir──▶ planilla Moodle
+        tarea del campus (Moodle) ──deckard-python corregir──▶ planilla Moodle
 ```
 
 El sitio sigue siendo la puerta pública: se puede leer sin cuenta y se enlaza desde el apunte. hijitus es donde se trabaja.
+
+Mientras no haya servidor (§8), los «cursos» son las **guías** publicadas por deckard (§4.1), y entregar es subir un zip a la tarea del campus (§6).
 
 ## 2. El banco `enunciados-python`
 
@@ -96,30 +98,65 @@ El detalle está en `deckard-python/docs/especificacion.md`. Resumen:
 - **Ficha `<id>.json`** con los casos públicos (`formato: 2`).
 - **Botón «▶ Abrir en hijitus»:** `{sitios.hijitus}#consigna-url=<.hijitus.md>&codigo=<starter.py>`. El código va comprimido como en `share.ts`; en Python, `zlib.compressobj(wbits=-15)`, con una prueba que decodifique en Node.
 - **Botón «Ver en el repositorio»:** `{repositorio}/tree/main/banco/<tema>/<id>`.
-- **`catalogo.json`** (ya existe), que hijitus lee para su catálogo (§4.1).
+- **`catalogo.json`** (ya existe, con las guías): suma los campos de §4.1, que hijitus lee para sus guías.
 - **Theme `unrn-ingreso`.**
 
 ## 4. Integración en hijitus
 
-### 4.1 Catálogo de ejercicios
+### 4.1 Guías: los «cursos» mientras no haya servidor
 
-Es una pestaña nueva, «Ejercicios», junto a Consigna, Variables y Lienzo. Lee el `catalogo.json` del sitio.
+El docente ya arma las guías con deckard (`guias/<slug>/guia.yaml`), y el sitio las publica.
 
-- **Filtros:** unidad, tema y familia, con un buscador.
-- **Estado de cada ejercicio:**
+- La página de cada guía: por ejemplo, `https://ingcom-unrn-p1.github.io/enunciados/guias/entrega-1.html`.
+- Las guías y sus ejercicios en `paquetes/catalogo.json`:
+
+  ```json
+  {"formato": 2, "ejercicios": [{"id": "par-o-impar", "titulo": "…", "md": "consignas/…/par-o-impar.md", …}],
+   "guias": [{"id": "entrega-1", "nombre": "Entrega 1 — …", "pagina": "guias/entrega-1.html",
+              "ejercicios": ["hola-mundo", "par-o-impar", …]}]}
+  ```
+
+GitHub Pages lo sirve con `Access-Control-Allow-Origin: *`; lo verifiqué el 2026-12-04. Por eso hijitus puede leerlo con la página aislada.
+
+Mientras no haya servidor, la guía hace de «curso»: es la unidad que el docente asigna y el alumno entrega.
+
+**Cómo llega una guía a hijitus.**
+
+- La página de la guía tiene «▶ Trabajar en hijitus»: `{sitios.hijitus}#banco=<raíz del sitio>&guia=entrega-1`. Los dos van en texto plano en el fragmento, como `consigna-url-texto`.
+- hijitus baja `<banco>/paquetes/catalogo.json` y abre la pestaña «Guía». La guía queda en «Archivo › Guías», para volver sin el enlace.
+- `<banco>` pasa por las mismas reglas que una consigna por dirección (`consignaAddress`): `https`, el mismo origen o `localhost`.
+
+**La pestaña «Guía»** va junto a Consigna, Variables y Lienzo.
+
+- **Cabecera:** el nombre, la carga estimada y, si la guía la declara, la fecha de entrega. Incluye «Ver la guía en el sitio».
+- **Lista de ejercicios,** cada uno con su estado:
 
   | Marca | Significado |
   | :-: | :- |
   | ○ | sin empezar |
   | ◐ | con código guardado |
   | ✔ | casos en verde |
-  | ✉ | enviado |
-  | ★ | con devolución |
+  | ✉ | entregado |
 
-- **Guías:** si el docente asignó una guía (§6.3), aparece primero, con su fecha límite.
-- **Al abrir un ejercicio,** se cargan la consigna y el proyecto de ese ejercicio (§4.2), sin pasar por el sitio.
+- **Al elegir un ejercicio,** se abren su consigna (`.hijitus.md`) y su proyecto (§4.2), sin pasar por el sitio.
+- **«Siguiente ejercicio»** está al pie de la consigna.
+- **«Todos los ejercicios»** cambia la lista por el catálogo completo, con filtros por unidad, tema y familia. Sirve para practicar fuera de la guía.
 
-El origen del catálogo se fija al construir (`VITE_BANCO_URL`), y se puede cambiar con `?banco=` para probar otro banco. El mismo origen va a `connect-src` si se agrega una CSP.
+**Lo que suma deckard:**
+
+- En `guia.yaml`, un bloque opcional `entrega`, que pasa al catálogo:
+
+  ```yaml
+  entrega:
+    hasta: 2027-03-20T23:59-03:00
+    moodle: 1228009        # id de la tarea en el campus (hoy `moodle_id` suelto, sin modelar)
+  ```
+
+- En cada ejercicio del catálogo, `hijitus` (bool) y `hijitus_md` (ruta del `.hijitus.md`).
+- En cada guía, `entrega`.
+- El botón de la página de la guía.
+
+El origen por omisión del banco se fija al construir hijitus (`VITE_BANCO_URL`). Ese origen va a `connect-src` si se agrega una CSP.
 
 ### 4.2 Un proyecto por ejercicio
 
@@ -146,13 +183,13 @@ ficha: par-o-impar.json
 
 - **Formato:** solo `clave: valor`, una por línea. No es YAML completo, y las claves desconocidas se ignoran.
 - **Cabecera del panel:** el título y los enlaces «Ver en el sitio» y «Ver en el repositorio», que pasan por `safeHref`.
-- **Pistas progresivas:** `<details>`/`<summary>`, la única etiqueta HTML que se acepta. Se abren de a una («Ver pista 2»), y se registra cuántas se vieron (§6.2).
+- **Pistas progresivas:** `<details>`/`<summary>`, la única etiqueta HTML que se acepta. Se abren de a una («Ver pista 2»), y se registra cuántas se vieron (viaja en la entrega, §6).
 - **Imágenes** (los SVG de dibu): `https` o del mismo origen, resueltas contra la dirección de la consigna y cargadas con `crossorigin`.
 
 ### 4.4 Probar casos
 
 - **El botón «Probar casos»** está en la barra y en Ejecutar › Probar casos. Corre cada caso público de la ficha con la entrada precargada (la mecánica del Modo C) y muestra la salida esperada al lado de la obtenida.
-- **El resultado** marca ✔ en el catálogo y viaja con la entrega.
+- **El resultado** marca ✔ en la guía y viaja con la entrega (§6).
 - **La semántica es la de `deckard-python` §3:** los mensajes de `input()` no cuentan, y se compara por líneas o por números. La conformidad está compartida (`deckard-python` §3.3).
 - **En el harness,** `input` ya separa el mensaje. Falta un modo `casos`, que no pause en breakpoints y que devuelva la salida sin los mensajes.
 
@@ -160,113 +197,95 @@ ficha: par-o-impar.json
 
 - El código de `#codigo=` corre aislado: el fragmento lo puede armar cualquiera.
 - El código de un ejercicio abierto desde el catálogo de `VITE_BANCO_URL` viene del banco configurado, así que puede correr sin aislamiento. Es la única fuente que se trata como propia.
-- Con cuentas (§6), el alumno corre código en una página que tiene su sesión. Eso se trata en §6.5.
+- Con cuentas (§8), el alumno corre código en una página que tiene su sesión. Eso se trata en §8.4.
 
-## 6. Cuenta, guardado y envío al docente
+## 6. Entregar la guía (sin servidor)
 
-### 6.1 Qué tiene que poder hacer cada uno
+Hasta que exista la parte remota (§8), entregar es **armar un paquete y subirlo a la tarea del campus**. Es lo que la cátedra ya corrige.
 
-| Quién | Qué |
-| :- | :- |
-| Alumno sin cuenta | Todo lo de hoy, más el catálogo y los casos. Lo guardado queda en el navegador. |
-| Alumno con cuenta | Su trabajo sincronizado entre equipos; enviar un ejercicio o una guía; ver sus envíos y las devoluciones. |
-| Docente | Crear un curso y sus comisiones; asignar guías con fecha; ver las entregas por guía, ejercicio y alumno; abrir una en hijitus con la consigna; escribir la devolución; exportar a Moodle. |
+- **«Archivo › Entregar la guía…»** abre un diálogo con:
+  - los ejercicios y su estado;
+  - un aviso si alguno no tiene código o tiene casos en rojo (se permite igual);
+  - un campo para el nombre y el legajo, que se recuerda.
+- **«Descargar la entrega»** baja `<guia>-<legajo>.zip` con:
+  - **`<id>.py`:** uno por ejercicio, con una cabecera de comentario con el nombre, el legajo, la guía, la fecha y el `sha256` del código. La cabecera es un comentario: el `.py` sigue siendo válido y el round-trip no cambia.
+  - **`resumen.md`:** el estado de cada ejercicio, el resultado de los casos y cuántas pistas se vieron.
+  - **`entrega.json`:** lo mismo, legible por máquina. Lo lee `deckard-python corregir --desde-zip`, así la corrección automática ya sirve sin servidor.
+- **«Ir a la tarea del campus»** abre `https://campusbimodal.unrn.edu.ar/mod/assign/view.php?id=<entrega.moodle>`. Solo aparece si la guía lo declara.
+- El zip se arma en el navegador con `CompressionStream` y un escritor ZIP mínimo, sin dependencias.
+- Desde ese momento, la guía queda marcada como entregada (✉) en el navegador, con la fecha y los `sha256`.
 
-**Principio:** la cuenta es opcional para practicar y necesaria para enviar. Nada de lo que hoy funciona sin conexión deja de funcionar.
-
-### 6.2 Modelo de datos
-
-```
-cursos      (id, nombre, banco, codigo_inscripcion, creado_por)
-miembros    (curso, usuario, rol: alumno|docente, comision)
-asignaciones(curso, guia | ejercicio, desde, hasta, comision?)
-trabajos    (usuario, banco, ejercicio, codigo, actualizado, version)   -- el guardado: uno por ejercicio
-entregas    (id, usuario, curso, banco, ejercicio, guia?, codigo, sha256, enviado_en,
-             casos: json, pistas_vistas, comentario,
-             estado: enviada|corregida, devolucion_md?, nota?, corregido_por?)
-```
-
-- **Los `trabajos` se sincronizan:**
-  - IndexedDB sigue siendo la fuente local y se sube con debounce.
-  - Si hay conflicto (`version` distinta), se guardan las dos y se pregunta cuál usar.
-- **Las `entregas` son inmutables:** volver a enviar crea otra fila. El docente ve la última y puede ver las anteriores.
-- **El comprobante:** al enviar, hijitus muestra la hora del servidor y los primeros 8 dígitos del `sha256`.
-- **Permisos (RLS):**
-  - el alumno lee y escribe sus `trabajos` y crea `entregas` propias;
-  - solo lee sus `entregas`;
-  - el docente lee las entregas de sus cursos y escribe `devolucion_md`, `nota` y `estado`.
-
-### 6.3 Interfaz
-
-- **Barra de menús, a la derecha:** «Ingresar» o el nombre del usuario. Su menú tiene «Mis entregas», «Mis cursos» (o inscribirse con el código del curso) y «Cerrar sesión».
-- **Archivo › Enviar al docente… (Ctrl+Shift+E)** abre un diálogo con:
-  - el ejercicio y el curso;
-  - el resultado de los casos (enviar con casos en rojo pide confirmación, pero se permite);
-  - un comentario opcional;
-  - «Enviar».
-  - El comprobante queda en Mis entregas.
-- **Mis entregas:** la lista con estado. La devolución se muestra en el visor de Markdown que ya existe, con «Abrir lo que envié» (solo lectura, al lado del código actual).
-- **Panel docente (`docente.html`, misma build):**
-  - tabla curso × guía × alumno con las marcas de §4.1;
-  - «Abrir» carga la entrega en hijitus en modo corrección: consigna, código, casos y editor de devolución en Markdown;
-  - exportar la planilla para Moodle.
-- **Barra de estado:** «Guardado en el navegador» o «Guardado en tu cuenta».
-
-### 6.4 Proveedor
-
-| | Supabase (recomendado) | Moodle LTI 1.3 | GitHub Classroom |
-| :- | :- | :- | :- |
-| Servidor propio | No: BaaS con Auth, Postgres y RLS, como en `administracion/gestion` | Sí: el lanzamiento LTI necesita backend | No para guardar; sí para canjear el token OAuth (GitHub no da CORS) |
-| Cuenta del alumno de ingreso | Correo (enlace mágico) o Google institucional | La del campus | Hay que crear una de GitHub: difícil en el ingreso |
-| Funciona con COEP | Sí (fetch con CORS) | Abierto en ventana nueva. Dentro de un iframe de Moodle se pierde el aislamiento y hijitus cae a los modos B o C. | Sí |
-| Corrección y notas | `deckard-python corregir` → `deckard exercise rubric` → planilla Moodle | Nota directa al libro de calificaciones (AGS) | sulaco y dredd ya existentes |
-
-**Recomendación:** Supabase detrás de una interfaz `Almacen`, con métodos `ingresar`, `guardar`, `enviar`, `entregas` y `devolver`. Hay dos implementaciones:
-
-- **`AlmacenLocal`**: IndexedDB, la de hoy.
-- **`AlmacenSupabase`**.
-
-Moodle queda como destino de las notas, con la planilla que deckard ya genera. Más adelante, LTI puede ser otra implementación de `Almacen` sin tocar la UI. GitHub Classroom sigue siendo el camino de P1 y P2.
-
-### 6.5 Seguridad y datos personales
-
-**La sesión y el código del alumno comparten página.**
-
-- El Worker de Pyodide no ve `localStorage`, pero sí IndexedDB y `fetch` del mismo origen.
-- Por eso, la sesión va en `localStorage` o en memoria, nunca en IndexedDB.
-- El cliente de Supabase vive solo en el hilo principal.
-- El código externo ya corre en el `iframe` de origen opaco.
-- §5 de SPEC se actualiza con este límite, y una prueba e2e intenta leer la sesión desde el código del alumno.
-
-**Flujo OAuth/PKCE con el código en la query, no en el fragmento.** El fragmento ya lo usan los enlaces (`applyShareHash`), así que tiene que ignorar `#access_token=`.
-
-**Datos mínimos:**
-
-- se guardan el correo, el nombre visible y la comisión;
-- nada de telemetría fuera de lo que viaja con la entrega (casos y pistas vistas);
-- hace falta un aviso de privacidad (Ley 25.326) y un borrado de cuenta que elimine los `trabajos`.
-
-**Lo que se valida en el servidor:**
-
-- el tamaño del código (≤ 1 MB);
-- la frecuencia de envíos;
-- que el alumno pertenezca al curso.
-
-El cliente no es de confianza.
+Este circuito no necesita cuentas ni datos personales en ningún servidor: el nombre y el legajo viajan solo en el zip que sube el alumno.
 
 ## 7. Fases
 
 | Fase | Qué | Cuándo está |
 |:--|:--|:--|
-| **1. Piloto** | <ul><li>`enunciados-python` con los 16 de `programacion.md`.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md` y botones.</li><li>hijitus §4.2 y §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
-| **2. Banco** | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
-| **3. Entorno** | hijitus §4.1 (catálogo) y §4.4 (probar casos), con la conformidad compartida. | Se elige, resuelve y prueba un ejercicio sin salir de hijitus. |
-| **4. Cuentas** | §6: `Almacen`, Supabase, ingresar, sincronizar, enviar, mis entregas. | Un alumno envía desde dos equipos y ve su comprobante. |
-| **5. Corrección** | Panel docente, `deckard-python corregir` con casos ocultos, devolución y planilla Moodle. | Una comisión de prueba corrige una guía entera. |
+| **1. Piloto** | <ul><li>`enunciados-python` con los 16 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio y de guía, campos nuevos del catálogo.</li><li>hijitus §4.2 y §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
+| **2. Guías en hijitus** | hijitus §4.1 (pestaña Guía y catálogo completo). | Se abre una guía, se recorren sus ejercicios y el estado sobrevive a recargar. |
+| **3. Banco** | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
+| **4. Casos y entrega** | <ul><li>hijitus §4.4 (probar casos) con la conformidad compartida.</li><li>§6: el zip, la tarea del campus.</li><li>`deckard-python corregir --desde-zip`.</li></ul> | Un alumno entrega una guía en el campus, y la cátedra corre la corrección automática sobre los zips bajados de Moodle. |
+| **5. Parte remota** | §8, cuando estén resueltas sus dependencias. | — |
 
-## 8. Decisiones abiertas
+## 8. Plan: parte remota (Supabase)
 
-1. **Proveedor de cuentas.** Recomendación: Supabase (§6.4).
-2. **Identidad del alumno.** ¿La UNRN tiene Google Workspace institucional? Si lo tiene, «Ingresar con Google» limitado al dominio. Si no, enlace mágico por correo.
-3. **Casos ocultos.** ¿Se usan en la corrección del ingreso, o alcanza con los públicos más la mirada del docente?
-4. **¿Quién crea los cursos?** Solo docentes cargados a mano en `miembros`, o un rol de coordinación.
+Queda como plan. Necesita piezas que no existen: notificaciones, corrección automática en el servidor y un circuito de revisión manual. La decisión de proveedor está tomada: **Supabase**.
+
+### 8.1 Qué agrega sobre §6
+
+| Quién | Qué |
+| :- | :- |
+| Alumno | Ingresar; su trabajo sincronizado entre equipos; enviar sin zip ni campus; ver el comprobante, el estado y la devolución en «Mis entregas». |
+| Docente | Las guías asignadas a sus comisiones, con fechas; un panel de entregas; abrir una en hijitus en modo corrección; devolución en Markdown; nota a la planilla de Moodle. |
+
+**Principio:** la cuenta es opcional para practicar y necesaria solo para enviar por este camino. El zip de §6 sigue funcionando.
+
+### 8.2 Modelo de datos
+
+```
+cursos      (id, nombre, banco, codigo_inscripcion)         -- un curso asigna guías del banco
+miembros    (curso, usuario, rol: alumno|docente|coordinacion, comision)
+asignaciones(curso, guia, desde, hasta, comision?)          -- la guía de deckard es la unidad
+trabajos    (usuario, banco, ejercicio, codigo, actualizado, version)
+entregas    (id, usuario, curso, guia, enviado_en, items: [{ejercicio, codigo, sha256, casos, pistas}],
+             estado: enviada|en_correccion|corregida, correccion_auto?, devolucion_md?, nota?, corregido_por?)
+avisos      (usuario, tipo, ref, creado, leido)              -- notificaciones
+```
+
+- **Las entregas son inmutables:** reenviar crea otra.
+- **`trabajos`:** IndexedDB sigue siendo la fuente local; ante un conflicto de `version` se conservan las dos.
+- **Permisos (RLS):** el alumno, lo suyo; el docente, sus cursos. La pertenencia, el tamaño (≤ 1 MB por archivo) y la frecuencia se validan en el servidor.
+
+### 8.3 Dependencias que faltan
+
+1. **Notificaciones.**
+   - Al alumno: devolución lista, fecha cercana.
+   - Al docente: entregas nuevas.
+   - Tabla `avisos`, más correo con una Edge Function o con el MailService de `gestion`. En hijitus, una campanita en la barra.
+2. **Corrección automática.**
+   - `deckard-python corregir` sobre las entregas nuevas, con los casos ocultos.
+   - Corre fuera del navegador: en un workflow programado, al estilo sulaco, o en un trabajador de la cátedra. Las Edge Functions no corren CPython.
+   - Escribe `correccion_auto`.
+3. **Revisión manual.**
+   - Una cola por comisión y una vista de corrección: consigna, código, casos, resultado automático y devolución.
+   - Asignación entre docentes, y estado `en_correccion` para no corregir dos veces.
+   - Exportación a Moodle con `deckard exercise rubric`.
+
+### 8.4 Seguridad y datos personales
+
+- **La sesión y el código del alumno comparten página.** El Worker de Pyodide no ve `localStorage`, pero sí IndexedDB y `fetch` del mismo origen.
+  - La sesión va en `localStorage` o en memoria, nunca en IndexedDB.
+  - El cliente de Supabase vive solo en el hilo principal.
+  - Una prueba e2e intenta leer la sesión desde el código del alumno.
+  - §5 de SPEC se actualiza.
+- **OAuth con PKCE (código en la query).** El fragmento ya lo usan los enlaces, y `applyShareHash` tiene que ignorar `#access_token=`.
+- **Datos mínimos:** correo, nombre visible y comisión; aviso de privacidad (Ley 25.326) y borrado de cuenta.
+
+### 8.5 Identidad
+
+Ingresar con Google limitado al dominio institucional si la UNRN tiene Google Workspace; si no, enlace mágico por correo. A confirmar cuando se encare la fase.
+
+## 9. Decisiones abiertas
+
+1. **Casos ocultos.** ¿Se usan en la corrección del ingreso, o alcanza con los públicos más la mirada del docente? Afecta a `deckard-python corregir` y a qué publica la ficha.
+2. **`entrega` en `guia.yaml`.** ¿El id de Moodle es el de la tarea (`mod/assign/view.php?id=`)? Hoy está como `moodle_id`, sin modelar en deckard.
