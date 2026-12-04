@@ -84,6 +84,7 @@ Los nombres siguen el contrato de SPEC §1.2:
   - El Python de CodeMirror sale de `src/app/pylang.ts`, no de `@codemirror/lang-python` directo. El parser de Lezer usa buffers de 128 nodos para que el reparseo dentro del `dispatch` reutilice el árbol.
   - En bloques → texto, la sincronización corre en una microtarea. Solo se serializa la pila tocada (`dirtyTops`/`stackCache`), el impresor da por limpias las pilas intactas (`trusted`), y el re-parseo se difiere a después de pintar. Hay que llamar `flushReparse()` antes de leer `model` o `parsed`.
 - **`___` escrito a mano (§2.5):** `src/app/reserved.ts` marca cada `___` que el alumno escribe como nombre de variable (usa el árbol de Lezer, así que no cuenta en strings ni comentarios) y la barra de estado muestra el aviso de identificador reservado. Los huecos que emiten los bloques (transacciones con `fromBlocks`) no se marcan, y la marca se va cuando el hueco se completa.
+- **Punto de entrada:** `if __name__ == "__main__":` sin `elif`/`else` se dibuja como `py_main` (`isMainGuard` en `convert.ts`). En el modelo sigue siendo un `if`: la comparación original viaja en `extraState.meta.test` y el cuerpo usa el input `DO0`, igual que `py_if`, así que `bodyInputs`, `shallow` y el impresor no lo distinguen.
 - **Exhaustividad:** `stmtState` y `exprState` de `convert.ts` fallan ante un tipo sin bloque. Un `kind` nuevo en el modelo necesita su bloque.
 - `test/e2e/traces.e2e.test.ts`: trazas de referencia del depurador (§6.3), escritas a mano. Si un cambio las rompe, revisá la semántica de `sys.monitoring` antes de tocar las expectativas.
 - `tools/pyequiv.py`: juez CPython (`ast.dump` + comentarios de `tokenize`). Los tests lo invocan en lote por `stdin`.
@@ -127,7 +128,7 @@ La spec, la UI, las ayudas y el catálogo de errores van en español. Las palabr
 ## Validación prevista
 
 Estado de los criterios de §6.3:
-- Hay 49 programas escritos a mano y 300 sintéticos en el corpus. Los sintéticos cubren variedad de formas, pero no reemplazan los 300 ejercicios reales del curso que pide la spec.
+- Hay 50 programas escritos a mano y 300 sintéticos en el corpus. Los sintéticos cubren variedad de formas, pero no reemplazan los 300 ejercicios reales del curso que pide la spec.
 - Hay 51 trazas de referencia del depurador, como pide la spec (50 o más).
 - Las pruebas de propiedades, la conformidad de parsers, la matriz de modos (en `.github/workflows/ci.yml`) y la prueba de seguridad están completas.
 

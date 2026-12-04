@@ -40,7 +40,7 @@ La equivalencia se define sobre el árbol sintáctico, no sobre el texto. Todo l
 | Asignación | `=` y aumentada sobre nombre, `a[i]` o `d[k]`; unpacking de nombres simples (`a, b = b, a`) | Unpacking anidado o con `*`, `global` / `nonlocal` |
 | Control de flujo | `if/elif/else`, `while`, `for x in range(...)`, `for x in iterable`, `for k, v in d.items()`, `for i, x in enumerate(...)`, `break`, `continue`, `pass` | `else` en bucles, `match/case`, comprensiones |
 | Datos | `list` y `dict`: literal, acceso, `append`, `pop`, `insert`, `in`, `len`, `keys/values/items`; slicing `a[i:j]` con límites opcionales; tuplas solo como resultado de `return a, b` o de unpacking | `set`, slicing con paso, métodos fuera de la lista |
-| Funciones | `def` con parámetros posicionales, `return`, recursión | Valores por defecto (v2), `*args`, `**kwargs`, `lambda`, decoradores, generadores, clases |
+| Funciones | `def` con parámetros posicionales, `return`, recursión; el punto de entrada `if __name__ == "__main__":` | Valores por defecto (v2), `*args`, `**kwargs`, `lambda`, decoradores, generadores, clases |
 | E/S y stdlib | `print` (con `sep`/`end`), `input`, `int`, `float`, `str`, `round`, `abs`, `min`, `max`, `sum`, `range`; `import math`, `import random` y sus funciones más usadas | Cualquier otro `import`, archivos, `try/except` (bloque opaco en v1; candidato a bloque propio en v2) |
 
 ### 1.2 Contrato formal
@@ -53,6 +53,8 @@ Sean `P` = parser (texto → árbol), `B` = traductor (árbol → bloques), `G` 
 4. **Localidad:** editar un bloque reescribe solo el rango de texto de la sentencia afectada (§2.2); el resto del archivo queda byte a byte igual.
 
 Estas propiedades se verifican con pruebas basadas en propiedades sobre un corpus (§6).
+
+El punto de entrada `if __name__ == "__main__":` (sin `elif` ni `else`, con cualquiera de las comillas y en cualquier orden) se dibuja con un bloque propio, `py_main`, que no tiene nada que editar en la cabecera. En el modelo sigue siendo un `if`, así que no cambia nada del contrato: la comparación original se conserva y se reemite igual. Un bloque nuevo emite `if __name__ == "__main__":`. Como el programa corre con `__name__` igual a `"__main__"`, el cuerpo siempre se ejecuta.
 
 ### 1.3 Bloque opaco
 

@@ -24,6 +24,7 @@ Ya funciona:
 - **IDs estables y redibujo incremental**: una edición solo recrea los bloques de las sentencias que cambiaron.
 - **Variables por ámbito**: el bloque de variable ofrece solo los nombres visibles en su posición, se puede renombrar en su ámbito, y una asignación dentro de una función que tapa una global muestra un aviso.
 - **Huecos vacíos**: un hueco vacío de un bloque va al texto como `___`, y "Ejecutar" se niega a correr mientras quede alguno. Si el alumno escribe `___` a mano, el editor lo subraya y avisa que es un identificador reservado.
+- **Punto de entrada**: `if __name__ == "__main__":` tiene su propio bloque (en la categoría Funciones, ya con la llamada a `main()`).
 - **Borradores**: un bloque de valor suelto o una pila deshabilitada van al texto como líneas `# [borrador] …`. Así todo estado del lienzo tiene un `.py` válido.
 
 - **Persistencia local**: el texto se guarda en IndexedDB a los 2 s sin cambios, con un historial de las últimas 50 versiones. Las posiciones de las pilas del lienzo se guardan aparte, nunca en el `.py`.
@@ -108,7 +109,7 @@ PBT_CASES=10000 npx vitest run test/property.test.ts   # cantidad de casos de CI
 
 La suite verifica las cuatro propiedades del contrato de round-trip (SPEC §1.2) contra CPython:
 
-- sobre el corpus de `test/corpus/`: 49 programas escritos a mano y 300 sintéticos en `test/corpus/sintetico/`, generados por `python3 tools/gencorpus.py` con estilos de alumno variados (no reemplazan a los ejercicios reales del curso);
+- sobre el corpus de `test/corpus/`: 50 programas escritos a mano y 300 sintéticos en `test/corpus/sintetico/`, generados por `python3 tools/gencorpus.py` con estilos de alumno variados (no reemplazan a los ejercicios reales del curso);
 - sobre workspaces aleatorios (pruebas basadas en propiedades, con semilla fija);
 - sobre mutaciones aleatorias de bloques (borrar, mover, editar, insertar).
 
