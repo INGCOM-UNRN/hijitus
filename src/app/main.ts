@@ -17,7 +17,7 @@ import { hasReserved, RESERVED_MESSAGE, reservedHoles } from './reserved';
 import { Annotation, Compartment, StateEffect, StateField, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, type DecorationSet } from '@codemirror/view';
-import { redo, undo } from '@codemirror/commands';
+import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
 
@@ -33,6 +33,7 @@ import { Storage } from './storage.js';
 import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import { Runner, type RunState } from './run.js';
+import { buildMenubar, type Menu } from './menubar.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
@@ -140,10 +141,13 @@ const reserved = reservedHoles((tr) => tr.annotation(fromBlocks) === true);
 /** Aviso de cambios del texto para la sesión de depuración (se conecta al crear el Runner). */
 let onDocChange: ((changes: ChangeSet) => void) | null = null;
 let onBreakpointsChange: (() => void) | null = null;
+/** Estado de Deshacer/Rehacer en la barra de herramientas. */
+let onHistoryChange: (() => void) | null = null;
 
 const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.docChanged) scheduleSave();
   if (u.docChanged) onDocChange?.(u.changes);
+  if (u.transactions.length) onHistoryChange?.();
   if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) {
     lastEditAt = performance.now();
     clearTimeout(textTimer);
@@ -957,8 +961,8 @@ const formatButton = document.getElementById('format') as HTMLButtonElement;
 formatButton.addEventListener('click', async () => {
   const text = view.state.doc.toString();
   formatButton.disabled = true;
-  const prev = formatButton.textContent;
-  formatButton.textContent = 'Formateando…';
+  formatButton.setAttribute('aria-busy', 'true');
+  status([{ text: 'Formateando…' }]);
   try {
     const formatted = await formatPython(text);
     // Si el texto cambió mientras se cargaba ruff, no se pisa la edición.
@@ -970,7 +974,7 @@ formatButton.addEventListener('click', async () => {
     status([{ text: `No se puede formatear: el programa tiene errores de sintaxis. (${String(err).split('\n')[0]})`, cls: 'error' }]);
   } finally {
     formatButton.disabled = false;
-    formatButton.textContent = prev;
+    formatButton.removeAttribute('aria-busy');
   }
 });
 
@@ -982,12 +986,11 @@ function applyTheme(t: Theme) {
   document.documentElement.dataset.theme = t;
   view.dispatch({ effects: editorTheme.reconfigure(t === 'dark' ? accessibleDark : []) });
   ws.setTheme(blocksTheme(t));
-  themeButton.textContent = t === 'dark' ? 'Tema claro' : 'Tema oscuro';
   themeButton.setAttribute('aria-pressed', String(t === 'dark'));
   localStorage.setItem(THEME_KEY, t);
 }
 themeButton.addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
-themeButton.textContent = theme === 'dark' ? 'Tema claro' : 'Tema oscuro';
+// Botón de alternar: el nombre es fijo ("Tema oscuro") y aria-pressed dice si está activo.
 themeButton.setAttribute('aria-pressed', String(theme === 'dark'));
 
 // ------------------------------------------------------------------ archivos externos (SPEC §5)
@@ -1043,6 +1046,152 @@ async function setExternal(on: boolean) {
 }
 
 document.getElementById('trust')!.addEventListener('click', () => void setExternal(false));
+
+// ------------------------------------------------------------------ barra de menús y herramientas
+
+const undoButton = document.getElementById('undo') as HTMLButtonElement;
+const redoButton = document.getElementById('redo') as HTMLButtonElement;
+const openInput = document.getElementById('open') as HTMLInputElement;
+const downloadButton = document.getElementById('download') as HTMLButtonElement;
+const memToggle = document.getElementById('mem-toggle') as HTMLButtonElement;
+undoButton.addEventListener('click', () => {
+  undo(view);
+  view.focus();
+});
+redoButton.addEventListener('click', () => {
+  redo(view);
+  view.focus();
+});
+onHistoryChange = () => {
+  undoButton.disabled = undoDepth(view.state) === 0;
+  redoButton.disabled = redoDepth(view.state) === 0;
+};
+onHistoryChange();
+
+/** Ítem de menú que repite un botón: mismo efecto y mismo estado habilitado. */
+const viaButton = (b: HTMLButtonElement) => ({ action: () => b.click(), enabled: () => !b.disabled });
+
+const helpDialog = document.getElementById('help-dialog') as HTMLDialogElement;
+/** Muestra la ayuda: un título y filas de dos columnas (siempre como texto, nunca HTML). */
+function showHelp(title: string, rows: [string, string][], note?: string) {
+  document.getElementById('help-title')!.textContent = title;
+  const body = document.getElementById('help-body')!;
+  const table = document.createElement('table');
+  for (const [a, b] of rows) {
+    const tr = table.insertRow();
+    const k = document.createElement('th');
+    k.scope = 'row';
+    k.textContent = a;
+    tr.append(k);
+    tr.insertCell().textContent = b;
+  }
+  body.replaceChildren(table);
+  if (note) {
+    const p = document.createElement('p');
+    p.textContent = note;
+    body.append(p);
+  }
+  helpDialog.showModal();
+}
+
+const SHORTCUTS: [string, string][] = [
+  ['F5', 'Ejecutar, o Continuar en una pausa'],
+  ['Shift+F5', 'Terminar la ejecución'],
+  ['F10', 'Paso'],
+  ['F11', 'Entrar en la función'],
+  ['Shift+F11', 'Salir de la función'],
+  ['Ctrl+Z / Ctrl+Y', 'Deshacer / Rehacer (también desde los bloques)'],
+  ['Ctrl+O', 'Abrir un .py'],
+  ['Ctrl+S', 'Descargar el programa como .py'],
+  ['Shift+Alt+F', 'Formatear'],
+  ['Ctrl+`', 'Ir a la terminal'],
+  ['↑ / ↓ (en la terminal)', 'Líneas anteriores'],
+  ['Ctrl+C (en la terminal)', 'Descartar la entrada a medio escribir'],
+  ['Ctrl+L (en la terminal)', 'Limpiar la terminal'],
+];
+
+const menus: Menu[] = [
+  {
+    label: 'Archivo',
+    items: [
+      { label: 'Abrir .py…', shortcut: 'Ctrl+O', action: () => openInput.click() },
+      { label: 'Descargar .py', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
+    ],
+  },
+  {
+    label: 'Editar',
+    items: [
+      { label: 'Deshacer', shortcut: 'Ctrl+Z', ...viaButton(undoButton) },
+      { label: 'Rehacer', shortcut: 'Ctrl+Y', ...viaButton(redoButton) },
+      'sep',
+      { label: 'Formatear', shortcut: 'Shift+Alt+F', ...viaButton(formatButton) },
+    ],
+  },
+  {
+    label: 'Ver',
+    items: [
+      { label: 'Tema oscuro', action: () => themeButton.click(), checked: () => theme === 'dark' },
+      { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
+      'sep',
+      { label: 'Variables', action: () => document.getElementById('tab-vars')!.click() },
+      { label: 'Lienzo', action: () => document.getElementById('tab-lienzo')!.click() },
+      'sep',
+      { label: 'Ir a la terminal', shortcut: 'Ctrl+`', action: () => r.focusRepl() },
+      { label: 'Limpiar la terminal', shortcut: 'Ctrl+L', action: () => r.clearConsole() },
+    ],
+  },
+  {
+    label: 'Ejecutar',
+    items: [
+      { label: 'Ejecutar / Continuar', shortcut: 'F5', ...viaButton(buttons.run) },
+      { label: 'Depurar paso a paso', ...viaButton(buttons.debug) },
+      'sep',
+      { label: 'Paso', shortcut: 'F10', ...viaButton(buttons.over) },
+      { label: 'Entrar', shortcut: 'F11', ...viaButton(buttons.into) },
+      { label: 'Salir', shortcut: 'Shift+F11', ...viaButton(buttons.out) },
+      'sep',
+      { label: 'Terminar', shortcut: 'Shift+F5', ...viaButton(buttons.stop) },
+    ],
+  },
+  {
+    label: 'Ayuda',
+    items: [
+      { label: 'Atajos de teclado', action: () => showHelp('Atajos de teclado', SHORTCUTS) },
+      {
+        label: 'Acerca de hijitus',
+        action: () =>
+          showHelp(
+            'hijitus',
+            [
+              ['Qué es', 'Un IDE de Python con texto y bloques sincronizados'],
+              ['Python', runner?.pythonVersion ?? 'cargando…'],
+              ['Modo', runner?.env ? MODE_TEXT[runner.env] : '—'],
+            ],
+            'El texto es la fuente de verdad: los bloques se derivan de él, y todo lo que se arma con bloques es Python válido.',
+          ),
+      },
+    ],
+  },
+];
+buildMenubar(document.getElementById('menubar')!, menus);
+
+// Atajos globales de la barra (los de ejecución están más arriba).
+window.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+    e.preventDefault();
+    openInput.click();
+  } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    downloadButton.click();
+  } else if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') {
+    e.preventDefault();
+    if (!formatButton.disabled) formatButton.click();
+  } else if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) {
+    e.preventDefault();
+    r.focusRepl();
+  }
+});
 
 // ------------------------------------------------------------------ arranque
 

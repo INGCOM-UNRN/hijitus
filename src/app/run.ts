@@ -60,6 +60,17 @@ export class Runner {
   private readonly inputField: HTMLInputElement;
   private readonly preload: HTMLTextAreaElement;
   private rt: Runtime | null = null;
+  // Terminal `>>>` (REPL): corre en el mismo Worker que el programa.
+  private readonly replInput: HTMLInputElement;
+  private readonly replPrompt: HTMLElement;
+  /** Líneas de una entrada que todavía no está completa (`...`). */
+  private replBuffer: string[] = [];
+  private readonly replHistory: string[] = [];
+  /** Posición al recorrer el historial con ↑/↓ (=== largo: la línea nueva). */
+  private histAt = 0;
+  private histDraft = '';
+  /** La ejecución en curso es una entrada de la terminal. */
+  private replActive = false;
 
   constructor(private readonly d: RunnerDeps) {
     this.preload = document.getElementById('preload') as HTMLTextAreaElement;
@@ -94,6 +105,10 @@ export class Runner {
       this.set('running');
       this.rt!.provideInput(text);
     });
+    this.replInput = document.getElementById('repl-input') as HTMLInputElement;
+    this.replPrompt = document.getElementById('repl-prompt')!;
+    this.replInput.addEventListener('keydown', (e) => this.onReplKey(e));
+    document.getElementById('console-clear')!.addEventListener('click', () => this.clearConsole());
     this.state = 'loading';
     d.onState(this.state);
     void d.runtime.then((rt) => {
@@ -113,8 +128,9 @@ export class Runner {
     this.set('loading');
     this.detach = rt.on((e) => this.onEvent(e));
     rt.ready.then(
-        () => {
+        (info) => {
           if (this.rt !== rt) return;
+          this.pythonVersion = info.python;
           // Modo C: la entrada se escribe antes de ejecutar (§3.2). En un iframe
           // aislado el modo se conoce recién ahora.
           document.getElementById('preload-row')!.hidden = rt.env !== 'C';
@@ -130,6 +146,9 @@ export class Runner {
 
   private detach: (() => void) | undefined;
 
+  /** Versión de Python del runtime activo, cuando ya cargó. */
+  pythonVersion: string | null = null;
+
   /** Última pausa (para las trazas de referencia del depurador). */
   lastPause: Extract<Parameters<Parameters<Runtime['on']>[0]>[0], { type: 'paused' }> | null = null;
 
@@ -144,7 +163,90 @@ export class Runner {
 
   private set(s: RunState) {
     this.state = s;
+    this.replInput.disabled = s !== 'idle';
+    this.replInput.placeholder =
+      s === 'loading'
+        ? 'Cargando Python…'
+        : s === 'unavailable'
+          ? 'Python no está disponible'
+          : s === 'idle'
+            ? 'Escribí Python y Enter (por ejemplo: 2 + 3)'
+            : '';
     this.d.onState(s);
+  }
+
+  // ------------------------------------------------------------------ terminal (REPL)
+
+  /** Lleva el foco a la terminal. */
+  focusRepl() {
+    this.replInput.focus();
+  }
+
+  private onReplKey(e: KeyboardEvent) {
+    const inp = this.replInput;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      this.submitRepl(inp.value);
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const h = this.replHistory;
+      if (this.histAt === h.length) this.histDraft = inp.value;
+      this.histAt = Math.max(0, Math.min(h.length, this.histAt + (e.key === 'ArrowUp' ? -1 : 1)));
+      inp.value = this.histAt === h.length ? this.histDraft : h[this.histAt]!;
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+    } else if (e.key === 'Tab') {
+      // Sangría dentro de un bloque, como en la terminal de Python.
+      if (this.replBuffer.length === 0 && inp.value.trim() === '') return;
+      e.preventDefault();
+      inp.setRangeText('    ', inp.selectionStart ?? inp.value.length, inp.selectionEnd ?? inp.value.length, 'end');
+    } else if (e.key === 'c' && e.ctrlKey && inp.selectionStart === inp.selectionEnd) {
+      // Ctrl+C sin selección: descarta la entrada a medio escribir.
+      e.preventDefault();
+      this.print(`${this.replPrompt.textContent} ${inp.value}\nKeyboardInterrupt\n`, 'err');
+      inp.value = '';
+      this.setReplBuffer([]);
+    } else if (e.key === 'l' && e.ctrlKey) {
+      e.preventDefault();
+      this.clearConsole();
+    }
+  }
+
+  private setReplBuffer(lines: string[]) {
+    this.replBuffer = lines;
+    this.replPrompt.textContent = lines.length ? '...' : '>>>';
+  }
+
+  /** Una línea de la terminal: se manda al Worker, que dice si está completa (`codeop`). */
+  submitRepl(line: string) {
+    if (this.state !== 'idle' || !this.rt) return;
+    this.replInput.value = '';
+    this.print(`${this.replPrompt.textContent} `, 'prompt');
+    this.print(line + '\n', 'echo');
+    if (line.trim() !== '' && this.replHistory[this.replHistory.length - 1] !== line) this.replHistory.push(line);
+    this.histAt = this.replHistory.length;
+    this.histDraft = '';
+    const lines = [...this.replBuffer, line];
+    if (lines.length === 1 && line.trim() === '') return;
+    this.setReplBuffer(lines);
+    this.replActive = true;
+    this.set('running');
+    this.rt.start(lines.join('\n'), 'repl');
+  }
+
+  /** Fin de una entrada de la terminal. */
+  private replFinished(e: Extract<Parameters<Parameters<Runtime['on']>[0]>[0], { type: 'finished' }>) {
+    this.replActive = false;
+    this.inputRow.hidden = true;
+    if (e.status !== 'incomplete') this.setReplBuffer([]);
+    if (e.status === 'stopped') this.print('KeyboardInterrupt\n', 'err');
+    if (e.status === 'error' && e.error) {
+      // La posición es de la terminal, no del programa: no se marca el editor.
+      const why = explain(e.error.type);
+      if (why) this.print(`${why}\n`, 'explain');
+      this.print(e.error.traceback.endsWith('\n') ? e.error.traceback : e.error.traceback + '\n', 'err');
+    }
+    if (this.state !== 'unavailable') this.set('idle');
+    this.replInput.focus();
   }
 
   // ------------------------------------------------------------------ comandos
@@ -166,6 +268,7 @@ export class Runner {
     this.frozenModel = structuredClone(model);
     this.starts = lineStarts(this.frozenText);
     this.clearConsole();
+    this.setReplBuffer([]);
     this.vars.replaceChildren();
     this.lastVars = null;
     this.clearCanvas();
@@ -296,6 +399,10 @@ export class Runner {
         this.print(`(Se reinició el intérprete: ${e.reason}.)\n`, 'note');
         break;
       case 'finished':
+        if (this.replActive) {
+          this.replFinished(e);
+          break;
+        }
         this.subexprs = [];
         markSubexpr(this.d.view, null);
         this.inputRow.hidden = true;
@@ -397,7 +504,7 @@ export class Runner {
 
   // ------------------------------------------------------------------ consola
 
-  private clearConsole() {
+  clearConsole() {
     this.out.replaceChildren();
     this.lines = 0;
     this.dropped = false;

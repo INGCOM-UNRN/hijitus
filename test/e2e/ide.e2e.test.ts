@@ -1,0 +1,211 @@
+/**
+ * Interfaz estilo IDE: barra de menús, barra de herramientas y terminal `>>>`.
+ */
+import { launchBrowser } from './browser.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Browser, type Page } from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+const errors: string[] = [];
+
+const setText = (t: string) =>
+  page.evaluate((x) => {
+    const v = (window as any).__hijitus.view;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+  }, t);
+const text = () => page.evaluate(() => (window as any).__hijitus.view.state.doc.toString() as string);
+const consoleText = () => page.locator('#console-out').innerText();
+const state = () => page.evaluate(() => (window as any).__hijitus.runner().current as string);
+const idle = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 30_000 });
+const prompt = () => page.locator('#repl-prompt').innerText();
+
+/** Escribe una línea en la terminal y espera a que termine. */
+async function repl(line: string) {
+  await page.locator('#repl-input').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => !(document.getElementById('repl-input') as HTMLInputElement).disabled);
+  await page.fill('#repl-input', line);
+  await page.press('#repl-input', 'Enter');
+  await idle();
+}
+
+/** Lo que imprimió la terminal desde la marca. */
+async function outputSince(mark: string): Promise<string> {
+  const all = await consoleText();
+  return all.slice(all.lastIndexOf(mark) + mark.length);
+}
+
+beforeAll(async () => {
+  server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
+  await server.listen();
+  browser = await launchBrowser();
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(server.resolvedUrls!.local[0]!);
+  await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'));
+  await idle();
+}, 120_000);
+
+afterAll(async () => {
+  if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: process.env.E2E_SCREENSHOT });
+  await browser?.close();
+  await server?.close();
+});
+
+describe('terminal >>>', () => {
+  it('evalúa expresiones y muestra su valor', async () => {
+    await repl('2 + 3');
+    expect(await outputSince('>>> 2 + 3')).toContain('5');
+    await repl('"hola".upper()');
+    expect(await outputSince('.upper()')).toContain("'HOLA'");
+    expect(await prompt()).toBe('>>>');
+  });
+
+  it('una sentencia compuesta sigue con ... hasta la línea en blanco', async () => {
+    await repl('def doble(x):');
+    expect(await prompt()).toBe('...');
+    await repl('    return x * 2');
+    expect(await prompt()).toBe('...');
+    await repl('');
+    expect(await prompt()).toBe('>>>');
+    await repl('doble(21)');
+    expect(await outputSince('>>> doble(21)')).toContain('42');
+  });
+
+  it('↑ recupera las líneas anteriores', async () => {
+    await page.focus('#repl-input');
+    await page.press('#repl-input', 'ArrowUp');
+    expect(await page.inputValue('#repl-input')).toBe('doble(21)');
+    await page.press('#repl-input', 'ArrowDown');
+    expect(await page.inputValue('#repl-input')).toBe('');
+  });
+
+  it('después de ejecutar el programa, la terminal ve sus variables (como IDLE)', async () => {
+    await setText('respuesta = 41\n\n\ndef saludo(n):\n    return "hola " + n\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await idle();
+    await repl('respuesta + 1');
+    expect(await outputSince('>>> respuesta + 1')).toContain('42');
+    await repl('saludo("ana")');
+    expect(await outputSince('saludo("ana")')).toContain("'hola ana'");
+  });
+
+  it('un error muestra la explicación y el traceback, sin marcar el editor', async () => {
+    await repl('1 / 0');
+    const out = await outputSince('>>> 1 / 0');
+    expect(out).toContain('ZeroDivisionError');
+    expect(out).toContain('File "<consola>"');
+    expect(await page.locator('.cm-run-error').count()).toBe(0);
+    await repl('if True print(1)');
+    expect(await outputSince('if True print(1)')).toContain('SyntaxError');
+    expect(await prompt()).toBe('>>>');
+  });
+
+  it('input() pide la entrada en la misma consola', async () => {
+    await page.fill('#repl-input', 'nombre = input("¿Nombre? ")');
+    await page.press('#repl-input', 'Enter');
+    await page.locator('#console-input input').waitFor({ state: 'visible' });
+    await page.fill('#console-input input', 'Ada');
+    await page.press('#console-input input', 'Enter');
+    await idle();
+    await repl('nombre');
+    expect(await outputSince('>>> nombre\n')).toContain("'Ada'");
+  });
+
+  it('Terminar corta un bucle infinito escrito en la terminal', async () => {
+    await repl('while True:');
+    await page.fill('#repl-input', '    pass');
+    await page.press('#repl-input', 'Enter');
+    await idle();
+    await page.fill('#repl-input', '');
+    await page.press('#repl-input', 'Enter');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'running');
+    await page.click('#btn-stop');
+    await idle();
+    expect(await consoleText()).toContain('KeyboardInterrupt');
+    // El intérprete sigue vivo.
+    await repl('7 * 6');
+    expect(await outputSince('>>> 7 * 6')).toContain('42');
+  });
+
+  it('la tortuga conserva su estado entre líneas', async () => {
+    await repl('import turtle');
+    await repl('turtle.speed(0)');
+    await repl('turtle.forward(50)');
+    await repl('turtle.position()');
+    expect(await outputSince('>>> turtle.position()')).toContain('(50.0, 0.0)');
+  });
+
+  it('Ctrl+C descarta la entrada a medio escribir', async () => {
+    await repl('for i in range(3):');
+    expect(await prompt()).toBe('...');
+    await page.press('#repl-input', 'Control+c');
+    expect(await prompt()).toBe('>>>');
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('barra de menús y herramientas', () => {
+  it('los ítems del menú siguen el estado de los botones', async () => {
+    await page.click('#menubar >> text=Ejecutar');
+    const menu = page.locator('[role="menu"]:visible');
+    expect(await menu.locator('[role="menuitem"]').allInnerTexts()).toEqual(
+      expect.arrayContaining([expect.stringContaining('Ejecutar / Continuar'), expect.stringContaining('Paso')]),
+    );
+    expect(await menu.locator('[role="menuitem"]', { hasText: /^PasoF10/ }).getAttribute('aria-disabled')).toBe('true');
+    expect(await menu.locator('[role="menuitem"]', { hasText: 'Ejecutar / Continuar' }).getAttribute('aria-disabled')).toBe('false');
+    await page.keyboard.press('Escape');
+    expect(await page.locator('[role="menu"]:visible').count()).toBe(0);
+  });
+
+  it('con el teclado: abrir, recorrer y activar Ejecutar', async () => {
+    await setText('print("desde el menú")\n');
+    await page.waitForTimeout(400);
+    await page.focus('#menu-0');
+    await page.keyboard.press('ArrowRight'); // Editar
+    await page.keyboard.press('ArrowRight'); // Ver
+    await page.keyboard.press('ArrowRight'); // Ejecutar
+    await page.keyboard.press('ArrowDown');
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toContain('Ejecutar / Continuar');
+    await page.keyboard.press('Enter');
+    await idle();
+    expect(await consoleText()).toContain('desde el menú');
+  });
+
+  it('Ver › Tema oscuro alterna el tema y se ve marcado', async () => {
+    const before = await page.evaluate(() => document.documentElement.dataset.theme);
+    await page.click('#menubar >> text=Ver');
+    await page.click('[role="menu"]:visible >> text=Tema oscuro');
+    const after = await page.evaluate(() => document.documentElement.dataset.theme);
+    expect(after).not.toBe(before);
+    await page.click('#menubar >> text=Ver');
+    const item = page.locator('[role="menu"]:visible [role="menuitemcheckbox"]', { hasText: 'Tema oscuro' });
+    expect(await item.getAttribute('aria-checked')).toBe(String(after === 'dark'));
+    await page.keyboard.press('Escape');
+    await page.click('#theme');
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(before);
+  });
+
+  it('Deshacer y Rehacer desde la barra', async () => {
+    await setText('x = 1\n');
+    await page.waitForTimeout(100);
+    await page.click('#undo');
+    expect(await text()).not.toBe('x = 1\n');
+    await page.click('#redo');
+    expect(await text()).toBe('x = 1\n');
+  });
+
+  it('Ayuda › Atajos de teclado abre un diálogo', async () => {
+    await page.click('#menubar >> text=Ayuda');
+    await page.click('[role="menu"]:visible >> text=Atajos de teclado');
+    await page.locator('#help-dialog').waitFor({ state: 'visible' });
+    expect(await page.locator('#help-dialog').innerText()).toContain('Shift+F11');
+    await page.click('#help-dialog button');
+    expect(await page.locator('#help-dialog').isVisible()).toBe(false);
+    expect(await state()).toBe('idle');
+    expect(errors).toEqual([]);
+  });
+});

@@ -415,7 +415,7 @@ describe('IDE en el navegador', () => {
     }, messy);
     await settle();
     await page.click('#format');
-    await page.waitForFunction(() => (document.getElementById('format') as HTMLButtonElement).textContent === 'Formatear', null, { timeout: 60_000 });
+    await page.waitForFunction(() => !document.getElementById('format')!.hasAttribute('aria-busy'), null, { timeout: 60_000 });
     expect(await text()).toBe('x = [1, 2, 3]\n\n\ndef f(a):\n    return a * 2\n\n\nprint(f(x[0]))\n');
     await settle();
     expect(await blockTypes()).toContain('py_def');

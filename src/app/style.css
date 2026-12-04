@@ -37,7 +37,6 @@
   --breakpoint: #ff6e6e;
   --go: #57d364;
   --step: #61afef;
-  font-family: system-ui, sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -50,40 +49,150 @@ body {
   color: var(--fg);
 }
 body {
+  font-family: system-ui, sans-serif;
   display: grid;
   grid-template-rows: auto 1fr auto;
 }
-header {
+/* ---------------------------------------------------------------- barra superior (estilo IDE) */
+.ide-top {
   min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 1rem;
-  padding: 0.4rem 1rem;
   border-bottom: 1px solid var(--border);
+  background: var(--panel);
 }
-header h1 {
-  font-size: 1.1rem;
-  margin: 0;
+.menurow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.6rem;
+  min-height: 1.9rem;
 }
-.phase {
-  color: var(--muted);
+.brand {
+  font-weight: 700;
+  font-size: 0.95rem;
+  margin-right: 0.4rem;
+}
+.menubar {
+  display: flex;
+  align-items: stretch;
+}
+.menu-wrap {
+  position: relative;
+}
+.menu-top {
+  font: inherit;
   font-size: 0.85rem;
-  /* Cede espacio a la barra: los botones no se parten en dos líneas. */
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0.25rem 0.6rem;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  cursor: pointer;
+}
+.menu-top:hover,
+.menu-top[aria-expanded='true'] {
+  background: var(--button-hover);
+}
+.menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 1000;
+  min-width: 15rem;
+  padding: 0.3rem 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.menu[hidden] {
+  display: none;
+}
+.menu [role^='menuitem'] {
+  display: flex;
+  width: 100%;
+  gap: 2rem;
+  justify-content: space-between;
+  align-items: center;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  padding: 0.3rem 0.9rem 0.3rem 1.6rem;
+  border: none;
+  background: none;
+  color: var(--fg);
+  cursor: pointer;
+  position: relative;
+}
+.menu [role^='menuitem']:focus {
+  outline: none;
+  background: var(--button-hover);
+}
+.menu [role^='menuitem'][aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+.menu [aria-checked='true']::before {
+  content: '✓';
+  position: absolute;
+  left: 0.55rem;
+}
+.menu-key {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.menu-sep {
+  height: 1px;
+  margin: 0.3rem 0;
+  background: var(--border);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.25rem 0.6rem;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.toolbar .spacer {
+  flex: 1;
+}
+.tb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding-right: 0.6rem;
+  border-right: 1px solid var(--border);
+}
+.toolbar button,
+.toolbar .tb-btn {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   white-space: nowrap;
 }
-header button,
-header label,
-header .button,
-header .mode {
-  white-space: nowrap;
+.toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
-.run,
-.actions {
-  flex: none;
+.toolbar button:not(:disabled):hover,
+.toolbar .tb-btn:hover {
+  background: var(--button-hover);
+  border-color: var(--border);
+}
+.toolbar .tb-btn:focus-within {
+  outline: 2px solid var(--step);
+}
+#theme[aria-pressed='true'] {
+  background: var(--button-hover);
+  border-color: var(--border);
 }
 main {
   display: grid;
@@ -121,6 +230,89 @@ main {
 #console-out .echo {
   color: #80d8ff;
 }
+#console .panel-bar {
+  display: flex;
+  align-items: center;
+  padding: 0.15rem 0.6rem;
+  border-bottom: 1px solid #333a44;
+  font: 12px system-ui, sans-serif;
+  color: #c4cad3;
+}
+#console .panel-bar .spacer {
+  flex: 1;
+}
+#console-clear {
+  font: inherit;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid #444c58;
+  border-radius: 3px;
+  background: none;
+  color: #e6e6e6;
+  cursor: pointer;
+}
+#console-clear:hover {
+  background: #2c323b;
+}
+#console-out .prompt {
+  color: #9aa4b2;
+}
+.repl {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  border-top: 1px solid #333a44;
+  font: 13px ui-monospace, monospace;
+}
+#repl-prompt {
+  color: #9aa4b2;
+  white-space: pre;
+}
+#repl-input {
+  flex: 1;
+  font: inherit;
+  color: #e6e6e6;
+  background: transparent;
+  border: none;
+  outline: none;
+  caret-color: #e6e6e6;
+}
+#repl-input::placeholder {
+  color: #9aa4b2;
+}
+.repl:focus-within {
+  background: #252a31;
+}
+#help-dialog {
+  max-width: 34rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+}
+#help-dialog h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+#help-dialog th {
+  text-align: left;
+  padding: 0.15rem 1rem 0.15rem 0;
+  font-family: ui-monospace, monospace;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#help-dialog form {
+  text-align: right;
+  margin-top: 0.8rem;
+}
+#help-dialog button {
+  font: inherit;
+  padding: 0.2rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+}
 #console-input {
   padding: 0.3rem 0.6rem;
   border-top: 1px solid #333a44;
@@ -144,35 +336,13 @@ main {
 #vars .ret {
   color: var(--ret);
 }
-.run {
-  display: flex;
-  gap: 0.35rem;
-  align-items: center;
-}
-.run button {
-  font: inherit;
-  font-size: 0.85rem;
-  padding: 0.2rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
+/* Ejecutar y Depurar llevan texto y borde: son las acciones principales. */
+.run > button {
+  border-color: var(--border);
   background: var(--button);
-  color: var(--fg);
-  cursor: pointer;
+  padding: 0.2rem 0.6rem;
 }
-.run button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.run button:not(:disabled):hover {
-  background: var(--button-hover);
-}
-/* Botones con ícono (control del depurador). */
-.run button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-.run .ico {
+.toolbar .ico {
   width: 16px;
   height: 16px;
   flex: none;
@@ -182,8 +352,9 @@ main {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* Los íconos son de trazo; los de un solo trazo de Ejecutar se rellenan. */
 .run .ico path:only-child,
-.run .ico .fill {
+.toolbar .ico .fill {
   fill: currentColor;
   stroke: none;
 }
@@ -238,7 +409,7 @@ main {
   background: var(--bg);
   border: 1px solid var(--border);
 }
-.run .mode {
+.toolbar .mode {
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -317,27 +488,6 @@ footer .warn {
 /* `___` escrito a mano (§2.5). */
 .cm-reserved {
   text-decoration: underline wavy var(--warn);
-}
-
-.actions {
-  margin-left: auto;
-  display: flex;
-  gap: 0.5rem;
-}
-.actions button,
-.actions .button {
-  font: inherit;
-  font-size: 0.85rem;
-  padding: 0.2rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--button);
-  color: var(--fg);
-  cursor: pointer;
-}
-.actions button:hover,
-.actions .button:hover {
-  background: var(--button-hover);
 }
 
 #preload-row {
