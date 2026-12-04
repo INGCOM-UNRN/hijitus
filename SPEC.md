@@ -232,6 +232,7 @@ El código del alumno se compila con nombre de archivo `<alumno>` y todo filtro 
 - Durante una sesión, el texto y los bloques siguen editables. Lo que corre es la versión del programa de cuando empezó la sesión: las posiciones de cada pausa se calculan sobre ese texto congelado (§4.3) y se trasladan al texto actual con las ediciones hechas desde entonces. La primera edición de la sesión avisa en la consola que los cambios valen desde la próxima ejecución. El botón "Terminar" corta la sesión.
 - Los controles del depurador (continuar, paso, entrar, salir, terminar) son botones con ícono, con su nombre y su atajo en el tooltip.
 - Un breakpoint se guarda como rango de CodeMirror (se desplaza solo con las ediciones) y como ID de bloque (estable por §2.4). Se puede poner desde el margen del texto o desde el menú contextual del bloque; se ve en ambos.
+- Los breakpoints que se ponen o se quitan durante una pausa rigen desde el comando siguiente: viajan con él, trasladados al texto congelado. Un breakpoint en una línea escrita durante la sesión no cuenta, porque esa línea no existe en lo que corre.
 
 ### 4.5 Protocolo entre hilos
 
