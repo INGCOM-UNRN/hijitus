@@ -301,7 +301,14 @@ Lo que hay que agregar en dredd:
    - Es la misma semántica que «Probar casos» de hijitus (§4.4).
 2. **Una guía con varios archivos.** `_archivo_principal_python` elige un solo archivo por entrega. Con una guía, cada `<id>.py` se corre contra los casos de su ejercicio.
 3. **`entrega.json`** como evidencia en el informe: los casos que vio el alumno, las pistas vistas y la verificación de cada `sha256` contra su cabecera.
-4. **`dredd doctor --perfil python`:** que pida `deckard-python`.
+4. **`dredd doctor --lang python`:** que pida `deckard-python`.
+
+**Cómo quedó (dredd 442f766):**
+
+- **Casos:** `core/lenguajes/python_casos.py`. Con una guía, `AdaptadorPython` corre cada `<id>.py` con `deckard-python casos <ejercicio> --programa … --ocultos --json`. Usa el directorio del ejercicio en el banco, con sus ocultos, sus casos de verificación y su `comparar`. Si la guía no lo trae, arma uno con sus casos. Sin deckard-python, vuelve a su comparación anterior.
+- **Aislamiento:** los casos corren con el ejecutor de deckard-python (`python -I`, límites de recursos, directorio temporal), no con el sandbox de dredd.
+- **Evidencia:** `entrega.json` entra en el resultado como `hijitus`, con la integridad de cada `.py` (su cabecera contra el `sha256`). Un archivo cambiado después de entregar da un aviso informativo DPY102.
+- **Verificado:** con la guía `primeros-programas` del banco real y las soluciones de la cátedra con cabecera de hijitus, pasan los 12 casos de los cinco ejercicios entregados, y los tres que faltan figuran como faltantes. Falta probar el circuito entero con una tarea real del campus: `moodle ingest`, la corrección y `moodle paquete`.
 
 ## 7. Fases
 
@@ -311,7 +318,7 @@ Lo que hay que agregar en dredd:
 | **1. Piloto** ✔ | <ul><li>`enunciados-python` con los 15 de `programacion.md` y una guía.</li><li>deckard `lenguaje: python` mínimo, `.hijitus.md`, botones de ejercicio, campos nuevos del catálogo. El botón de la guía pasa a la fase 2, con la pestaña Guía que lo atiende.</li><li>hijitus §4.3.</li></ul> | Del sitio publicado a hijitus y de vuelta; cerrar la pestaña y reabrir desde el sitio conserva el código. |
 | **2. Guías en hijitus** ✔ | hijitus §4.1 (pestaña Guía y catálogo completo). | Se abre una guía, se recorren sus ejercicios y el estado sobrevive a recargar. |
 | **3. Banco** ✔ | <ul><li>Migración del gimnasio con diagramas de dibu.</li><li>`deckard-python casos`; `deckard verify` en CI.</li><li>`export apunte`; el gimnasio sale del apunte.</li></ul> | ~135 ejercicios publicados y verificados; el apunte enlaza al sitio. |
-| **4. Casos y entrega** | <ul><li>hijitus §4.4 (probar casos) con la conformidad compartida.</li><li>§6: el zip, la tarea del campus.</li><li>dredd §6.1.</li></ul> | Un alumno entrega una guía en el campus; dredd la corrige desde el zip de Moodle y devuelve las notas al calificador. |
+| **4. Casos y entrega** ✔ | <ul><li>hijitus §4.4 (probar casos) con la conformidad compartida.</li><li>§6: el zip, la tarea del campus.</li><li>dredd §6.1.</li></ul> | Un alumno entrega una guía en el campus; dredd la corrige desde el zip de Moodle y devuelve las notas al calificador. |
 | **5. Parte remota** | §8, cuando estén resueltas sus dependencias. | — |
 
 ## 8. Plan: parte remota (Supabase)
