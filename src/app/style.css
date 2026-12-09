@@ -1499,3 +1499,38 @@ body.dock-resizing-row * {
 body.dock-resizing-col * {
   cursor: row-resize !important;
 }
+
+/* Entregar la guía (docs/banco-ejercicios.md §6) */
+.entrega-lista {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0;
+}
+.entrega-lista .marca {
+  display: inline-block;
+  width: 1.4em;
+}
+.entrega-detalle,
+.entrega-nota {
+  color: var(--muted);
+}
+.entrega-avisos {
+  color: var(--warn);
+  margin: 0.2rem 0 0.6rem;
+}
+.entrega-campos {
+  display: grid;
+  gap: 0.4rem;
+}
+.entrega-campos label {
+  display: grid;
+  gap: 0.15rem;
+}
+.guia-entrega {
+  margin-top: 0.8rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border);
+}
+.guia-entregada {
+  color: var(--muted);
+}

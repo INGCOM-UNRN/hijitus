@@ -12,6 +12,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -56,7 +57,7 @@ beforeAll(async () => {
     else if ((m = /^\/enunciados-python\/consignas\/[\w-]+\/([\w-]+)\.hijitus\.md$/.exec(p)))
       send(
         'text/markdown; charset=utf-8',
-        `---\nbanco: enunciados-python\nsitio: ${raiz}\nid: ${m[1]}\ntitulo: ${TITULOS[m[1]!]}\n---\n\n# ${TITULOS[m[1]!]}\n\nConsigna de ${m[1]}.\n`,
+        `---\nbanco: enunciados-python\nsitio: ${raiz}\nid: ${m[1]}\ntitulo: ${TITULOS[m[1]!]}\nentrega: https://campus.example/mod/assign/view.php?id=7\n---\n\n# ${TITULOS[m[1]!]}\n\nConsigna de ${m[1]}.\n`,
       );
     else if ((m = /^\/enunciados-python\/consignas\/[\w-]+\/([\w-]+)\.json$/.exec(p))) send(
         'application/json',
@@ -70,7 +71,7 @@ beforeAll(async () => {
   await new Promise<void>((ok) => banco.listen(0, '127.0.0.1', ok));
   raiz = `http://127.0.0.1:${(banco.address() as AddressInfo).port}/enunciados-python/`;
   browser = await launchBrowser();
-  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(base);
   await synced();
@@ -149,6 +150,70 @@ describe('guías de un banco', () => {
     await page.waitForFunction(() => document.querySelector('#guia .guia-ej .marca')?.textContent === '✔', null, { timeout: 10_000 });
     expect(await page.locator('#guia .guia-ej').first().innerText()).toContain('pasa todos los casos');
     await setText('a = int(input())\nb = int(input())\nprint(a - b)\n');
+    await page.waitForFunction(() => document.querySelector('#guia .guia-ej .marca')?.textContent === '◐', null, { timeout: 10_000 });
+  });
+
+  it('Entregar la guía: el diálogo, el zip para el campus y la marca ✉', async () => {
+    await page.click('#tab-guia');
+    await page.click('#entregar-guia');
+    await page.locator('#ask-dialog[open]').waitFor();
+    expect(await page.locator('#ask-title').innerText()).toBe('Entregar la guía «Primeros programas»');
+    const lista = await page.locator('.entrega-lista li').allInnerTexts();
+    expect(lista[0]).toBe('◐Suma de dos números (con código guardado) — pruebas: 1 de 1 (de otra versión del código)');
+    expect(await page.locator('.entrega-avisos').innerText()).toContain('no se probó con su código de ahora: Suma de dos números');
+    // Sin legajo no se descarga.
+    await page.fill('#entrega-nombre', 'Ana Pérez');
+    await page.fill('#entrega-legajo', '');
+    await page.click('#ask-ok');
+    expect(await page.locator('#ask-error').innerText()).toBe('Escribí tu legajo.');
+    await page.fill('#entrega-legajo', 'FAI-123');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#ask-ok')]);
+    expect(download.suggestedFilename()).toBe('primeros-programas-FAI-123.zip');
+    const zip = readFileSync((await download.path())!);
+    // CPython lee el zip, compila cada .py y verifica el sha256 de su cabecera.
+    const out = JSON.parse(
+      execFileSync(
+        'python3',
+        [
+          '-I',
+          '-c',
+          `import sys, io, json, zipfile, hashlib
+z = zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))
+assert z.testzip() is None
+fin = '# --- fin de la cabecera ---\\n'
+ok = {}
+for n in z.namelist():
+    if n.endswith('.py'):
+        t = z.read(n).decode()
+        compile(t, n, 'exec')
+        head, code = t.split(fin, 1)
+        sha = [l.split(': ')[1] for l in head.splitlines() if l.startswith('# sha256: ')][0]
+        ok[n] = sha == hashlib.sha256(code.encode()).hexdigest() and 'legajo: FAI-123' in head
+print(json.dumps({'nombres': sorted(z.namelist()), 'ok': ok, 'entrega': json.loads(z.read('entrega.json')), 'resumen': z.read('resumen.md').decode()}))`,
+        ],
+        { input: zip, encoding: 'utf8' },
+      ),
+    );
+    expect(out.nombres).toEqual(['entrega.json', 'multiplicar-dos-numeros.py', 'par-o-impar.py', 'resumen.md', 'suma-dos-numeros.py']);
+    expect(Object.values(out.ok)).toEqual([true, true, true]);
+    expect(out.entrega).toMatchObject({ formato: 1, generador: 'hijitus', banco: 'enunciados-python', alumno: { nombre: 'Ana Pérez', legajo: 'FAI-123' } });
+    const suma = out.entrega.ejercicios.find((e: any) => e.id === 'suma-dos-numeros');
+    expect(suma).toMatchObject({ archivo: 'suma-dos-numeros.py', estado: 'empezado', pistas: 0, pruebas: { bien: 1, total: 1, al_dia: false } });
+    expect(out.resumen).toContain('- **Legajo:** FAI-123');
+    // Después: dónde se entrega, y la guía marca ✉ lo entregado sin cambios.
+    await page.locator('#help-dialog[open]').waitFor();
+    expect(await page.locator('#help-body').innerText()).toContain('Se descargó primeros-programas-FAI-123.zip');
+    expect(await page.locator('#help-body #ir-a-la-entrega').getAttribute('href')).toBe('https://campus.example/mod/assign/view.php?id=7');
+    await page.click('#help-dialog button[type="submit"]');
+    await page.waitForFunction(() => document.querySelector('#guia .guia-ej .marca')?.textContent === '✉');
+    expect(await page.locator('#guia .guia-entregada').innerText()).toContain('Última entrega');
+    // El nombre y el legajo se recuerdan.
+    await page.click('#entregar-guia');
+    await page.locator('#ask-dialog[open]').waitFor();
+    expect(await page.inputValue('#entrega-legajo')).toBe('FAI-123');
+    await page.click('#ask-cancel');
+    // Cambiar el código saca la marca ✉.
+    await setText('a = int(input())\nb = int(input())\nprint(b + a)\n');
     await page.waitForFunction(() => document.querySelector('#guia .guia-ej .marca')?.textContent === '◐', null, { timeout: 10_000 });
   });
 

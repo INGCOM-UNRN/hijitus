@@ -167,20 +167,23 @@ export function guideWorkspaceId(banco: string, guia: string): string {
   return `guia:${banco}:${guia}`;
 }
 
-/** Estado de un ejercicio en la lista (§4.1). ✉ llega con la entrega. */
-export type Estado = 'nuevo' | 'empezado' | 'bien';
+/** Estado de un ejercicio en la lista (§4.1). */
+export type Estado = 'nuevo' | 'empezado' | 'bien' | 'entregado';
 export const MARCAS: Record<Estado, { marca: string; texto: string }> = {
   nuevo: { marca: '○', texto: 'sin empezar' },
   empezado: { marca: '◐', texto: 'con código guardado' },
   bien: { marca: '✔', texto: 'pasa todos los casos' },
+  entregado: { marca: '✉', texto: 'entregado, sin cambios desde la entrega' },
 };
 
 /**
  * Sin archivo, o con el código inicial intacto: sin empezar. `probadoBien`: el
  * código de ahora es el que pasó todos los casos en el último «Probar casos».
+ * `entregado`: el código de ahora es el de la última entrega (§6).
  */
-export function estado(texto: string | null, inicial: string, probadoBien = false): Estado {
+export function estado(texto: string | null, inicial: string, probadoBien = false, entregado = false): Estado {
   if (texto === null || texto === inicial) return 'nuevo';
+  if (entregado) return 'entregado';
   return probadoBien ? 'bien' : 'empezado';
 }
 

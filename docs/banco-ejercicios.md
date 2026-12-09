@@ -281,6 +281,8 @@ Hasta que exista la parte remota (§8), entregar es **armar un paquete y subirlo
 - El zip se arma en el navegador con `CompressionStream` y un escritor ZIP mínimo, sin dependencias.
 - Desde ese momento, la guía queda marcada como entregada (✉) en el navegador, con la fecha y los `sha256`.
 
+**Cómo quedó:** el armado es `src/app/entrega.ts` (puro, se prueba con CPython). La cabecera va entre `# --- hijitus: entrega ---` y `# --- fin de la cabecera ---`; lo que sigue es el código del alumno byte a byte, y el `sha256` es el de ese código (`separarCabecera` lo separa). Entran los ejercicios de la guía que se resuelven en hijitus; uno sin archivo va en `entrega.json` sin `.py`. Cada ejercicio lleva su estado (○ ◐ ✔), las pistas vistas y el último «Probar casos», con `al_dia` si se probó ese mismo código. La última entrega se guarda en el proyecto (`Workspace.entrega`): la marca ✉ rige mientras el código no cambie.
+
 Este circuito no necesita cuentas ni datos personales en ningún servidor: el nombre y el legajo viajan solo en el zip que sube el alumno.
 
 ### 6.1 Corrección con dredd

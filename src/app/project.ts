@@ -52,6 +52,8 @@ export interface Workspace {
   banco?: { id: string; raiz: string };
   /** La guía que el proyecto sigue (§4.1). */
   guia?: { id: string; nombre: string };
+  /** La última entrega de la guía (§6): cuándo, y el sha256 del código de cada ejercicio. */
+  entrega?: { fecha: number; sha256: Record<string, string> };
 }
 
 /** Tope de archivos por proyecto. */
@@ -212,6 +214,11 @@ export function isWorkspace(v: unknown): v is Workspace {
     w.archivos.length > 0 &&
     (w.banco === undefined || (typeof (w.banco as { id?: unknown }).id === 'string' && typeof (w.banco as { raiz?: unknown }).raiz === 'string')) &&
     (w.guia === undefined || (typeof (w.guia as { id?: unknown }).id === 'string' && typeof (w.guia as { nombre?: unknown }).nombre === 'string')) &&
+    (w.entrega === undefined ||
+      (!!w.entrega &&
+        typeof (w.entrega as { fecha?: unknown }).fecha === 'number' &&
+        !!(w.entrega as { sha256?: unknown }).sha256 &&
+        typeof (w.entrega as { sha256?: unknown }).sha256 === 'object')) &&
     w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string' && validEjercicio((f as FileEntry).ejercicio))
   );
 }

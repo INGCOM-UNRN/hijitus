@@ -7,13 +7,13 @@
  *
  * Es puro (sin DOM): se prueba en Node.
  */
-import type { CasoCorrida } from '../runtime/protocol.js';
-import { sha256 } from './sha.js';
+import type { CasoCorrida } from "../runtime/protocol.js";
+import { sha256 } from "./sha.js";
 
-export type Modo = 'exacto' | 'lineas' | 'numeros';
-export const MODOS: readonly Modo[] = ['exacto', 'lineas', 'numeros'];
+export type Modo = "exacto" | "lineas" | "numeros";
+export const MODOS: readonly Modo[] = ["exacto", "lineas", "numeros"];
 
-export type Veredicto = 'ok' | 'distinto' | 'error' | 'tiempo' | 'entrada';
+export type Veredicto = "ok" | "distinto" | "error" | "tiempo" | "entrada";
 
 export interface Caso {
   nombre: string;
@@ -38,28 +38,34 @@ export interface ResultadoCaso {
 const TOLERANCIA = 1e-9;
 
 /** Python `str.rstrip()` sin argumentos: espacios en blanco de Unicode y los de control de ASCII. */
-const rstrip = (s: string) => s.replace(/[\s\x1c-\x1f\x85]+$/u, '');
+const rstrip = (s: string) => s.replace(/[\s\x1c-\x1f\x85]+$/u, "");
 
 /** Las líneas sin los espacios del final ni las líneas en blanco del final. */
 export function lineas(texto: string): string[] {
-  const ls = texto.replace(/\r\n/g, '\n').split('\n').map(rstrip);
+  const ls = texto.replace(/\r\n/g, "\n").split("\n").map(rstrip);
   while (ls.length && !ls[ls.length - 1]) ls.pop();
   return ls;
 }
 
 // Un literal que acepta `float()` de Python, sin inf ni nan (no son finitos y no cuentan como número).
 const DIGITOS = String.raw`\d(?:_?\d)*`;
-const FLOAT = new RegExp(String.raw`^[+-]?(?:${DIGITOS}(?:\.(?:${DIGITOS})?)?|\.${DIGITOS})(?:[eE][+-]?${DIGITOS})?$`);
+const FLOAT = new RegExp(
+  String.raw`^[+-]?(?:${DIGITOS}(?:\.(?:${DIGITOS})?)?|\.${DIGITOS})(?:[eE][+-]?${DIGITOS})?$`,
+);
 
 function numero(s: string): number | null {
   if (!FLOAT.test(s)) return null;
-  const x = Number(s.replace(/_/g, ''));
+  const x = Number(s.replace(/_/g, ""));
   return Number.isFinite(x) ? x : null;
 }
 
 /** `math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)`. */
 function cerca(a: number, b: number): boolean {
-  return a === b || Math.abs(a - b) <= Math.max(TOLERANCIA * Math.max(Math.abs(a), Math.abs(b)), 1e-12);
+  return (
+    a === b ||
+    Math.abs(a - b) <=
+      Math.max(TOLERANCIA * Math.max(Math.abs(a), Math.abs(b)), 1e-12)
+  );
 }
 
 function tokensIguales(a: string, b: string): boolean {
@@ -73,37 +79,53 @@ function tokensIguales(a: string, b: string): boolean {
 const partir = (s: string) => s.split(/[\s\x1c-\x1f\x85]+/u).filter(Boolean);
 
 /** ¿La salida obtenida coincide con la esperada en ese modo? */
-export function comparar(esperada: string, obtenida: string, modo: Modo = 'lineas'): boolean {
-  if (modo === 'exacto') return esperada === obtenida;
+export function comparar(
+  esperada: string,
+  obtenida: string,
+  modo: Modo = "lineas",
+): boolean {
+  if (modo === "exacto") return esperada === obtenida;
   const a = lineas(esperada);
   const b = lineas(obtenida);
   if (a.length !== b.length) return false;
-  if (modo === 'lineas') return a.every((l, i) => l === b[i]);
+  if (modo === "lineas") return a.every((l, i) => l === b[i]);
   return a.every((l, i) => {
     const ta = partir(l);
     const tb = partir(b[i]!);
-    return ta.length === tb.length && ta.every((t, k) => tokensIguales(t, tb[k]!));
+    return (
+      ta.length === tb.length && ta.every((t, k) => tokensIguales(t, tb[k]!))
+    );
   });
 }
 
 /** Las líneas de la entrada de un caso, como las lee `input()`. */
 export function lineasEntrada(entrada: string): string[] {
-  const ls = entrada.replace(/\r\n/g, '\n').split('\n');
-  if (ls[ls.length - 1] === '') ls.pop();
+  const ls = entrada.replace(/\r\n/g, "\n").split("\n");
+  if (ls[ls.length - 1] === "") ls.pop();
   return ls;
 }
 
 /** El veredicto de una corrida que terminó (`tiempo` lo decide quien la cortó). */
-export function veredicto(caso: Caso, corrida: CasoCorrida, modo: Modo): Veredicto {
-  if (corrida.veredicto !== 'ok') return corrida.veredicto;
-  return comparar(caso.salida, corrida.salida, modo) ? 'ok' : 'distinto';
+export function veredicto(
+  caso: Caso,
+  corrida: CasoCorrida,
+  modo: Modo,
+): Veredicto {
+  if (corrida.veredicto !== "ok") return corrida.veredicto;
+  return comparar(caso.salida, corrida.salida, modo) ? "ok" : "distinto";
 }
 
 /** El veredicto de una corrida, también para un caso de verificación (por huella). */
-export async function veredictoDe(caso: Caso, corrida: CasoCorrida, modo: Modo): Promise<Veredicto> {
+export async function veredictoDe(
+  caso: Caso,
+  corrida: CasoCorrida,
+  modo: Modo,
+): Promise<Veredicto> {
   if (caso.huella === undefined) return veredicto(caso, corrida, modo);
-  if (corrida.veredicto !== 'ok') return corrida.veredicto;
-  return (await huella(corrida.salida, modo)) === caso.huella ? 'ok' : 'distinto';
+  if (corrida.veredicto !== "ok") return corrida.veredicto;
+  return (await huella(corrida.salida, modo)) === caso.huella
+    ? "ok"
+    : "distinto";
 }
 
 // ------------------------------------------------------------------ huellas (deckard-python §3.4)
@@ -113,36 +135,40 @@ const REPR = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/;
 
 /** El número con 9 cifras significativas, mitad al par sobre los dígitos de `String()` (los de `repr()` de Python). */
 export function redondeado(x: number): string {
-  if (Math.abs(x) < 1e-12) return '0';
+  if (Math.abs(x) < 1e-12) return "0";
   const m = REPR.exec(String(x));
   if (!m) throw new Error(`número inesperado: ${x}`);
   const signo = m[1]!;
   const entero = m[2]!;
-  let digitos = entero + (m[3] ?? '');
+  let digitos = entero + (m[3] ?? "");
   let exp = Number(m[4] ?? 0) + entero.length; // valor = 0.digitos × 10^exp
-  const sinCeros = digitos.replace(/^0+/, '');
+  const sinCeros = digitos.replace(/^0+/, "");
   exp -= digitos.length - sinCeros.length;
-  digitos = sinCeros.replace(/0+$/, '') || '0';
+  digitos = sinCeros.replace(/0+$/, "") || "0";
   if (digitos.length > CIFRAS) {
     const resto = digitos.slice(CIFRAS);
     digitos = digitos.slice(0, CIFRAS);
-    const mitad = '5' + '0'.repeat(resto.length - 1);
-    if (resto > mitad || (resto === mitad && Number(digitos[CIFRAS - 1]) % 2 === 1)) {
+    const mitad = "5" + "0".repeat(resto.length - 1);
+    if (
+      resto > mitad ||
+      (resto === mitad && Number(digitos[CIFRAS - 1]) % 2 === 1)
+    ) {
       const n = String(BigInt(digitos) + 1n);
       if (n.length > CIFRAS) exp += 1;
       digitos = n.slice(0, CIFRAS);
     }
-    digitos = digitos.replace(/0+$/, '') || '0';
+    digitos = digitos.replace(/0+$/, "") || "0";
   }
-  const mantisa = digitos[0]! + (digitos.length > 1 ? '.' + digitos.slice(1) : '');
+  const mantisa =
+    digitos[0]! + (digitos.length > 1 ? "." + digitos.slice(1) : "");
   return `${signo}${mantisa}e${exp - 1}`;
 }
 
 /** La salida como la compara el modo, en una sola cadena (para la huella). */
 export function normalizar(salida: string, modo: Modo): string {
-  if (modo === 'exacto') return salida;
+  if (modo === "exacto") return salida;
   const ls = lineas(salida);
-  if (modo === 'lineas') return ls.join('\n');
+  if (modo === "lineas") return ls.join("\n");
   return ls
     .map((l) =>
       partir(l)
@@ -150,9 +176,9 @@ export function normalizar(salida: string, modo: Modo): string {
           const x = numero(t);
           return x === null ? t : redondeado(x);
         })
-        .join(' '),
+        .join(" "),
     )
-    .join('\n');
+    .join("\n");
 }
 
 /** sha256 de la salida normalizada: `huella()` de `deckard_python/comparar.py`. */
@@ -161,17 +187,19 @@ export function huella(salida: string, modo: Modo): Promise<string> {
 }
 
 export const TEXTO_VEREDICTO: Record<Veredicto, string> = {
-  ok: 'bien',
-  distinto: 'salida distinta',
-  error: 'error',
-  tiempo: 'se pasó del tiempo',
-  entrada: 'pidió más datos de los que hay',
+  ok: "bien",
+  distinto: "salida distinta",
+  error: "error",
+  tiempo: "se pasó del tiempo",
+  entrada: "pidió más datos de los que hay",
 };
 
 /** base64 → texto UTF-8; null si no es base64 válido. */
 function deBase64(b64: string): string | null {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    return new TextDecoder("utf-8", { fatal: true }).decode(
+      Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
+    );
   } catch {
     return null;
   }
@@ -181,26 +209,49 @@ function deBase64(b64: string): string | null {
  * Los casos de una ficha `<id>.json` (deckard: `comparar`, `casos` y `verificacion`).
  * Descarta lo que no encaja. Los de verificación van después de los públicos.
  */
-export function casosDeFicha(json: unknown): { comparar: Modo; casos: Caso[] } | null {
-  if (!json || typeof json !== 'object') return null;
+export function casosDeFicha(
+  json: unknown,
+): { comparar: Modo; casos: Caso[] } | null {
+  if (!json || typeof json !== "object") return null;
   const o = json as Record<string, unknown>;
   if (!Array.isArray(o.casos) && !Array.isArray(o.verificacion)) return null;
   const casos: Caso[] = [];
   for (const c of (Array.isArray(o.casos) ? o.casos : []).slice(0, 200)) {
-    if (!c || typeof c !== 'object') continue;
+    if (!c || typeof c !== "object") continue;
     const x = c as Record<string, unknown>;
-    if (typeof x.nombre === 'string' && typeof x.entrada === 'string' && typeof x.salida === 'string')
-      casos.push({ nombre: x.nombre.slice(0, 200), entrada: x.entrada, salida: x.salida });
+    if (
+      typeof x.nombre === "string" &&
+      typeof x.entrada === "string" &&
+      typeof x.salida === "string"
+    )
+      casos.push({
+        nombre: x.nombre.slice(0, 200),
+        entrada: x.entrada,
+        salida: x.salida,
+      });
   }
   if (Array.isArray(o.verificacion)) {
     for (const c of o.verificacion.slice(0, 200)) {
-      if (!c || typeof c !== 'object') continue;
+      if (!c || typeof c !== "object") continue;
       const x = c as Record<string, unknown>;
-      const entrada = typeof x.entrada_b64 === 'string' ? deBase64(x.entrada_b64) : null;
-      if (typeof x.nombre === 'string' && entrada !== null && typeof x.huella === 'string' && /^[0-9a-f]{64}$/.test(x.huella))
-        casos.push({ nombre: x.nombre.slice(0, 200), entrada, salida: '', huella: x.huella });
+      const entrada =
+        typeof x.entrada_b64 === "string" ? deBase64(x.entrada_b64) : null;
+      if (
+        typeof x.nombre === "string" &&
+        entrada !== null &&
+        typeof x.huella === "string" &&
+        /^[0-9a-f]{64}$/.test(x.huella)
+      )
+        casos.push({
+          nombre: x.nombre.slice(0, 200),
+          entrada,
+          salida: "",
+          huella: x.huella,
+        });
     }
   }
-  const modo = MODOS.includes(o.comparar as Modo) ? (o.comparar as Modo) : 'lineas';
+  const modo = MODOS.includes(o.comparar as Modo)
+    ? (o.comparar as Modo)
+    : "lineas";
   return { comparar: modo, casos };
 }

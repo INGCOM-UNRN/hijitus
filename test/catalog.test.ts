@@ -77,6 +77,9 @@ describe('catálogo de un banco de deckard', () => {
     expect(estado(null, 'x')).toBe('nuevo');
     expect(estado('x', 'x')).toBe('nuevo');
     expect(estado('y', 'x')).toBe('empezado');
+    expect(estado('y', 'x', true)).toBe('bien');
+    expect(estado('y', 'x', true, true)).toBe('entregado');
+    expect(estado('x', 'x', true, true)).toBe('nuevo');
     expect(starterFromFicha({ archivos_starter: { 'starter.py': 'n = ___\n' } })).toBe('n = ___\n');
     expect(starterFromFicha({ archivos_starter: null })).toBe('');
   });
