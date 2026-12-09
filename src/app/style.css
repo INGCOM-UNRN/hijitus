@@ -1545,3 +1545,31 @@ body.dock-resizing-col * {
 .guia-entregada {
   color: var(--muted);
 }
+
+/* Cerrar la pestaña de un archivo: el × es parte de la pestaña (generado con CSS, fuera del texto). */
+.ftab-close {
+  display: inline-block;
+  width: 1.1em;
+  margin-left: 0.4rem;
+  margin-right: -0.4rem;
+  border-radius: 3px;
+  text-align: center;
+  color: var(--muted);
+  visibility: hidden;
+}
+.ftab-close::before {
+  content: '×';
+}
+.ftab[aria-selected='true'] .ftab-close,
+.ftab:hover .ftab-close,
+.ftab:focus-visible .ftab-close {
+  visibility: visible;
+}
+.ftab-close:hover {
+  background: var(--button-hover);
+  color: var(--fg);
+}
+.efile.cerrado {
+  color: var(--muted);
+  font-style: italic;
+}

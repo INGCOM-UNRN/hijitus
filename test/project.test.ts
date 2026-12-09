@@ -2,6 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import {
   addFile,
+  closeTab,
+  openFiles,
+  reopenTab,
   copyName,
   exerciseFileName,
   fileNameError,
@@ -140,5 +143,31 @@ print(json.dumps({i.filename: [z.read(i).decode(), i.compress_type, list(i.date_
     expect(files['largo.py']![0]).toBe(largo);
     expect(files['largo.py']![1]).toBe(8); // deflate
     expect(files['vacio.py']).toEqual(['', 0, expect.any(Array)]);
+  });
+
+  it('cerrar la pestaña de un archivo no lo borra; la última no se cierra', () => {
+    let ws = legacyWorkspace(1);
+    const b = addFile(ws, 'b.py');
+    const c = addFile(b.ws, 'c.py');
+    ws = { ...c.ws, activo: b.file.clave };
+    const cerrado = closeTab(ws, b.file.clave)!;
+    expect(cerrado.archivos).toHaveLength(3);
+    expect(cerrado.cerrados).toEqual([b.file.clave]);
+    expect(cerrado.activo).toBe(c.file.clave); // el de la derecha
+    expect(openFiles(cerrado).map((f) => f.nombre)).toEqual(['programa.py', 'c.py']);
+    expect(neighbor(cerrado, c.file.clave, 1).nombre).toBe('programa.py');
+    expect(isWorkspace(cerrado)).toBe(true);
+    expect(closeTab(cerrado, b.file.clave)).toBeNull(); // ya cerrada
+    const una = closeTab(cerrado, c.file.clave)!;
+    expect(una.activo).toBe(LEGACY_KEY);
+    expect(closeTab(una, LEGACY_KEY)).toBeNull(); // la última abierta
+    // Reabrir, y borrar un archivo cerrado.
+    expect(openFiles(reopenTab(una, b.file.clave)).map((f) => f.nombre)).toEqual(['programa.py', 'b.py']);
+    expect(reopenTab(reopenTab(una, b.file.clave), c.file.clave).cerrados).toBeUndefined();
+    expect(removeFile(una, b.file.clave).cerrados).toEqual([c.file.clave]);
+    // Borrar el activo cuando los demás están cerrados: el siguiente se reabre.
+    const solo = removeFile(una, LEGACY_KEY);
+    expect(openFiles(solo)).toHaveLength(1);
+    expect(solo.cerrados).toEqual([solo.archivos.find((f) => f.clave !== solo.activo)!.clave]);
   });
 });

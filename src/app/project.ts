@@ -52,6 +52,8 @@ export interface Workspace {
   banco?: { id: string; raiz: string };
   /** La guía que el proyecto sigue (§4.1). */
   guia?: { id: string; nombre: string };
+  /** Archivos con la pestaña cerrada: siguen en el proyecto y se reabren desde el panel de archivos. */
+  cerrados?: string[];
   /** La última entrega de la guía (§6): cuándo, y el sha256 del código de cada ejercicio. */
   entrega?: { fecha: number; sha256: Record<string, string> };
 }
@@ -185,8 +187,41 @@ export function removeFile(ws: Workspace, clave: string): Workspace {
   const i = ws.archivos.findIndex((f) => f.clave === clave);
   if (i < 0) return ws;
   const archivos = ws.archivos.filter((f) => f.clave !== clave);
-  const activo = ws.activo === clave ? archivos[Math.min(i, archivos.length - 1)]!.clave : ws.activo;
-  return { ...ws, archivos, activo };
+  const rest = withClosed(ws, (ws.cerrados ?? []).filter((c) => c !== clave));
+  // El activo pasa al de al lado entre los abiertos (si no queda ninguno abierto, al de al lado y se reabre).
+  const j = Math.max(0, openFiles(ws).findIndex((f) => f.clave === clave));
+  const open = openFiles({ ...rest, archivos });
+  const activo = ws.activo === clave ? (open[Math.min(j, open.length - 1)] ?? archivos[Math.min(i, archivos.length - 1)]!).clave : ws.activo;
+  return reopenTab({ ...rest, archivos, activo }, activo);
+}
+
+function withClosed(ws: Workspace, cerrados: string[]): Workspace {
+  const { cerrados: _omit, ...rest } = ws;
+  return cerrados.length ? { ...rest, cerrados } : rest;
+}
+
+/** Los archivos con pestaña, en orden (los cerrados siguen en el proyecto). */
+export function openFiles(ws: Workspace): FileEntry[] {
+  const c = new Set(ws.cerrados ?? []);
+  return ws.archivos.filter((f) => !c.has(f.clave));
+}
+
+/**
+ * Cierra la pestaña de un archivo (no lo borra). Si era el activo, pasa al de
+ * al lado. null si no se puede: es la última pestaña abierta o ya está cerrada.
+ */
+export function closeTab(ws: Workspace, clave: string): Workspace | null {
+  const open = openFiles(ws);
+  const i = open.findIndex((f) => f.clave === clave);
+  if (i < 0 || open.length <= 1) return null;
+  const activo = ws.activo === clave ? (open[i + 1] ?? open[i - 1]!).clave : ws.activo;
+  return { ...withClosed(ws, [...(ws.cerrados ?? []), clave]), activo };
+}
+
+/** Vuelve a abrir la pestaña de un archivo cerrado. */
+export function reopenTab(ws: Workspace, clave: string): Workspace {
+  if (!ws.cerrados?.includes(clave)) return ws;
+  return withClosed(ws, ws.cerrados.filter((c) => c !== clave));
 }
 
 /** Nombre para la copia de `nombre`: `x-copia.py`, `x-copia-2.py`… */
@@ -196,9 +231,10 @@ export function copyName(nombre: string, ws: Workspace): string {
 
 /** Vecino de `clave` hacia `dir` (+1 / -1), circular. */
 export function neighbor(ws: Workspace, clave: string, dir: 1 | -1): FileEntry {
-  const i = ws.archivos.findIndex((f) => f.clave === clave);
-  const n = ws.archivos.length;
-  return ws.archivos[(((i < 0 ? 0 : i) + dir) % n + n) % n]!;
+  const open = openFiles(ws);
+  const i = open.findIndex((f) => f.clave === clave);
+  const n = open.length;
+  return open[(((i < 0 ? 0 : i) + dir) % n + n) % n]!;
 }
 
 /** Valida lo que viene de IndexedDB: un registro dañado no debe romper el arranque. */
@@ -214,6 +250,7 @@ export function isWorkspace(v: unknown): v is Workspace {
     w.archivos.length > 0 &&
     (w.banco === undefined || (typeof (w.banco as { id?: unknown }).id === 'string' && typeof (w.banco as { raiz?: unknown }).raiz === 'string')) &&
     (w.guia === undefined || (typeof (w.guia as { id?: unknown }).id === 'string' && typeof (w.guia as { nombre?: unknown }).nombre === 'string')) &&
+    (w.cerrados === undefined || (Array.isArray(w.cerrados) && w.cerrados.every((c) => typeof c === 'string'))) &&
     (w.entrega === undefined ||
       (!!w.entrega &&
         typeof (w.entrega as { fecha?: unknown }).fecha === 'number' &&

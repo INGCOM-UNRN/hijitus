@@ -70,8 +70,11 @@ import {
   guideWorkspace,
   legacyWorkspace,
   LEGACY_KEY,
+  closeTab,
   neighbor,
   newKey,
+  openFiles,
+  reopenTab,
   newWorkspace,
   practiceId,
   practiceWorkspace,
@@ -2144,6 +2147,7 @@ const menus: Menu[] = [
       { label: 'Nuevo archivo…', shortcut: 'Ctrl+Alt+N', action: () => void newFile(), enabled: () => !busy() },
       { label: 'Abrir .py…', shortcut: 'Ctrl+O', action: () => openInput.click(), enabled: () => !busy() },
       { label: 'Renombrar archivo…', shortcut: 'F2', action: () => void renameActive(), enabled: () => !busy() },
+      { label: 'Cerrar la pestaña', action: () => void closeFileTab(), enabled: () => !busy() && openFiles(workspace).length > 1 },
       { label: 'Duplicar archivo', action: () => void duplicateActive(), enabled: () => !busy() },
       {
         label: 'Volver al código inicial',
@@ -2353,10 +2357,30 @@ async function activate(clave: string): Promise<boolean> {
   saveLayoutNow();
   stash();
   shownKey = '';
-  workspace = { ...workspace, activo: clave };
+  workspace = reopenTab({ ...workspace, activo: clave }, clave);
   persistWorkspace();
   await loadActive(++switchToken);
   return true;
+}
+
+/** Cierra la pestaña del archivo (sigue en el proyecto). La última pestaña abierta no se cierra. */
+async function closeFileTab(clave = workspace.activo): Promise<void> {
+  const next = closeTab(workspace, clave);
+  if (!next) return;
+  if (next.activo === workspace.activo) {
+    workspace = next;
+    persistWorkspace();
+    renderTabs();
+    return;
+  }
+  if (!canSwitch()) return;
+  await saveNow();
+  saveLayoutNow();
+  stash();
+  shownKey = '';
+  workspace = next;
+  persistWorkspace();
+  await loadActive(++switchToken);
 }
 
 /** Agrega un archivo al proyecto con `text` y lo abre. */
@@ -2537,7 +2561,8 @@ document.getElementById('file-new')!.addEventListener('click', () => void newFil
 /** Pestañas de archivos (patrón `tablist` de ARIA, activación manual). */
 function renderTabs() {
   const locked = busy();
-  const tabs = workspace.archivos.map((f, i) => {
+  const open = openFiles(workspace);
+  const tabs = open.map((f, i) => {
     const t = document.createElement('button');
     t.type = 'button';
     t.className = 'ftab';
@@ -2549,6 +2574,14 @@ function renderTabs() {
     t.tabIndex = sel ? 0 : -1;
     t.textContent = f.nombre;
     t.dataset.clave = f.clave;
+    // El × es parte de la pestaña (no otro botón dentro de un tab): con el teclado se cierra con Archivo › Cerrar la pestaña.
+    if (open.length > 1 && !(locked && sel)) {
+      const x = document.createElement('span');
+      x.className = 'ftab-close';
+      x.setAttribute('aria-hidden', 'true');
+      x.title = `Cerrar la pestaña de ${f.nombre} (sigue en el proyecto)`;
+      t.append(x);
+    }
     if (sel && locked) t.classList.add('running');
     if (locked && !sel) {
       t.setAttribute('aria-disabled', 'true');
@@ -2603,6 +2636,8 @@ function renderExplorer() {
       const sel = f.clave === workspace.activo;
       if (sel) b.setAttribute('aria-current', 'true');
       if (locked && !sel) b.setAttribute('aria-disabled', 'true');
+      // Sin pestaña: el clic la vuelve a abrir.
+      if (workspace.cerrados?.includes(f.clave)) b.classList.add('cerrado');
       b.title = f.ejercicio ? `${f.nombre}: ejercicio ${f.ejercicio.id} (${f.ejercicio.banco})` : `${f.nombre} (doble clic o F2: renombrar; Supr: eliminar)`;
       li.append(b);
       return li;
@@ -2645,7 +2680,14 @@ document.getElementById('explorer-new-project')!.addEventListener('click', () =>
 const tabOf = (e: Event) => (e.target as HTMLElement).closest<HTMLButtonElement>('.ftab');
 tabsEl.addEventListener('click', (e) => {
   const t = tabOf(e);
-  if (t?.dataset.clave) void activate(t.dataset.clave);
+  if (!t?.dataset.clave) return;
+  if ((e.target as Element).closest('.ftab-close')) void closeFileTab(t.dataset.clave);
+  else void activate(t.dataset.clave);
+});
+// Clic del medio: cierra la pestaña, como en los navegadores.
+tabsEl.addEventListener('auxclick', (e) => {
+  const t = tabOf(e);
+  if (e.button === 1 && t?.dataset.clave) void closeFileTab(t.dataset.clave);
 });
 tabsEl.addEventListener('dblclick', (e) => {
   const t = tabOf(e);

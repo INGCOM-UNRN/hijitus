@@ -245,6 +245,40 @@ describe('proyectos con varios archivos', () => {
     expect(await page.locator('#explorer').isVisible()).toBe(true);
     expect(errors).toEqual([]);
   });
+
+  it('cerrar la pestaña del archivo abierto: sigue en el proyecto y se reabre desde el panel', async () => {
+    await page.click('#file-new');
+    await page.locator('#ask-dialog[open] #ask-field').waitFor();
+    await page.fill('#ask-field', 'otro.py');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'otro.py');
+    await synced();
+    await setText('x = 1\n');
+    // Con una sola pestaña no hay ×; con dos, la activa lo muestra.
+    expect(await page.locator('#file-tabs .ftab-close').count()).toBe(2);
+    await page.click('#file-tabs [aria-selected="true"] .ftab-close');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'programa.py');
+    await synced();
+    expect(await tabs()).toEqual(['programa.py']);
+    expect(await page.locator('#file-tabs .ftab-close').count()).toBe(0);
+    // En el panel sigue, marcado como cerrado; el clic la vuelve a abrir con su código.
+    expect(await page.locator('#explorer-files .efile.cerrado').innerText()).toBe('otro.py');
+    await page.click('#explorer-files .efile:text-is("otro.py")');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'otro.py');
+    await synced();
+    expect(await text()).toBe('x = 1\n');
+    expect(await tabs()).toEqual(['programa.py', 'otro.py']);
+    // Archivo › Cerrar la pestaña, y se recuerda al recargar.
+    await page.click('#menubar >> text="Archivo"');
+    await page.click('[role="menu"]:visible >> text=Cerrar la pestaña');
+    await page.waitForFunction(() => document.querySelectorAll('#file-tabs [role="tab"]').length === 1);
+    await page.waitForTimeout(2600);
+    await page.reload();
+    await synced();
+    expect(await tabs()).toEqual(['programa.py']);
+    expect(await page.locator('#explorer-files .efile').allInnerTexts()).toEqual(['programa.py', 'otro.py']);
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('migración', () => {
