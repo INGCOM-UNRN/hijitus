@@ -32,7 +32,7 @@ import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { Storage } from './storage.js';
 import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
-import { Runner, type RunState } from './run.js';
+import { MODE_C_HINT, Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { renderMarkdown, safeHref, splitFrontMatter } from './markdown.js';
 import { consignaAddress, fetchConsigna, fetchText, MAX_DECODED, readShareHash, shareHash } from './share.js';
@@ -1008,6 +1008,8 @@ function onRunState(s: RunState) {
   if (env === 'C') buttons.debug.disabled = true;
   renderTabs();
   modeLabel.textContent = s === 'unavailable' ? 'Ejecución no disponible' : s === 'loading' ? 'Cargando Python…' : env ? MODE_TEXT[env] : '';
+  if (env === 'C') modeLabel.title = MODE_C_HINT;
+  else modeLabel.removeAttribute('title');
   // Embebido en un LMS sin Modo A: se ofrece abrir en pestaña nueva (§3.2).
   if (env && env !== 'A' && window.top !== window) {
     const a = document.createElement('a');

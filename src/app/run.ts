@@ -20,6 +20,16 @@ import { lineasEntrada, veredictoDe, type Caso, type Modo, type ResultadoCaso } 
 import { breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
 import { renderMemory } from './memory.js';
 
+/** `localStorage`: el alumno prendió la entrada precargada. */
+const PRELOAD_KEY = 'hijitus-precargada';
+/**
+ * Modo C (§3.2): en un hosting estático, pasa cuando el Service Worker todavía no controlaba la
+ * página (la primera visita). Al recargar, la página queda aislada y corre en el Modo A.
+ */
+export const MODE_C_HINT =
+  'En el Modo C, la entrada de input() se escribe antes de ejecutar y no hay paso a paso. ' +
+  'Recargá la página (Ctrl+R) para pasar al Modo A, con entrada interactiva y depuración.';
+
 type FinishedEvent = Extract<Parameters<Parameters<Runtime['on']>[0]>[0], { type: 'finished' }>;
 
 /** Líneas que conserva la consola (§4.9). */
@@ -68,6 +78,9 @@ export class Runner {
   private readonly inputRow: HTMLElement;
   private readonly inputField: HTMLInputElement;
   private readonly preload: HTMLTextAreaElement;
+  private readonly preloadToggle: HTMLButtonElement;
+  /** El alumno prendió la entrada precargada (fuera del Modo C, donde siempre rige). */
+  private preloadOn = false;
   private rt: Runtime | null = null;
   // Terminal `>>>` (REPL): corre en el mismo Worker que el programa.
   private readonly replInput: HTMLInputElement;
@@ -120,6 +133,17 @@ export class Runner {
     this.replPrompt = document.getElementById('repl-prompt')!;
     this.replInput.addEventListener('keydown', (e) => this.onReplKey(e));
     document.getElementById('console-clear')!.addEventListener('click', () => this.clearConsole());
+    // Entrada precargada: en el Modo C es la única forma de dar entrada; en los demás, a pedido.
+    this.preloadToggle = document.getElementById('preload-toggle') as HTMLButtonElement;
+    this.preloadOn = localStorage.getItem(PRELOAD_KEY) === '1';
+    this.preloadToggle.addEventListener('click', () => {
+      if (this.rt?.env === 'C') return;
+      this.preloadOn = !this.preloadOn;
+      localStorage.setItem(PRELOAD_KEY, this.preloadOn ? '1' : '0');
+      this.updatePreload();
+      if (this.preloadOn) this.preload.focus();
+    });
+    this.updatePreload();
     this.state = 'loading';
     d.onState(this.state);
     void d.runtime.then((rt) => {
@@ -144,7 +168,7 @@ export class Runner {
           this.pythonVersion = info.python;
           // Modo C: la entrada se escribe antes de ejecutar (§3.2). En un iframe
           // aislado el modo se conoce recién ahora.
-          document.getElementById('preload-row')!.hidden = rt.env !== 'C';
+          this.updatePreload();
           this.set('idle');
         },
         (err: unknown) => {
@@ -349,9 +373,25 @@ export class Runner {
     this.drewThisRun = false;
     this.lock(true);
     this.set('running');
-    const inputs = this.rt.env === 'C' ? this.preload.value.split('\n') : undefined;
+    const inputs = this.usesPreload() ? this.preload.value.split('\n') : undefined;
     if (inputs && inputs[inputs.length - 1] === '') inputs.pop();
     this.rt.start(this.frozenText, mode, breakpointLines(this.d.view.state), undefined, inputs);
+  }
+
+  /** ¿`input()` lee de la entrada precargada? En el Modo C siempre. */
+  private usesPreload(): boolean {
+    return this.rt?.env === 'C' || this.preloadOn;
+  }
+
+  private updatePreload() {
+    const forced = this.rt?.env === 'C';
+    const on = this.usesPreload();
+    this.preloadToggle.setAttribute('aria-pressed', String(on));
+    // aria-disabled y no disabled: un botón deshabilitado no muestra su tooltip en todos los navegadores.
+    if (forced) this.preloadToggle.setAttribute('aria-disabled', 'true');
+    else this.preloadToggle.removeAttribute('aria-disabled');
+    this.preloadToggle.title = forced ? MODE_C_HINT : 'Escribir antes de ejecutar las líneas que va a leer input()';
+    document.getElementById('preload-row')!.hidden = !on;
   }
 
   /** Cambios al texto (desde cualquiera de las dos vistas) durante una sesión. */

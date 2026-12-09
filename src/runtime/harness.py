@@ -511,9 +511,9 @@ def _input(prompt=""):
     if text is None:
         raise Detenido()
     if text == EOF_MARK:
-        # Modo C: se agotaron las líneas precargadas (§3.2).
+        # Entrada precargada (Modo C, o pedida desde la terminal): se agotaron las líneas (§3.2).
         sys.stdout.write("\n")
-        raise EOFError("no quedan líneas de entrada precargadas (en este modo, la entrada se escribe antes de ejecutar)")
+        raise EOFError("no quedan líneas de entrada precargadas (la entrada se escribe antes de ejecutar)")
     return text
 
 

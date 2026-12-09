@@ -39,6 +39,8 @@ let waitSeq = 0;
 let preloaded: string[] = [];
 /** La ejecución en curso es de Probar casos. */
 let casos = false;
+/** La ejecución trae entrada precargada (Modo C, Probar casos o pedida desde la terminal). */
+let withPreloaded = false;
 
 const post = (m: FromWorker) => self.postMessage(m);
 
@@ -211,8 +213,8 @@ const hostModule = {
   read_input(prompt: string): string | undefined | Promise<string | undefined> {
     flush();
     if (interrupt[0] === 2) return undefined;
-    // Modo C y Probar casos: la entrada está precargada (§3.2, §4.4).
-    if (env === 'C' || casos) return preloaded.length ? preloaded.shift()! : EOF_MARK;
+    // Modo C, Probar casos o pedida desde la terminal: la entrada está precargada (§3.2, §4.4).
+    if (env === 'C' || casos || withPreloaded) return preloaded.length ? preloaded.shift()! : EOF_MARK;
     if (env === 'A') Atomics.store(ctrl, CTRL.FLAG, 0);
     const seq = nextSeq();
     post({ type: 'input_request', seq, prompt });
@@ -272,6 +274,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       bpsSeen = -1;
       newBreakpoints = undefined;
       preloaded = [...(m.inputs ?? [])];
+      withPreloaded = m.inputs !== undefined;
       casos = m.mode === 'casos';
       const harness = py.pyimport('_hijitus');
       const args = [m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits)] as const;

@@ -271,6 +271,7 @@ main {
 #console .panel-bar .spacer {
   flex: 1;
 }
+#preload-toggle,
 #console-clear {
   font: inherit;
   padding: 0.05rem 0.5rem;
@@ -280,8 +281,20 @@ main {
   color: #e6e6e6;
   cursor: pointer;
 }
+#preload-toggle {
+  margin-right: 0.4rem;
+}
+#preload-toggle:hover:not([aria-disabled='true']),
 #console-clear:hover {
   background: #2c323b;
+}
+#preload-toggle[aria-pressed='true'] {
+  background: #2c3e55;
+  border-color: #5b8bd0;
+}
+#preload-toggle[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.75;
 }
 #console-out .prompt {
   color: #9aa4b2;

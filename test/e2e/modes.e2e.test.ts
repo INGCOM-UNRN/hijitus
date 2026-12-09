@@ -177,6 +177,36 @@ describe('Modo B: XHR síncrono por Service Worker', () => {
     console.log(`Modo B, Stop corriendo (terminate): ${Date.now() - t0} ms`);
     expect(errors).toEqual([]);
   });
+
+  it('el botón Entrada precargada la activa también con input() interactivo', async () => {
+    const toggle = page.locator('#preload-toggle');
+    expect(await toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(await page.locator('#preload-row').isVisible()).toBe(false);
+    await setText(page, 'a = input("a: ")\nb = input("b: ")\nprint(a + b)\n');
+    await page.waitForTimeout(400);
+    await toggle.click();
+    expect(await toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('preload');
+    await page.fill('#preload', 'uno\ndos\n');
+    await page.click('#btn-run');
+    await state(page, 'idle');
+    expect(await page.locator('#console-out').innerText()).toBe('a: b: unodos\n');
+    expect(await page.locator('#console-input').isHidden()).toBe(true);
+
+    // Se recuerda al recargar; apagado, input() vuelve a preguntar en la terminal.
+    await page.reload();
+    await state(page, 'idle', 60_000);
+    expect(await page.locator('#preload-toggle').getAttribute('aria-pressed')).toBe('true');
+    await page.click('#preload-toggle');
+    expect(await page.locator('#preload-row').isVisible()).toBe(false);
+    await setText(page, 'a = input("a: ")\nprint(a)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-run');
+    await page.locator('#console-input input').waitFor({ state: 'visible' });
+    await page.click('#btn-stop');
+    await state(page, 'idle');
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('Modo C: sin Service Worker', () => {
@@ -192,6 +222,14 @@ describe('Modo C: sin Service Worker', () => {
     expect(await page.evaluate(() => (window as any).__hijitus.runner().env)).toBe('C');
     expect(await page.locator('#btn-debug').isDisabled()).toBe(true);
     expect(await page.locator('#preload-row').isVisible()).toBe(true);
+    // En este modo es la única forma de dar entrada: el botón queda prendido y no se apaga.
+    expect(await page.locator('#preload-toggle').getAttribute('aria-pressed')).toBe('true');
+    // Sin `disabled`, para que el tooltip se vea: pide recargar para pasar al Modo A.
+    expect(await page.locator('#preload-toggle').getAttribute('aria-disabled')).toBe('true');
+    expect(await page.locator('#preload-toggle').getAttribute('title')).toContain('Recargá la página');
+    expect(await page.locator('#run-mode').getAttribute('title')).toContain('Modo A');
+    await page.locator('#preload-toggle').dispatchEvent('click'); // Playwright no hace clic con aria-disabled
+    expect(await page.locator('#preload-toggle').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('la entrada precargada alimenta input(); si se agota, EOFError en español', async () => {
