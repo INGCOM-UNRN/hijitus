@@ -28,7 +28,7 @@ Ya funciona:
 - **Borradores**: un bloque de valor suelto o una pila deshabilitada van al texto como líneas `# [borrador] …`. Así todo estado del lienzo tiene un `.py` válido.
 
 - **Interfaz estilo IDE**: con el logo de la carrera (Ingeniería en Computación) a la izquierda de la barra de menús y la de herramientas; barra de menús (Archivo, Editar, Ver, Ejecutar, Ayuda), navegable con el teclado, y barra de herramientas con botones de ícono. Ayuda › Atajos de teclado lista todos los atajos.
-- **Paneles reorganizables**: el código, los bloques, la terminal, la consigna, las pruebas, las variables y el lienzo son paneles. Se arrastran por su pestaña para superponerlos con otro, ponerlos al lado o llevarlos a un borde. Con el teclado, Alt+Mayús+flecha mueve el panel. Los divisores cambian el tamaño, la disposición se recuerda, y Ver › Restablecer los paneles vuelve a la de siempre.
+- **Paneles reorganizables**: el código, los bloques, la terminal, la consigna, las pruebas, las variables y el lienzo son paneles. Se arrastran por su pestaña para superponerlos con otro, ponerlos al lado o llevarlos a un borde. Con el teclado, Alt+Mayús+flecha mueve el panel. Los divisores cambian el tamaño, la disposición se recuerda, y Ayuda › Restablecer los paneles (también en Ver) vuelve a la de siempre.
 - **Probar casos**: en un ejercicio del banco, corre los casos de la ficha y muestra la salida esperada al lado de la obtenida. Las pruebas de verificación dicen si pasa sin mostrar los datos.
 - **Terminal `>>>`**: una terminal interactiva de Python debajo de la salida, con historial (↑/↓) y bloques de varias líneas (`...`). Después de ejecutar el programa, ve sus variables y funciones, como IDLE.
 

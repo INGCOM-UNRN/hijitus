@@ -51,7 +51,18 @@ body {
 body {
   font-family: system-ui, sans-serif;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+/* Filas fijas: lo que Blockly y otros agregan al body no abre filas nuevas ni empuja la vista. */
+body > header {
+  grid-row: 1;
+}
+body > main {
+  grid-row: 2;
+}
+body > footer {
+  grid-row: 3;
 }
 /* ---------------------------------------------------------------- barra superior (estilo IDE) */
 .ide-top {

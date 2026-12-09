@@ -146,6 +146,10 @@ describe('ejercicios de un banco', () => {
     expect(await page.locator('#project-name').innerText()).toBe('Práctica — enunciados-python');
     // El código llegó por un enlace: se ejecuta aislado (§5).
     expect(await page.locator('#external').isVisible()).toBe(true);
+    // El aviso es una sola vez: «Entendido» lo cierra y sigue aislado.
+    await page.click('#external-ok');
+    expect(await page.locator('#external').isVisible()).toBe(false);
+    expect(await page.evaluate(() => (window as any).__hijitus.isExternal())).toBe(true);
     // La consigna: el front matter no se muestra; da los enlaces del ejercicio.
     expect(await page.locator('#tab-consigna').getAttribute('aria-selected')).toBe('true');
     expect(await page.locator('#consigna h2').innerText()).toBe('Par o impar');

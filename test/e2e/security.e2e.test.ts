@@ -124,14 +124,15 @@ describe('archivos externos en la interfaz', () => {
     await state('idle');
   });
 
-  it('la marca de externo se guarda con el proyecto; "Es mío" la quita', async () => {
+  it('la marca de externo se guarda con el proyecto; el aviso es solo al abrirlo; Ejecutar sin aislar la quita', async () => {
     await page.waitForTimeout(2600); // guardado automático
     await page.reload();
     await page.waitForFunction(() => (window as any).__hijitus?.isExternal?.() === true, null, { timeout: 30_000 });
-    expect(await page.locator('#external').isVisible()).toBe(true);
-    await page.click('#trust');
-    await page.waitForFunction(() => (window as any).__hijitus.isExternal() === false);
+    // Sigue aislado, pero el aviso ya se mostró al abrirlo: no vuelve.
     expect(await page.locator('#external').isVisible()).toBe(false);
+    await page.click('#menubar >> text="Ejecutar"');
+    await page.click('[role="menu"]:visible >> text=Ejecutar sin aislar');
+    await page.waitForFunction(() => (window as any).__hijitus.isExternal() === false);
     expect(errors).toEqual([]);
   });
 });

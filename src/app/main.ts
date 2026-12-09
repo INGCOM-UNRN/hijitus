@@ -1178,9 +1178,15 @@ watchdogSelect.addEventListener('change', () => {
 });
 void runtimePromise.then(applyWatchdog);
 
-async function setExternal(on: boolean, save = true) {
+/**
+ * Archivos externos recién abiertos: su aviso de aislamiento se muestra una
+ * sola vez, al abrirlos (no al cambiar de archivo ni al recargar).
+ */
+const pendingNotice = new Set<string>();
+
+async function setExternal(on: boolean, save = true, notice = false) {
   external = on;
-  externalBadge.hidden = !on;
+  externalBadge.hidden = !(on && notice);
   if (save) scheduleSave();
   if (!on) {
     const rt = await runtimePromise;
@@ -1203,6 +1209,10 @@ async function setExternal(on: boolean, save = true) {
 }
 
 document.getElementById('trust')!.addEventListener('click', () => void setExternal(false));
+document.getElementById('external-ok')!.addEventListener('click', () => {
+  externalBadge.hidden = true;
+  view.focus();
+});
 
 // ------------------------------------------------------------------ barra de menús y herramientas
 
@@ -1504,6 +1514,7 @@ async function openExercise(
       const file: FileEntry = { nombre: exerciseFileName(id), clave: newKey(), ejercicio: { banco, id, inicial: code, pistas: 0 } };
       fileStates.set(file.clave, EditorState.create({ doc: code, extensions: editorExtensions() }));
       fileMeta.set(file.clave, meta());
+      pendingNotice.add(file.clave);
       await openWorkspace(practiceWorkspace(banco, file, opts.raiz));
       scheduleSave();
       r.print(`(El ejercicio se abrió en «${file.nombre}», en el proyecto «${workspace.nombre}».)\n`, 'note');
@@ -1988,6 +1999,7 @@ async function openGuide(raiz: string, guiaId: string) {
   const file: FileEntry = { nombre: exerciseFileName(first.id), clave: newKey(), ejercicio: { banco: cat.banco, id: first.id, inicial: code, pistas: 0 } };
   fileStates.set(file.clave, EditorState.create({ doc: code, extensions: editorExtensions() }));
   fileMeta.set(file.clave, { external: true, consigna: md, consignaUrl: url });
+  pendingNotice.add(file.clave);
   await openWorkspace(guideWorkspace({ id: cat.banco, raiz: cat.raiz }, { id: g.id, nombre: g.nombre }, file));
   scheduleSave();
   r.showTab('guia');
@@ -2191,12 +2203,15 @@ const menus: Menu[] = [
       { label: 'Salir', shortcut: 'Shift+F11', ...viaButton(buttons.out) },
       'sep',
       { label: 'Terminar', shortcut: 'Shift+F5', ...viaButton(buttons.stop) },
+      'sep',
+      { label: 'Ejecutar sin aislar (el archivo es mío)', action: () => void setExternal(false), enabled: () => external && !busy() },
     ],
   },
   {
     label: 'Ayuda',
     items: [
       { label: 'Atajos de teclado', action: () => showHelp('Atajos de teclado', SHORTCUTS) },
+      { label: 'Restablecer los paneles', action: () => dock.reset() },
       {
         label: 'Acerca de hijitus',
         action: () =>
@@ -2302,7 +2317,7 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   // El tema pudo cambiar mientras el archivo no se veía.
   view.dispatch({ effects: editorTheme.reconfigure(theme === 'dark' ? accessibleDark : []) });
   resetSync();
-  void setExternal(meta.external, false);
+  void setExternal(meta.external, false, pendingNotice.delete(shownKey) && meta.external);
   setConsigna(meta.consigna, { save: false, url: meta.consignaUrl, show: opts.showConsigna === true });
   renderTabs();
   void refreshGuide();
@@ -2359,6 +2374,7 @@ async function createFile(nombre: string, text: string, meta: FileMeta, ejercici
   stash();
   fileStates.set(added.file.clave, EditorState.create({ doc: text, extensions: editorExtensions() }));
   fileMeta.set(added.file.clave, meta);
+  if (meta.external) pendingNotice.add(added.file.clave);
   shownKey = '';
   workspace = added.ws;
   persistWorkspace();

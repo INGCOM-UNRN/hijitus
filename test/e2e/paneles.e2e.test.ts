@@ -127,13 +127,13 @@ describe('paneles reorganizables', () => {
     });
   });
 
-  it('la disposición se recuerda al recargar, y Ver › Restablecer los paneles vuelve a la de siempre', async () => {
+  it('la disposición se recuerda al recargar, y Ayuda › Restablecer los paneles vuelve a la de siempre', async () => {
     const saved = await layout();
     await page.reload();
     await synced();
     expect(await layout()).toEqual(saved);
     expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Variables', 'Lienzo']);
-    await page.click('#menubar >> text="Ver"');
+    await page.click('#menubar >> text="Ayuda"');
     await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
     expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Consigna', 'Variables', 'Lienzo']]);
   });
