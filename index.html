@@ -112,7 +112,7 @@
         </button>
       </div>
     </header>
-    <main>
+    <main id="dock">
       <section id="text" aria-label="Código Python">
         <div class="file-bar">
           <button id="explorer-toggle" class="explorer-toggle" type="button" aria-controls="explorer" aria-pressed="true" title="Mostrar u ocultar los archivos del proyecto" aria-label="Archivos del proyecto">☰</button>
@@ -137,7 +137,6 @@
       <section id="blocks" aria-label="Bloques"></section>
       <section id="console" aria-label="Terminal">
         <div class="panel-bar">
-          <span class="panel-title">Terminal</span>
           <span class="spacer"></span>
           <button id="console-clear" type="button" title="Limpiar la terminal (Ctrl+L)">Limpiar</button>
         </div>
@@ -152,30 +151,25 @@
           <textarea id="preload" rows="3" spellcheck="false"></textarea>
         </div>
       </section>
+      <div id="guia-wrap"><div id="guia" class="guia"></div></div>
+      <div id="consigna-wrap">
+        <div id="consigna-source" class="consigna-source" hidden>
+          <span>De <a id="consigna-link" target="_blank" rel="noopener noreferrer"></a></span>
+          <button id="consigna-reload" type="button" title="Volver a descargar la consigna">Actualizar</button>
+        </div>
+        <nav id="consigna-links" class="consigna-links" aria-label="Enlaces del ejercicio" hidden></nav>
+        <article id="consigna" class="consigna" aria-label="Consigna"></article>
+        <p id="consigna-next" class="consigna-next"></p>
+      </div>
+      <div id="casos-wrap"><div id="casos" class="casos"></div></div>
       <section id="vars" aria-label="Variables">
-        <div class="vars-bar" role="tablist">
-          <button id="tab-guia" type="button" role="tab" aria-selected="false" hidden>Guía</button>
-          <button id="tab-consigna" type="button" role="tab" aria-selected="false">Consigna</button>
-          <button id="tab-casos" type="button" role="tab" aria-selected="false" hidden>Pruebas</button>
-          <button id="tab-vars" type="button" role="tab" aria-selected="true">Variables</button>
-          <button id="tab-lienzo" type="button" role="tab" aria-selected="false">Lienzo</button>
+        <div class="vars-bar">
           <span class="spacer"></span>
           <button id="mem-toggle" type="button" aria-pressed="false">Ver memoria</button>
         </div>
-        <div id="guia-wrap" role="tabpanel" aria-labelledby="tab-guia" hidden><div id="guia" class="guia"></div></div>
-        <div id="consigna-wrap" role="tabpanel" hidden>
-          <div id="consigna-source" class="consigna-source" hidden>
-            <span>De <a id="consigna-link" target="_blank" rel="noopener noreferrer"></a></span>
-            <button id="consigna-reload" type="button" title="Volver a descargar la consigna">Actualizar</button>
-          </div>
-          <nav id="consigna-links" class="consigna-links" aria-label="Enlaces del ejercicio" hidden></nav>
-          <article id="consigna" class="consigna" aria-label="Consigna"></article>
-          <p id="consigna-next" class="consigna-next"></p>
-        </div>
-        <div id="casos-wrap" role="tabpanel" aria-labelledby="tab-casos" hidden><div id="casos" class="casos"></div></div>
-        <div id="vars-body" role="tabpanel"></div>
-        <div id="lienzo-wrap" role="tabpanel" hidden><div class="lienzo-capas"><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas><canvas id="lienzo-tortugas" width="400" height="300" aria-hidden="true"></canvas></div></div>
+        <div id="vars-body"></div>
       </section>
+      <div id="lienzo-wrap"><div class="lienzo-capas"><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas><canvas id="lienzo-tortugas" width="400" height="300" aria-hidden="true"></canvas></div></div>
     </main>
     <dialog id="help-dialog" aria-labelledby="help-title">
       <h2 id="help-title"></h2>

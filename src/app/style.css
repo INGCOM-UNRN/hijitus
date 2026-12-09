@@ -177,6 +177,9 @@ body {
 .toolbar .spacer {
   flex: 1;
 }
+.toolbar [hidden] {
+  display: none !important;
+}
 .tb-group {
   display: inline-flex;
   align-items: center;
@@ -216,16 +219,11 @@ body {
   border-color: var(--border);
 }
 main {
-  display: grid;
-  grid-template-columns: minmax(320px, 2fr) 3fr;
-  grid-template-rows: 1fr minmax(120px, 28%);
   min-height: 0;
 }
 #console {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--border);
-  border-right: 1px solid var(--border);
   background: #1e2228;
   color: #e6e6e6;
   min-height: 0;
@@ -344,11 +342,8 @@ main {
   width: 70%;
 }
 #vars {
-  border-top: 1px solid var(--border);
-  overflow: auto;
   padding: 0.4rem 0.6rem;
   font: 13px/1.5 ui-monospace, monospace;
-  background: var(--panel);
 }
 #vars .frame {
   font-weight: 600;
@@ -453,7 +448,6 @@ body.session #text .cm-editor {
   font-size: 0.8em;
 }
 #text {
-  border-right: 1px solid var(--border);
   min-height: 0;
   overflow: hidden;
   background: var(--panel);
@@ -869,11 +863,10 @@ footer .warn {
   font-weight: 600;
   border-color: var(--fg);
 }
-#guia-wrap[hidden],
-#consigna-wrap[hidden],
-#lienzo-wrap[hidden],
-#vars-body[hidden] {
-  display: none;
+#guia-wrap,
+#consigna-wrap,
+#lienzo-wrap {
+  padding: 0.4rem 0.6rem;
 }
 .lienzo-capas {
   position: relative;
@@ -1290,13 +1283,7 @@ footer .warn {
 }
 
 /* Pestaña «Casos» (Probar casos, docs/banco-ejercicios.md §4.4) */
-#casos-wrap {
-  overflow: auto;
-  min-height: 0;
-}
-#casos-wrap[hidden] {
-  display: none;
-}
+
 .casos {
   padding: 0.6rem 0.8rem;
   font: 13px system-ui, sans-serif;
@@ -1379,4 +1366,136 @@ footer .warn {
 .caso-salida pre.vacia {
   color: var(--muted);
   font-style: italic;
+}
+
+/* Paneles reorganizables (dock.ts): divisiones, grupos de pestañas y divisores. */
+.dock {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.dock > * {
+  flex: 1 1 0;
+}
+.dock-split {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.dock-split[data-dir='col'] {
+  flex-direction: column;
+}
+.dock-split[hidden],
+.dock-group[hidden],
+.dock-panel[hidden] {
+  display: none;
+}
+.dock-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+.dock-tabs {
+  flex: none;
+  display: flex;
+  gap: 1px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.dock-tab {
+  flex: none;
+  font: 12px system-ui, sans-serif;
+  padding: 0.25rem 0.7rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: none;
+}
+.dock-tab:hover {
+  background: var(--button-hover);
+  color: var(--fg);
+}
+.dock-tab[aria-selected='true'] {
+  color: var(--fg);
+  font-weight: 600;
+  border-bottom-color: var(--step);
+  background: var(--panel);
+}
+.dock-tab:focus-visible {
+  outline: 2px solid var(--step);
+  outline-offset: -2px;
+}
+.dock-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.dock-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.dock-panel > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.dock-panel > #text,
+.dock-panel > #blocks,
+.dock-panel > #console {
+  overflow: hidden;
+}
+.dock-splitter {
+  flex: 0 0 5px;
+  background: var(--border);
+  cursor: col-resize;
+  touch-action: none;
+}
+.dock-split[data-dir='col'] > .dock-splitter {
+  cursor: row-resize;
+}
+.dock-splitter:hover,
+.dock-splitter:focus-visible {
+  background: var(--step);
+  outline: none;
+}
+.dock-drop {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--step) 22%, transparent);
+  border: 2px solid var(--step);
+  border-radius: 4px;
+}
+.dock-ghost {
+  position: fixed;
+  z-index: 1001;
+  pointer-events: none;
+  font: 12px system-ui, sans-serif;
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+  background: var(--step);
+  color: #fff;
+}
+body.dock-dragging,
+body.dock-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+body.dock-resizing {
+  user-select: none;
+}
+body.dock-resizing-row * {
+  cursor: col-resize !important;
+}
+body.dock-resizing-col * {
+  cursor: row-resize !important;
 }

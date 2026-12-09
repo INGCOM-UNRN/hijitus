@@ -88,6 +88,37 @@ import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
 import { StmtCache, toBlocks } from '../sync/toBlocks.js';
+import { Dock } from './dock.js';
+import { group, split } from './docklayout.js';
+
+// ------------------------------------------------------------------ paneles (antes que nada: mueven los elementos)
+
+/** La disposición de siempre: código y bloques arriba; la terminal y lo demás abajo. */
+const defaultLayout = () =>
+  split(
+    'col',
+    [
+      split('row', [group(['editor']), group(['bloques'])], [0.4, 0.6]),
+      split('row', [group(['terminal']), group(['guia', 'consigna', 'casos', 'vars', 'lienzo'], 'vars')], [0.4, 0.6]),
+    ],
+    [0.72, 0.28],
+  );
+const byId = (id: string) => document.getElementById(id)!;
+const dock = new Dock(
+  byId('dock'),
+  [
+    { id: 'editor', title: 'Código', el: byId('text') },
+    { id: 'bloques', title: 'Bloques', el: byId('blocks') },
+    { id: 'terminal', title: 'Terminal', el: byId('console') },
+    { id: 'guia', title: 'Guía', el: byId('guia-wrap'), available: false },
+    { id: 'consigna', title: 'Consigna', el: byId('consigna-wrap') },
+    { id: 'casos', title: 'Pruebas', el: byId('casos-wrap'), available: false },
+    { id: 'vars', title: 'Variables', el: byId('vars') },
+    { id: 'lienzo', title: 'Lienzo', el: byId('lienzo-wrap') },
+  ],
+  defaultLayout,
+  'hijitus-paneles',
+);
 
 const DEBOUNCE_MS = 300;
 /**
@@ -129,7 +160,6 @@ let workspace: Workspace = legacyWorkspace();
 let shownKey = LEGACY_KEY;
 // Probar casos (§4.4): arriba, porque loadActive puede correr antes de que el módulo llegue a su sección.
 const casosEl = document.getElementById('casos')!;
-const tabCasos = document.getElementById('tab-casos') as HTMLButtonElement;
 /** Los resultados del último «Probar casos» de cada archivo, en esta sesión (por clave). */
 const casosResults = new Map<string, ResultadoCaso[]>();
 /** Estado del editor de cada archivo ya abierto en esta sesión: conserva su historial de deshacer. */
@@ -306,6 +336,10 @@ const ws = Blockly.inject('blocks', {
   zoom: { controls: true, wheel: true, startScale: 0.8 },
   move: { scrollbars: true, drag: true, wheel: false },
 });
+// Los paneles cambian de tamaño sin que cambie la ventana: Blockly se acomoda al suyo.
+new ResizeObserver(() => {
+  if (byId('blocks').offsetWidth > 0) Blockly.svgResize(ws);
+}).observe(byId('blocks'));
 
 // Deshacer unificado (SPEC §2.2.5): Ctrl+Z en los bloques deshace en CodeMirror.
 {
@@ -1004,6 +1038,7 @@ runner = new Runner({
   model: currentModel,
   onState: onRunState,
   showSelected,
+  showPanel: (t) => dock.show(t),
 });
 // Durante una sesión se sigue editando: el Runner traslada sus posiciones con estos cambios.
 onDocChange = (changes) => runner?.noteChanges(changes);
@@ -1557,11 +1592,8 @@ async function refreshCasos() {
   const f = activeFile(workspace);
   const e = f.ejercicio;
   buttons.casos.hidden = !e;
-  tabCasos.hidden = !e;
-  if (!e) {
-    if (tabCasos.getAttribute('aria-selected') === 'true') r.showTab('consigna');
-    return;
-  }
+  dock.setAvailable('casos', !!e);
+  if (!e) return;
   const rs = casosResults.get(f.clave);
   if (!rs) {
     const p = e.probado;
@@ -1622,7 +1654,6 @@ buttons.casos.addEventListener('click', () => void probarCasos());
 // ------------------------------------------------------------------ guías de un banco (§4.1)
 
 const guiaEl = document.getElementById('guia')!;
-const tabGuia = document.getElementById('tab-guia') as HTMLButtonElement;
 const consignaNext = document.getElementById('consigna-next')!;
 /** Catálogos ya descargados, por raíz del sitio. */
 const catalogs = new Map<string, Catalogo>();
@@ -1695,7 +1726,7 @@ async function openFromCatalog(cat: Catalogo, g: CatGuia | null, e: CatEjercicio
 async function refreshGuide() {
   const token = ++guideToken;
   const b = workspace.banco;
-  tabGuia.hidden = !b;
+  dock.setAvailable('guia', !!b);
   const base: Omit<GuideView, 'cat'> = { guia: null, mode: guideMode, filters: guideFilters, activeId: activeFile(workspace).ejercicio?.id ?? null, estados: new Map() };
   const handlers = (cat: Catalogo, g: CatGuia | null) => ({
     open: (e: CatEjercicio) => void openFromCatalog(cat, g, e),
@@ -1709,7 +1740,6 @@ async function refreshGuide() {
     },
   });
   if (!b) {
-    if (tabGuia.getAttribute('aria-selected') === 'true') r.showTab('consigna');
     consignaNext.replaceChildren();
     renderGuide(guiaEl, { ...base, cat: null }, { open() {}, setMode() {}, setFilters() {} });
     return;
@@ -1976,9 +2006,10 @@ const menus: Menu[] = [
       { label: 'Archivos del proyecto', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
       { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
       'sep',
-      { label: 'Consigna', action: () => r.showTab('consigna') },
-      { label: 'Variables', action: () => document.getElementById('tab-vars')!.click() },
-      { label: 'Lienzo', action: () => document.getElementById('tab-lienzo')!.click() },
+      { label: 'Consigna', action: () => dock.show('consigna') },
+      { label: 'Variables', action: () => dock.show('vars') },
+      { label: 'Lienzo', action: () => dock.show('lienzo') },
+      { label: 'Restablecer los paneles', action: () => dock.reset() },
       'sep',
       { label: 'Ir a la terminal', shortcut: 'Ctrl+`', action: () => r.focusRepl() },
       { label: 'Limpiar la terminal', shortcut: 'Ctrl+L', action: () => r.clearConsole() },

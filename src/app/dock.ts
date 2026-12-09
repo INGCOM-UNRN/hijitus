@@ -1,0 +1,436 @@
+/**
+ * Paneles reorganizables: la vista de `docklayout.ts`.
+ *
+ * Cada panel es un elemento que ya existe en la página (el editor, los
+ * bloques, la terminal…). La vista nunca lo recrea: lo mueve dentro de un
+ * envoltorio propio (`.dock-panel`, `role="tabpanel"`), así CodeMirror,
+ * Blockly y el lienzo conservan su estado. Las pestañas también son
+ * persistentes (`#tab-<panel>`), y se mueven entre las barras de los grupos.
+ *
+ * - Arrastrar una pestaña la suelta como pestaña de otro grupo (centro), a un
+ *   lado de un grupo (lo divide) o en un borde de toda la disposición.
+ * - Teclado: ←/→ entre las pestañas de un grupo, Alt+Mayús+flecha mueve el
+ *   panel al grupo vecino (o abre uno nuevo a ese lado), y los divisores se
+ *   mueven con las flechas.
+ * - La disposición se guarda en `localStorage`.
+ */
+import {
+  activate,
+  groupOf,
+  groupsOf,
+  movePanel,
+  movePanelToEdge,
+  moveToward,
+  parseLayout,
+  resize,
+  type Group,
+  type Node,
+  type PanelId,
+  type Side,
+  type Split,
+  type Zone,
+} from './docklayout.js';
+
+export interface PanelSpec {
+  id: PanelId;
+  title: string;
+  el: HTMLElement;
+  /** Si arranca disponible (un panel no disponible no muestra su pestaña). */
+  available?: boolean;
+}
+
+/** Distancia (px) al borde de la disposición para soltar ahí. */
+const EDGE_PX = 14;
+/** Movimiento (px) desde el que un clic en una pestaña es un arrastre. */
+const DRAG_PX = 6;
+const KEY_STEP = 0.03;
+
+const key = (g: Group) => g.panels.join('\0');
+
+type Target = { kind: 'group'; panel: PanelId; zone: Zone; rect: DOMRect } | { kind: 'edge'; side: Side; rect: DOMRect };
+
+export class Dock {
+  private root: Node;
+  private readonly specs = new Map<PanelId, PanelSpec>();
+  private readonly tabs = new Map<PanelId, HTMLButtonElement>();
+  private readonly wrappers = new Map<PanelId, HTMLElement>();
+  private readonly available = new Set<PanelId>();
+  /** El elemento de cada grupo, por sus paneles (activar o cambiar tamaños crea grupos nuevos, con los mismos paneles). */
+  private readonly groupEls = new Map<string, HTMLElement>();
+  /** Se llama después de cada cambio de la disposición (para que los paneles se acomoden). */
+  onChange: (() => void) | null = null;
+
+  constructor(
+    private readonly container: HTMLElement,
+    specs: PanelSpec[],
+    private readonly defaults: () => Node,
+    private readonly storageKey: string,
+  ) {
+    container.classList.add('dock');
+    for (const s of specs) {
+      this.specs.set(s.id, s);
+      if (s.available !== false) this.available.add(s.id);
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.id = `tab-${s.id}`;
+      tab.className = 'dock-tab';
+      tab.setAttribute('role', 'tab');
+      tab.textContent = s.title;
+      tab.title = `${s.title} (arrastrá la pestaña para mover el panel; Alt+Mayús+flecha lo mueve con el teclado)`;
+      const wrap = document.createElement('div');
+      wrap.id = `panel-${s.id}`;
+      wrap.className = 'dock-panel';
+      wrap.dataset.panel = s.id;
+      wrap.setAttribute('role', 'tabpanel');
+      wrap.setAttribute('aria-labelledby', tab.id);
+      tab.setAttribute('aria-controls', wrap.id);
+      wrap.append(s.el);
+      this.tabs.set(s.id, tab);
+      this.wrappers.set(s.id, wrap);
+      this.wireTab(s.id, tab);
+    }
+    this.root = this.load() ?? defaults();
+    this.render();
+  }
+
+  // ------------------------------------------------------------------ API
+
+  /** Pone el panel al frente de su grupo. */
+  show(id: PanelId) {
+    if (!this.specs.has(id)) return;
+    this.root = activate(this.root, id);
+    this.update();
+    this.save();
+  }
+
+  /** ¿El panel está al frente (y su grupo se ve)? */
+  isShown(id: PanelId): boolean {
+    return this.wrappers.get(id)?.hidden === false && this.groupEls.get(key(groupOf(this.root, id)!))?.hidden === false;
+  }
+
+  /** Muestra u oculta la pestaña de un panel que no siempre tiene sentido (la guía, las pruebas). */
+  setAvailable(id: PanelId, on: boolean) {
+    if (this.available.has(id) === on) return;
+    const before = this.groupShown(groupOf(this.root, id)!);
+    if (on) this.available.add(id);
+    else this.available.delete(id);
+    if (this.groupShown(groupOf(this.root, id)!) !== before) this.render();
+    else this.update();
+  }
+
+  /** Vuelve a la disposición por omisión. */
+  reset() {
+    this.root = this.defaults();
+    this.save();
+    this.render();
+  }
+
+  layout(): Node {
+    return structuredClone(this.root);
+  }
+
+  // ------------------------------------------------------------------ guardado
+
+  private load(): Node | null {
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      return raw ? parseLayout(JSON.parse(raw), [...this.specs.keys()]) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private save() {
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify(this.root));
+    } catch {
+      // Sin espacio: la disposición vale solo en esta sesión.
+    }
+  }
+
+  // ------------------------------------------------------------------ dibujo
+
+  private groupShown(g: Group): boolean {
+    return g.panels.some((p) => this.available.has(p));
+  }
+
+  private nodeShown(n: Node): boolean {
+    return n.kind === 'group' ? this.groupShown(n) : n.children.some((c) => this.nodeShown(c));
+  }
+
+  /** El panel que se ve en el grupo: el activo, o el primero disponible. */
+  private shownPanel(g: Group): PanelId | undefined {
+    return this.available.has(g.active) ? g.active : g.panels.find((p) => this.available.has(p));
+  }
+
+  /** Arma la estructura de nuevo (después de mover un panel). Los paneles se mueven, no se recrean. */
+  private render() {
+    const focused = document.activeElement as HTMLElement | null;
+    this.groupEls.clear();
+    const el = this.build(this.root, []);
+    this.container.replaceChildren(el);
+    this.update();
+    if (focused && focused !== document.activeElement && document.contains(focused)) focused.focus({ preventScroll: true });
+    this.onChange?.();
+  }
+
+  private build(n: Node, path: number[]): HTMLElement {
+    if (n.kind === 'group') {
+      const g = document.createElement('div');
+      g.className = 'dock-group';
+      const bar = document.createElement('div');
+      bar.className = 'dock-tabs';
+      bar.setAttribute('role', 'tablist');
+      bar.setAttribute('aria-label', 'Paneles');
+      const body = document.createElement('div');
+      body.className = 'dock-body';
+      for (const p of n.panels) {
+        bar.append(this.tabs.get(p)!);
+        body.append(this.wrappers.get(p)!);
+      }
+      g.append(bar, body);
+      this.groupEls.set(key(n), g);
+      return g;
+    }
+    const s = document.createElement('div');
+    s.className = 'dock-split';
+    s.dataset.dir = n.dir;
+    const kids = n.children.map((c, i) => {
+      const k = this.build(c, [...path, i]);
+      k.style.flex = `${n.sizes[i]} 1 0`;
+      k.hidden = !this.nodeShown(c);
+      return k;
+    });
+    const shown = n.children.map((_, i) => i).filter((i) => !kids[i]!.hidden);
+    kids.forEach((k, i) => {
+      const at = shown.indexOf(i);
+      if (at > 0) s.append(this.splitter(n, path, shown[at - 1]!, i, kids));
+      s.append(k);
+    });
+    return s;
+  }
+
+  /** Muestra el panel al frente de cada grupo y marca las pestañas, sin tocar la estructura. */
+  private update() {
+    for (const g of groupsOf(this.root)) {
+      const el = this.groupEls.get(key(g));
+      if (el) el.hidden = !this.groupShown(g);
+      const front = this.shownPanel(g);
+      for (const p of g.panels) {
+        const tab = this.tabs.get(p)!;
+        const on = p === front;
+        tab.hidden = !this.available.has(p);
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+        this.wrappers.get(p)!.hidden = !on;
+      }
+    }
+    this.onChange?.();
+  }
+
+  // ------------------------------------------------------------------ divisores
+
+  private splitter(n: Split, path: number[], i: number, j: number, kids: HTMLElement[]): HTMLElement {
+    const sep = document.createElement('div');
+    sep.className = 'dock-splitter';
+    sep.tabIndex = 0;
+    sep.setAttribute('role', 'separator');
+    sep.setAttribute('aria-orientation', n.dir === 'row' ? 'vertical' : 'horizontal');
+    sep.setAttribute('aria-label', 'Cambiar el tamaño de los paneles');
+    sep.setAttribute('aria-valuemin', '0');
+    sep.setAttribute('aria-valuemax', '100');
+    const sizesNow = () => {
+      const split = this.at(path) as Split;
+      return split.sizes;
+    };
+    const apply = (root: Node) => {
+      this.root = root;
+      const sizes = sizesNow();
+      kids[i]!.style.flex = `${sizes[i]} 1 0`;
+      kids[j]!.style.flex = `${sizes[j]} 1 0`;
+      sep.setAttribute('aria-valuenow', String(Math.round((100 * sizes[i]!) / (sizes[i]! + sizes[j]!))));
+    };
+    apply(this.root);
+    sep.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      sep.setPointerCapture(e.pointerId);
+      const start = this.root;
+      const parent = sep.parentElement!.getBoundingClientRect();
+      const length = n.dir === 'row' ? parent.width : parent.height;
+      const shownTotal = kids.reduce((a, k, x) => a + (k.hidden ? 0 : (sizesNow()[x] ?? 0)), 0);
+      const origin = n.dir === 'row' ? e.clientX : e.clientY;
+      document.body.classList.add('dock-resizing', `dock-resizing-${n.dir}`);
+      const move = (ev: PointerEvent) => {
+        const d = (((n.dir === 'row' ? ev.clientX : ev.clientY) - origin) / Math.max(1, length)) * shownTotal;
+        apply(resize(start, path, i, j, d));
+        this.onChange?.();
+      };
+      const end = () => {
+        sep.removeEventListener('pointermove', move);
+        sep.removeEventListener('pointerup', end);
+        sep.removeEventListener('pointercancel', end);
+        document.body.classList.remove('dock-resizing', `dock-resizing-${n.dir}`);
+        this.save();
+      };
+      sep.addEventListener('pointermove', move);
+      sep.addEventListener('pointerup', end);
+      sep.addEventListener('pointercancel', end);
+    });
+    sep.addEventListener('keydown', (e) => {
+      const less = n.dir === 'row' ? 'ArrowLeft' : 'ArrowUp';
+      const more = n.dir === 'row' ? 'ArrowRight' : 'ArrowDown';
+      if (e.key !== less && e.key !== more) return;
+      e.preventDefault();
+      apply(resize(this.root, path, i, j, e.key === more ? KEY_STEP : -KEY_STEP));
+      this.save();
+      this.onChange?.();
+    });
+    return sep;
+  }
+
+  private at(path: number[]): Node {
+    let x: Node = this.root;
+    for (const k of path) if (x.kind === 'split') x = x.children[k]!;
+    return x;
+  }
+
+  // ------------------------------------------------------------------ pestañas
+
+  private wireTab(id: PanelId, tab: HTMLButtonElement) {
+    let dragged = false;
+    tab.addEventListener('click', () => {
+      if (dragged) {
+        dragged = false;
+        return;
+      }
+      this.show(id);
+    });
+    tab.addEventListener('keydown', (e) => this.tabKey(id, e));
+    tab.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const x0 = e.clientX;
+      const y0 = e.clientY;
+      let target: Target | null = null;
+      let ghost: HTMLElement | null = null;
+      let drop: HTMLElement | null = null;
+      const move = (ev: PointerEvent) => {
+        if (!ghost) {
+          if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < DRAG_PX) return;
+          tab.setPointerCapture(ev.pointerId);
+          dragged = true;
+          document.body.classList.add('dock-dragging');
+          ghost = document.createElement('div');
+          ghost.className = 'dock-ghost';
+          ghost.textContent = tab.textContent;
+          drop = document.createElement('div');
+          drop.className = 'dock-drop';
+          drop.hidden = true;
+          document.body.append(ghost, drop);
+        }
+        ghost.style.left = `${ev.clientX + 10}px`;
+        ghost.style.top = `${ev.clientY + 8}px`;
+        target = this.targetAt(ev.clientX, ev.clientY);
+        drop!.hidden = !target;
+        if (target) {
+          const r = target.rect;
+          Object.assign(drop!.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+        }
+      };
+      const finish = (apply: boolean) => {
+        tab.removeEventListener('pointermove', move);
+        tab.removeEventListener('pointerup', up);
+        tab.removeEventListener('pointercancel', cancel);
+        window.removeEventListener('keydown', esc, true);
+        ghost?.remove();
+        drop?.remove();
+        document.body.classList.remove('dock-dragging');
+        if (!apply || !ghost || !target) return;
+        const t: Target = target;
+        this.root = t.kind === 'edge' ? movePanelToEdge(this.root, id, t.side) : movePanel(this.root, id, t.panel, t.zone);
+        this.save();
+        this.render();
+        tab.focus({ preventScroll: true });
+      };
+      const up = () => finish(true);
+      const cancel = () => finish(false);
+      const esc = (ev: KeyboardEvent) => {
+        if (ev.key !== 'Escape') return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      };
+      tab.addEventListener('pointermove', move);
+      tab.addEventListener('pointerup', up);
+      tab.addEventListener('pointercancel', cancel);
+      window.addEventListener('keydown', esc, true);
+    });
+  }
+
+  /** Dónde caería un panel soltado en (x, y). */
+  private targetAt(x: number, y: number): Target | null {
+    const box = this.container.getBoundingClientRect();
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+    const edge: Side | null = x - box.left < EDGE_PX ? 'left' : box.right - x < EDGE_PX ? 'right' : y - box.top < EDGE_PX ? 'top' : box.bottom - y < EDGE_PX ? 'bottom' : null;
+    if (edge) {
+      const w = box.width * 0.3;
+      const h = box.height * 0.3;
+      const r =
+        edge === 'left'
+          ? new DOMRect(box.left, box.top, w, box.height)
+          : edge === 'right'
+            ? new DOMRect(box.right - w, box.top, w, box.height)
+            : edge === 'top'
+              ? new DOMRect(box.left, box.top, box.width, h)
+              : new DOMRect(box.left, box.bottom - h, box.width, h);
+      return { kind: 'edge', side: edge, rect: r };
+    }
+    const hit = document.elementFromPoint(x, y);
+    const gEl = hit?.closest('.dock-group');
+    if (!gEl || !this.container.contains(gEl)) return null;
+    const k = [...this.groupEls].find(([, el]) => el === gEl)?.[0];
+    if (k === undefined) return null;
+    const r = gEl.getBoundingClientRect();
+    const panel = k.split('\0')[0]!;
+    if (hit!.closest('.dock-tabs')) return { kind: 'group', panel, zone: 'center', rect: r };
+    const rx = (x - r.left) / r.width;
+    const ry = (y - r.top) / r.height;
+    const d = Math.min(rx, 1 - rx, ry, 1 - ry);
+    if (d > 0.25) return { kind: 'group', panel, zone: 'center', rect: r };
+    const zone: Side = d === rx ? 'left' : d === 1 - rx ? 'right' : d === ry ? 'top' : 'bottom';
+    const half =
+      zone === 'left'
+        ? new DOMRect(r.left, r.top, r.width / 2, r.height)
+        : zone === 'right'
+          ? new DOMRect(r.left + r.width / 2, r.top, r.width / 2, r.height)
+          : zone === 'top'
+            ? new DOMRect(r.left, r.top, r.width, r.height / 2)
+            : new DOMRect(r.left, r.top + r.height / 2, r.width, r.height / 2);
+    return { kind: 'group', panel, zone, rect: half };
+  }
+
+  private tabKey(id: PanelId, e: KeyboardEvent) {
+    const sides: Record<string, Side> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'top', ArrowDown: 'bottom' };
+    const side = sides[e.key];
+    if (side && e.altKey && e.shiftKey) {
+      e.preventDefault();
+      const next = moveToward(this.root, id, side, (g) => this.groupShown(g));
+      if (next === this.root) return;
+      this.root = activate(next, id);
+      this.save();
+      this.render();
+      this.tabs.get(id)!.focus();
+      return;
+    }
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const g = groupOf(this.root, id)!;
+    const list = g.panels.filter((p) => this.available.has(p));
+    const i = list.indexOf(id);
+    const to =
+      e.key === 'ArrowRight' ? list[(i + 1) % list.length] : e.key === 'ArrowLeft' ? list[(i - 1 + list.length) % list.length] : e.key === 'Home' ? list[0] : e.key === 'End' ? list[list.length - 1] : undefined;
+    if (!to) return;
+    e.preventDefault();
+    this.show(to);
+    this.tabs.get(to)!.focus();
+  }
+}

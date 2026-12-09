@@ -38,6 +38,8 @@ export interface RunnerDeps {
   onState(s: RunState): void;
   /** Marca un bloque como seleccionado sin quitarle el foco al editor de texto. */
   showSelected(b: Blockly.BlockSvg): void;
+  /** Pone un panel al frente de su grupo. */
+  showPanel(t: Tab): void;
 }
 
 /** ¿Hay huecos `___` en código que se ejecuta? (los borradores no cuentan) */
@@ -47,9 +49,8 @@ function hasHole(m: Module): boolean {
 }
 
 /** Pestañas del panel de la derecha y su contenido. */
-const TABS = ['guia', 'consigna', 'casos', 'vars', 'lienzo'] as const;
-export type Tab = (typeof TABS)[number];
-const PANEL: Record<Tab, string> = { guia: 'guia-wrap', consigna: 'consigna-wrap', casos: 'casos-wrap', vars: 'vars-body', lienzo: 'lienzo-wrap' };
+/** Los paneles que el Runner pone al frente (ver `dock.ts`). */
+export type Tab = 'guia' | 'consigna' | 'casos' | 'vars' | 'lienzo';
 
 export class Runner {
   private state: RunState;
@@ -90,7 +91,6 @@ export class Runner {
     this.vars = document.getElementById('vars-body')!;
     this.canvas = document.getElementById('lienzo') as HTMLCanvasElement;
     this.turtleLayer = document.getElementById('lienzo-tortugas') as HTMLCanvasElement;
-    for (const t of TABS) document.getElementById(`tab-${t}`)!.addEventListener('click', () => this.showTab(t));
     // Vista de memoria estilo Python Tutor (§4.7, F3), alternable y recordada.
     const toggle = document.getElementById('mem-toggle') as HTMLButtonElement;
     this.memoryView = localStorage.getItem('hijitus-memory-view') === '1';
@@ -629,10 +629,7 @@ export class Runner {
   private drewThisRun = false;
 
   showTab(t: Tab) {
-    for (const k of TABS) {
-      document.getElementById(PANEL[k])!.hidden = k !== t;
-      document.getElementById(`tab-${k}`)!.setAttribute('aria-selected', String(k === t));
-    }
+    this.d.showPanel(t);
   }
 
   private clearCanvas() {
