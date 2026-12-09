@@ -1288,3 +1288,88 @@ footer .warn {
 .ask-url button {
   align-self: flex-end;
 }
+
+/* Pestaña «Casos» (Probar casos, docs/banco-ejercicios.md §4.4) */
+#casos-wrap {
+  overflow: auto;
+  min-height: 0;
+}
+#casos-wrap[hidden] {
+  display: none;
+}
+.casos {
+  padding: 0.6rem 0.8rem;
+  font: 13px system-ui, sans-serif;
+}
+.casos-resumen {
+  margin: 0 0 0.3rem;
+  font-weight: 700;
+  color: var(--error);
+}
+.casos-resumen.todos {
+  color: var(--go);
+}
+.casos-nota,
+.casos-vacio {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+}
+.casos-aviso,
+.casos-error,
+.caso-error {
+  color: var(--error);
+}
+.casos-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.caso {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-bottom: 0.4rem;
+}
+.caso summary {
+  cursor: pointer;
+  padding: 0.3rem 0.5rem;
+}
+.caso .marca {
+  display: inline-block;
+  width: 1.2em;
+  font-weight: 700;
+}
+.caso-ok .marca {
+  color: var(--go);
+}
+.caso:not(.caso-ok) .marca {
+  color: var(--error);
+}
+.caso-cuerpo {
+  padding: 0 0.5rem 0.5rem;
+}
+.caso-comparacion {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.caso-salida {
+  margin: 0.3rem 0 0;
+}
+.caso-salida figcaption {
+  font-size: 11px;
+  color: var(--muted);
+}
+.caso-salida pre {
+  margin: 0.15rem 0 0;
+  padding: 0.3rem 0.4rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font: 12px ui-monospace, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.caso-salida pre.vacia {
+  color: var(--muted);
+  font-style: italic;
+}

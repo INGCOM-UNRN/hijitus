@@ -89,6 +89,19 @@ beforeAll(async () => {
     if (m) {
       res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
       res.end(consigna(m[1]!, m[1] === 'par-o-impar' ? 'Par o impar' : 'Mayoría de edad'));
+    } else if (req.url === '/consignas/condicionales/par-o-impar.json') {
+      // La ficha del ejercicio: deckard la publica al lado del .hijitus.md, con los casos públicos.
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(
+        JSON.stringify({
+          id: 'par-o-impar',
+          comparar: 'lineas',
+          casos: [
+            { nombre: 'par', entrada: '4\n', salida: 'Es par\n' },
+            { nombre: 'impar', entrada: '7\n', salida: 'Es impar\n' },
+          ],
+        }),
+      );
     } else if (req.url === '/assets/diagramas/flujo.svg') {
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Access-Control-Allow-Origin': '*' });
       res.end(SVG);
@@ -182,6 +195,47 @@ describe('ejercicios de un banco', () => {
     await page.click('#file-tabs [role="tab"]:text-is("par-o-impar.py")');
     await page.waitForFunction(() => document.querySelector('#consigna h2')?.textContent === 'Par o impar');
     expect(await visiblePistas()).toEqual(['Pista 1', 'Pista 2']);
+  });
+
+  it('Probar casos: corre los casos de la ficha y muestra la salida esperada al lado de la obtenida', async () => {
+    await page.click('#file-tabs [role="tab"]:text-is("par-o-impar.py")');
+    await synced();
+    await setText('numero = int(input("Ingrese un número: "))\nif numero % 2 == 0:\n    print("Es par")\n');
+    await synced();
+    expect(await page.locator('#btn-casos').isVisible()).toBe(true);
+    await page.waitForFunction(() => !(document.getElementById('btn-casos') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 2 casos bien', null, { timeout: 60_000 });
+    expect(await page.locator('#tab-casos').getAttribute('aria-selected')).toBe('true');
+    // El que falla queda abierto, con la salida vacía marcada (el mensaje de input() no cuenta).
+    const impar = page.locator('#casos .caso-distinto');
+    expect(await impar.locator('summary').innerText()).toContain('Caso 2: impar');
+    expect(await impar.locator('figure').allInnerTexts()).toEqual(['Entrada\n7\n', 'Salida esperada\nEs impar\n', 'Salida de tu programa\n(nada)']);
+    let e = (await project()).archivos[0]!.ejercicio as any;
+    expect(e.probado).toMatchObject({ bien: 1, total: 2 });
+    expect(e.casos.lista).toHaveLength(2);
+
+    await setText('numero = int(input("Ingrese un número: "))\nif numero % 2 == 0:\n    print("Es par")\nelse:\n    print("Es impar")\n');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-aviso') !== null, null, { timeout: 10_000 });
+    await synced();
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '2 de 2 casos bien', null, { timeout: 60_000 });
+    e = (await project()).archivos[0]!.ejercicio as any;
+    expect(e.probado.veredictos).toEqual([
+      { nombre: 'par', veredicto: 'ok' },
+      { nombre: 'impar', veredicto: 'ok' },
+    ]);
+    // Nada del programa fue a la consola.
+    expect(await page.locator('#console-out').innerText()).not.toContain('Es par');
+  });
+
+  it('Probar casos avisa si el ejercicio no tiene ficha', async () => {
+    await page.click('#file-tabs [role="tab"]:text-is("mayoria-de-edad.py")');
+    await synced();
+    // El sitio de prueba no publica la ficha de mayoria-de-edad.
+    expect(await page.locator('#btn-casos').isVisible()).toBe(true);
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-error')?.textContent?.startsWith('No se pudieron bajar los casos'), null, { timeout: 20_000 });
   });
 
   it('sin errores de página', () => {

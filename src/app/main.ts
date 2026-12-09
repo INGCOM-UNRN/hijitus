@@ -55,6 +55,9 @@ import {
   type Filters,
 } from './catalog.js';
 import { renderGuide, type GuideMode, type GuideView } from './guide.js';
+import { casosDeFicha, type Caso, type Modo, type ResultadoCaso } from './casos.js';
+import { renderCasos } from './casosui.js';
+import { sha256 } from './sha.js';
 import {
   activeFile,
   addFile,
@@ -124,6 +127,11 @@ else:
 let workspace: Workspace = legacyWorkspace();
 /** Clave del archivo que muestra el editor ('' mientras se cambia de archivo). */
 let shownKey = LEGACY_KEY;
+// Probar casos (§4.4): arriba, porque loadActive puede correr antes de que el módulo llegue a su sección.
+const casosEl = document.getElementById('casos')!;
+const tabCasos = document.getElementById('tab-casos') as HTMLButtonElement;
+/** Los resultados del último «Probar casos» de cada archivo, en esta sesión (por clave). */
+const casosResults = new Map<string, ResultadoCaso[]>();
 /** Estado del editor de cada archivo ya abierto en esta sesión: conserva su historial de deshacer. */
 const fileStates = new Map<string, EditorState>();
 /** Marca de externo y consigna de cada archivo ya abierto en esta sesión. */
@@ -843,6 +851,7 @@ async function saveNow(): Promise<void> {
         pruned > 0 ? `guardado (se llenó el espacio del navegador: se borraron ${pruned} versiones viejas del historial)` : 'guardado';
       // La marca ◐ de la pestaña Guía depende del código guardado.
       if (workspace.banco) void refreshGuide();
+      if (casosResults.has(shownKey)) void refreshCasos();
     })
     .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
 }
@@ -941,6 +950,7 @@ const buttons = {
   into: document.getElementById('btn-into') as HTMLButtonElement,
   out: document.getElementById('btn-out') as HTMLButtonElement,
   stop: document.getElementById('btn-stop') as HTMLButtonElement,
+  casos: document.getElementById('btn-casos') as HTMLButtonElement,
 };
 const modeLabel = document.getElementById('run-mode')!;
 const runLabel = buttons.run.querySelector('.lbl')!;
@@ -954,6 +964,7 @@ function onRunState(s: RunState) {
   buttons.debug.disabled = s !== 'idle';
   for (const b of [buttons.over, buttons.into, buttons.out]) b.disabled = s !== 'paused';
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
+  buttons.casos.disabled = s !== 'idle';
   const env = runner?.env;
   if (env === 'C') buttons.debug.disabled = true;
   renderTabs();
@@ -1486,6 +1497,120 @@ async function openExercise(
   void refreshGuide();
 }
 
+// ------------------------------------------------------------------ Probar casos (§4.4)
+
+
+/** ¿El texto es el que pasó todos los casos en el último «Probar casos»? */
+async function pasaLosCasos(e: Ejercicio, texto: string): Promise<boolean> {
+  const p = e.probado;
+  return !!p && p.total > 0 && p.bien === p.total && p.sha256 === (await sha256(texto));
+}
+
+/**
+ * La ficha `<id>.json` del ejercicio: la del catálogo del banco del proyecto, o
+ * si no la hay, la que deckard publica al lado del `.hijitus.md` de la consigna.
+ */
+async function fichaUrl(f: FileEntry): Promise<string | null> {
+  const e = f.ejercicio!;
+  if (workspace.banco?.id === e.banco) {
+    try {
+      const cat = await ensureCatalog(workspace.banco.raiz);
+      const ce = cat.ejercicios.find((x) => x.id === e.id);
+      if (ce?.ficha) return siteUrl(cat.raiz, ce.ficha);
+    } catch {
+      // Sin catálogo: se prueba con la dirección de la consigna.
+    }
+  }
+  const url = fileMeta.get(f.clave)?.consignaUrl;
+  return url && /\.hijitus\.md$/.test(url) ? url.replace(/\.hijitus\.md$/, '.json') : null;
+}
+
+/** Los casos del ejercicio: los guardados, o los de la ficha (que se guardan para trabajar sin conexión). */
+async function loadCasos(f: FileEntry): Promise<{ comparar: Modo; lista: Caso[] } | string> {
+  const e = f.ejercicio!;
+  if (e.casos) return e.casos;
+  const url = await fichaUrl(f);
+  if (!url) return 'No se sabe de dónde bajar los casos de este ejercicio: abrilo de nuevo desde el sitio del banco.';
+  try {
+    const ficha = casosDeFicha(JSON.parse(await fetchText(url, location.href, { accept: 'application/json', max: MAX_DECODED, what: 'los casos del ejercicio' })));
+    if (!ficha) return 'La ficha del ejercicio no trae casos.';
+    const casos = { comparar: ficha.comparar, lista: ficha.casos };
+    updateEjercicio(f.clave, { casos });
+    return casos;
+  } catch (err) {
+    return `No se pudieron bajar los casos: ${(err as Error).message}.`;
+  }
+}
+
+/** Cambia el ejercicio de un archivo y lo guarda. */
+function updateEjercicio(clave: string, cambios: Partial<Ejercicio>) {
+  const f = workspace.archivos.find((x) => x.clave === clave);
+  if (!f?.ejercicio) return;
+  workspace = updateFile(workspace, clave, (e) => ({ ...e, ejercicio: { ...e.ejercicio!, ...cambios } }));
+  persistWorkspace();
+}
+
+/** Botón y pestaña: solo en un archivo que resuelve un ejercicio del banco. */
+async function refreshCasos() {
+  const f = activeFile(workspace);
+  const e = f.ejercicio;
+  buttons.casos.hidden = !e;
+  tabCasos.hidden = !e;
+  if (!e) {
+    if (tabCasos.getAttribute('aria-selected') === 'true') r.showTab('consigna');
+    return;
+  }
+  const rs = casosResults.get(f.clave);
+  if (!rs) {
+    const p = e.probado;
+    renderCasos(casosEl, {
+      message: {
+        text: p
+          ? `Última prueba: ${p.bien} de ${p.total} casos bien (${new Date(p.fecha).toLocaleString('es-AR')}). Volvé a probar para ver el detalle.`
+          : 'Probá el programa con «Probar casos»: corre cada caso del ejercicio y compara la salida con la esperada.',
+      },
+    });
+    return;
+  }
+  const clave = f.clave;
+  const desactualizado = !(e.probado && e.probado.sha256 === (await sha256(await fileText(f))));
+  if (activeFile(workspace).clave === clave) renderCasos(casosEl, { resultados: rs, desactualizado });
+}
+
+async function probarCasos() {
+  const f = activeFile(workspace);
+  if (!f.ejercicio || buttons.casos.disabled) return;
+  r.showTab('casos');
+  renderCasos(casosEl, { message: { text: 'Bajando los casos…' } });
+  const casos = await loadCasos(f);
+  if (typeof casos === 'string') {
+    renderCasos(casosEl, { message: { text: casos, error: true } });
+    return;
+  }
+  if (!casos.lista.length) {
+    renderCasos(casosEl, { message: { text: 'Este ejercicio no tiene casos públicos.' } });
+    return;
+  }
+  const texto = view.state.doc.toString();
+  renderCasos(casosEl, { message: { text: `Probando ${casos.lista.length} casos…` } });
+  const rs = await r.probarCasos(casos.lista, casos.comparar);
+  if (!rs) {
+    void refreshCasos();
+    return;
+  }
+  casosResults.set(f.clave, rs);
+  const bien = rs.filter((x) => x.veredicto === 'ok').length;
+  updateEjercicio(f.clave, {
+    probado: { sha256: await sha256(texto), bien, total: rs.length, fecha: Date.now(), veredictos: rs.map((x) => ({ nombre: x.caso.nombre, veredicto: x.veredicto })) },
+  });
+  if (activeFile(workspace).clave === f.clave) {
+    r.showTab('casos');
+    void refreshCasos();
+  }
+  void refreshGuide();
+}
+buttons.casos.addEventListener('click', () => void probarCasos());
+
 // ------------------------------------------------------------------ guías de un banco (§4.1)
 
 const guiaEl = document.getElementById('guia')!;
@@ -1597,7 +1722,8 @@ async function refreshGuide() {
   const estados = new Map<string, Estado>();
   for (const f of workspace.archivos) {
     if (f.ejercicio?.banco !== cat.banco) continue;
-    estados.set(f.ejercicio.id, estado(await fileText(f), f.ejercicio.inicial));
+    const texto = await fileText(f);
+    estados.set(f.ejercicio.id, estado(texto, f.ejercicio.inicial, await pasaLosCasos(f.ejercicio, texto)));
   }
   if (token !== guideToken) return;
   const focused = guiaEl.contains(document.activeElement) ? ((document.activeElement as HTMLElement).dataset.ejercicio ?? (document.activeElement as HTMLElement).id) : null;
@@ -1855,6 +1981,7 @@ const menus: Menu[] = [
     items: [
       { label: 'Ejecutar / Continuar', shortcut: 'F5', ...viaButton(buttons.run) },
       { label: 'Depurar paso a paso', ...viaButton(buttons.debug) },
+      { label: 'Probar casos', ...viaButton(buttons.casos), enabled: () => !buttons.casos.disabled && !buttons.casos.hidden },
       'sep',
       { label: 'Paso', shortcut: 'F10', ...viaButton(buttons.over) },
       { label: 'Entrar', shortcut: 'F11', ...viaButton(buttons.into) },
@@ -1976,6 +2103,7 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   setConsigna(meta.consigna, { save: false, url: meta.consignaUrl, show: opts.showConsigna === true });
   renderTabs();
   void refreshGuide();
+  void refreshCasos();
   onHistoryChange?.();
   if (parser) await syncWithLayout(token);
 }

@@ -7,7 +7,19 @@
  */
 
 /** `repl`: una entrada de la terminal `>>>` (sin depuración, en el espacio de nombres de la última ejecución). */
-export type RunMode = 'run' | 'debug' | 'repl';
+/** `casos`: Probar casos (docs/banco-ejercicios.md §4.4), con la entrada precargada y sin pausas. */
+export type RunMode = 'run' | 'debug' | 'repl' | 'casos';
+
+/** Lo que devuelve una corrida en modo `casos` (la semántica de deckard-python §3.2). */
+export interface CasoCorrida {
+  /** `distinto` lo decide la UI al comparar; `tiempo`, el watchdog. */
+  veredicto: 'ok' | 'error' | 'entrada';
+  /** La salida, sin los mensajes de `input()`. */
+  salida: string;
+  mensajes: string[];
+  /** La salida pasó el tope y se cortó. */
+  cortada: boolean;
+}
 
 /**
  * Modo de ejecución según el entorno (SPEC §3.2):
@@ -225,6 +237,8 @@ export type FromWorker =
       /** `incomplete`: entrada de la terminal que sigue en la línea siguiente (`...`). */
       status: 'ok' | 'error' | 'stopped' | 'incomplete';
       error?: { type: string; message: string; pos: PyPos | null; traceback: string };
+      /** Solo en modo `casos`. */
+      caso?: CasoCorrida;
     }
   | { type: 'fatal'; message: string };
 
@@ -232,6 +246,18 @@ export type FromWorker =
  * La UI valida cada mensaje del Worker y descarta lo que no encaje (SPEC §5):
  * el código del alumno no es confiable y podría intentar falsificar mensajes.
  */
+function validCaso(c: unknown): boolean {
+  if (!c || typeof c !== 'object') return false;
+  const o = c as Record<string, unknown>;
+  return (
+    ['ok', 'error', 'entrada'].includes(o.veredicto as string) &&
+    typeof o.salida === 'string' &&
+    typeof o.cortada === 'boolean' &&
+    Array.isArray(o.mensajes) &&
+    o.mensajes.every((x) => typeof x === 'string')
+  );
+}
+
 export function validate(m: unknown): FromWorker | null {
   if (!m || typeof m !== 'object') return null;
   const o = m as Record<string, unknown>;
@@ -260,7 +286,9 @@ export function validate(m: unknown): FromWorker | null {
         ? (o as FromWorker)
         : null;
     case 'finished':
-      return ['ok', 'error', 'stopped', 'incomplete'].includes(o.status as string) ? (o as FromWorker) : null;
+      if (!['ok', 'error', 'stopped', 'incomplete'].includes(o.status as string)) return null;
+      if (o.caso !== undefined && !validCaso(o.caso)) return null;
+      return o as FromWorker;
     case 'fatal':
       return str('message') ? (o as FromWorker) : null;
     default:

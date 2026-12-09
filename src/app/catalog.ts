@@ -167,16 +167,21 @@ export function guideWorkspaceId(banco: string, guia: string): string {
   return `guia:${banco}:${guia}`;
 }
 
-/** Estado de un ejercicio en la lista (§4.1). ✔ y ✉ llegan con «Probar casos» y la entrega. */
-export type Estado = 'nuevo' | 'empezado';
+/** Estado de un ejercicio en la lista (§4.1). ✉ llega con la entrega. */
+export type Estado = 'nuevo' | 'empezado' | 'bien';
 export const MARCAS: Record<Estado, { marca: string; texto: string }> = {
   nuevo: { marca: '○', texto: 'sin empezar' },
   empezado: { marca: '◐', texto: 'con código guardado' },
+  bien: { marca: '✔', texto: 'pasa todos los casos' },
 };
 
-/** Sin archivo, o con el código inicial intacto: sin empezar. */
-export function estado(texto: string | null, inicial: string): Estado {
-  return texto === null || texto === inicial ? 'nuevo' : 'empezado';
+/**
+ * Sin archivo, o con el código inicial intacto: sin empezar. `probadoBien`: el
+ * código de ahora es el que pasó todos los casos en el último «Probar casos».
+ */
+export function estado(texto: string | null, inicial: string, probadoBien = false): Estado {
+  if (texto === null || texto === inicial) return 'nuevo';
+  return probadoBien ? 'bien' : 'empezado';
 }
 
 /** Código inicial de la ficha `<id>.json` (`archivos_starter["starter.py"]`). */

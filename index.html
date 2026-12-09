@@ -62,6 +62,10 @@
             </svg>
             <span class="lbl">Depurar</span>
           </button>
+          <button id="btn-casos" class="ico-go" type="button" title="Probar el programa con los casos del ejercicio" hidden>
+            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.5l3.2 3.2L13.5 4" /></svg>
+            <span class="lbl">Probar casos</span>
+          </button>
           <span class="dbg" role="group" aria-label="Control del depurador">
             <button id="btn-over" class="ico-step" type="button" title="Paso: ejecuta la línea sin entrar en las funciones (F10)">
               <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
@@ -152,6 +156,7 @@
         <div class="vars-bar" role="tablist">
           <button id="tab-guia" type="button" role="tab" aria-selected="false" hidden>Guía</button>
           <button id="tab-consigna" type="button" role="tab" aria-selected="false">Consigna</button>
+          <button id="tab-casos" type="button" role="tab" aria-selected="false" hidden>Casos</button>
           <button id="tab-vars" type="button" role="tab" aria-selected="true">Variables</button>
           <button id="tab-lienzo" type="button" role="tab" aria-selected="false">Lienzo</button>
           <span class="spacer"></span>
@@ -167,6 +172,7 @@
           <article id="consigna" class="consigna" aria-label="Consigna"></article>
           <p id="consigna-next" class="consigna-next"></p>
         </div>
+        <div id="casos-wrap" role="tabpanel" aria-labelledby="tab-casos" hidden><div id="casos" class="casos"></div></div>
         <div id="vars-body" role="tabpanel"></div>
         <div id="lienzo-wrap" role="tabpanel" hidden><div class="lienzo-capas"><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas><canvas id="lienzo-tortugas" width="400" height="300" aria-hidden="true"></canvas></div></div>
       </section>

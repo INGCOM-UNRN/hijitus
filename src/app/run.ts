@@ -15,9 +15,12 @@ import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
 import { Cmd, type DrawOp, type Frame, type PyPos, type RunMode, type Subexpr, type Value } from '../runtime/protocol.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
-import type { Runtime } from '../runtime/host.js';
+import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
+import { lineasEntrada, veredicto, type Caso, type Modo, type ResultadoCaso } from './casos.js';
 import { breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
 import { renderMemory } from './memory.js';
+
+type FinishedEvent = Extract<Parameters<Parameters<Runtime['on']>[0]>[0], { type: 'finished' }>;
 
 /** Líneas que conserva la consola (§4.9). */
 const MAX_LINES = 10_000;
@@ -44,9 +47,9 @@ function hasHole(m: Module): boolean {
 }
 
 /** Pestañas del panel de la derecha y su contenido. */
-const TABS = ['guia', 'consigna', 'vars', 'lienzo'] as const;
+const TABS = ['guia', 'consigna', 'casos', 'vars', 'lienzo'] as const;
 export type Tab = (typeof TABS)[number];
-const PANEL: Record<Tab, string> = { guia: 'guia-wrap', consigna: 'consigna-wrap', vars: 'vars-body', lienzo: 'lienzo-wrap' };
+const PANEL: Record<Tab, string> = { guia: 'guia-wrap', consigna: 'consigna-wrap', casos: 'casos-wrap', vars: 'vars-body', lienzo: 'lienzo-wrap' };
 
 export class Runner {
   private state: RunState;
@@ -76,6 +79,10 @@ export class Runner {
   private histDraft = '';
   /** La ejecución en curso es una entrada de la terminal. */
   private replActive = false;
+  /** Probar casos: el caso que está corriendo (§4.4). */
+  private casoWait: { resolve: (r: { e: FinishedEvent; timedOut: boolean }) => void; timedOut: boolean } | null = null;
+  /** Probar casos: el alumno pidió detener (no es un veredicto). */
+  private casosStopped = false;
 
   constructor(private readonly d: RunnerDeps) {
     this.preload = document.getElementById('preload') as HTMLTextAreaElement;
@@ -253,6 +260,63 @@ export class Runner {
     this.replInput.focus();
   }
 
+  // ------------------------------------------------------------------ Probar casos (§4.4)
+
+  /** ¿El programa tiene huecos? Los marca y avisa; true si no se puede ejecutar. */
+  private refuseHoles(): boolean {
+    markError(this.d.view, null);
+    if (!hasHole(this.d.model())) return false;
+    const at = this.d.view.state.doc.toString().search(/\b___\b/);
+    if (at >= 0) markError(this.d.view, { from: at, to: at + 3 });
+    this.clearConsole();
+    this.print('Hay huecos vacíos (___) en el programa: completalos antes de ejecutar.\n', 'err');
+    return true;
+  }
+
+  /**
+   * Corre el programa contra cada caso, uno por vez, con la entrada precargada.
+   * Devuelve null si no se pudo empezar (ocupado, huecos) o si el alumno lo detuvo.
+   */
+  async probarCasos(casos: Caso[], modo: Modo): Promise<ResultadoCaso[] | null> {
+    if (this.state !== 'idle' || !this.rt || this.refuseHoles()) return null;
+    this.frozenDoc = this.d.view.state.doc;
+    const code = (this.frozenText = this.frozenDoc.toString());
+    this.clearConsole();
+    this.setReplBuffer([]);
+    this.lock(true);
+    this.set('running');
+    this.casosStopped = false;
+    this.print(`Probando ${casos.length} ${casos.length === 1 ? 'caso' : 'casos'}…\n`, 'note');
+    const out: ResultadoCaso[] = [];
+    try {
+      for (const caso of casos) {
+        const { e, timedOut } = await new Promise<{ e: FinishedEvent; timedOut: boolean }>((resolve) => {
+          this.casoWait = { resolve, timedOut: false };
+          this.rt!.start(code, 'casos', [], undefined, lineasEntrada(caso.entrada));
+        });
+        if (timedOut) {
+          out.push({ caso, veredicto: 'tiempo', obtenida: '', mensajes: [], error: `superó el tiempo límite (${CASO_SECONDS} s)` });
+        } else if (e.caso) {
+          const r: ResultadoCaso = { caso, veredicto: veredicto(caso, e.caso, modo), obtenida: e.caso.salida, mensajes: e.caso.mensajes, cortada: e.caso.cortada };
+          if (e.error) r.error = `${e.error.type}: ${e.error.message}`;
+          out.push(r);
+        } else if (this.casosStopped || e.status === 'stopped') {
+          this.print('\n(Prueba de casos detenida.)\n', 'note');
+          return null;
+        } else {
+          out.push({ caso, veredicto: 'error', obtenida: '', mensajes: [], error: e.error ? `${e.error.type}: ${e.error.message}` : 'no terminó' });
+        }
+      }
+      const bien = out.filter((r) => r.veredicto === 'ok').length;
+      this.print(`${bien} de ${out.length} ${out.length === 1 ? 'caso bien' : 'casos bien'}.\n`, bien === out.length ? 'note' : 'err');
+      return out;
+    } finally {
+      this.casoWait = null;
+      this.lock(false);
+      if ((this.state as RunState) !== 'unavailable') this.set('idle');
+    }
+  }
+
   // ------------------------------------------------------------------ comandos
 
   start(mode: RunMode) {
@@ -347,6 +411,7 @@ export class Runner {
   }
 
   stop() {
+    if (this.casoWait) this.casosStopped = true;
     if (this.state === 'running' || this.state === 'paused' || this.state === 'input') this.rt!.stop();
   }
 
@@ -394,6 +459,10 @@ export class Runner {
         }
         break;
       case 'watchdog':
+        if (this.casoWait) {
+          this.casoWait.timedOut = true;
+          break;
+        }
         this.print(
           `\n(Se cortó la ejecución: estuvo ${e.seconds} s corriendo sin parar. Si no es a propósito, revisá que el bucle tenga una condición de salida; si el programa necesita más tiempo, subí el «Límite».)\n`,
           'err',
@@ -403,6 +472,12 @@ export class Runner {
         this.print(`(Se reinició el intérprete: ${e.reason}.)\n`, 'note');
         break;
       case 'finished':
+        if (this.casoWait) {
+          const w = this.casoWait;
+          this.casoWait = null;
+          w.resolve({ e, timedOut: w.timedOut });
+          break;
+        }
         if (this.replActive) {
           this.replFinished(e);
           break;

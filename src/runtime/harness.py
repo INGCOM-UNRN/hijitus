@@ -77,6 +77,8 @@ class _State:
         self.tree = None
         # Eventos de sys.monitoring activos (0: ninguno, la herramienta está libre).
         self.events = 0
+        # Probar casos: los mensajes de input(), aparte de la salida.
+        self.mensajes = []
 
 
 def _statement_lines(tree):
@@ -488,8 +490,21 @@ def _on_start(code, offset):
 # ------------------------------------------------------------------ entrada
 
 
+class _SinEntrada(BaseException):
+    """Probar casos: el programa pidió más líneas de las que tiene el caso."""
+
+
 def _input(prompt=""):
     prompt = str(prompt)
+    if _casos():
+        # Probar casos (deckard-python §3.2): el mensaje no cuenta en la salida.
+        _state.mensajes.append(prompt)
+        text = _wait(host.read_input(prompt))
+        if text is None:
+            raise Detenido()
+        if text == EOF_MARK:
+            raise _SinEntrada()
+        return text
     sys.stdout.write(prompt)
     sys.stdout.flush()
     text = _wait(host.read_input(prompt))
@@ -517,7 +532,7 @@ def _make_lienzo():
         return v
 
     def _draw(**op):
-        host.draw(json.dumps(op))
+        _dibujar(op)
 
     def linea(x1, y1, x2, y2, color="black", grosor=1):
         """Línea de (x1, y1) a (x2, y2)."""
@@ -548,9 +563,21 @@ def _make_lienzo():
     return m
 
 
+def _casos():
+    return _state is not None and _state.mode == "casos"
+
+
+def _dibujar(op):
+    # Al probar casos no se dibuja: solo cuenta la salida.
+    if not _casos():
+        host.draw(json.dumps(op))
+
+
 def _sleep(segundos, quiet=False):
     if segundos < 0:
         raise ValueError("no se puede esperar un tiempo negativo")
+    if _casos():
+        return
     if _wait(host.sleep(float(segundos) * 1000, quiet)):
         raise Detenido()
 
@@ -560,7 +587,7 @@ def _make_turtle():
     import _hijitus_tortuga
 
     # La animación de la tortuga no avisa en Modo C (ahí simplemente no se anima).
-    return _hijitus_tortuga.make(lambda op: host.draw(json.dumps(op)), lambda s: _sleep(s, True))
+    return _hijitus_tortuga.make(_dibujar, lambda s: _sleep(s, True))
 
 
 # ------------------------------------------------------------------ gancho de importación (§5)
@@ -630,6 +657,39 @@ def run(src, mode, breakpoints_json, limits_json):
 
 _real_input = builtins.input
 
+# Tope de la salida de un caso: un programa que imprime sin parar no llena la memoria.
+MAX_SALIDA = 1 << 20
+
+
+class _Salida:
+    """stdout de un caso: guarda lo que se imprime, hasta MAX_SALIDA caracteres."""
+
+    encoding = "utf-8"
+
+    def __init__(self):
+        self.partes = []
+        self.largo = 0
+        self.cortada = False
+
+    def write(self, s):
+        s = str(s)
+        if self.largo < MAX_SALIDA:
+            self.partes.append(s[: MAX_SALIDA - self.largo])
+            self.cortada = self.cortada or self.largo + len(s) > MAX_SALIDA
+        else:
+            self.cortada = True
+        self.largo += len(s)
+        return len(s)
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+    def texto(self):
+        return "".join(self.partes)
+
 
 def _fresh_ns():
     return {"__name__": "__main__", "__builtins__": builtins}
@@ -673,8 +733,13 @@ def _run(src, mode, breakpoints_json, limits_json):
             _state.stmt_of = _statement_lines(_state.tree)
         except SyntaxError:
             pass
-        # Después, la terminal ve las variables y funciones del programa.
-        ns = _repl_ns = _fresh_ns()
+        # Después, la terminal ve las variables y funciones del programa (no las de un caso).
+        if mode == "casos":
+            ns = _fresh_ns()
+        else:
+            ns = _repl_ns = _fresh_ns()
+    if mode == "casos":
+        return _run_caso(code, ns)
     if mode == "debug":
         _set_events(E.LINE | E.PY_START | E.PY_RETURN | E.RAISE)
     elif _state.breakpoints:
@@ -711,4 +776,46 @@ def _run(src, mode, breakpoints_json, limits_json):
             _teardown()
         sys.stdout.flush()
         sys.stderr.flush()
+    return json.dumps(result)
+
+
+def _run_caso(code, ns):
+    """Probar casos (deckard-python §3): sin eventos ni breakpoints, con la entrada del caso
+    precargada y la salida capturada sin los mensajes de input(). El veredicto `distinto` lo
+    decide la UI al comparar; `tiempo` lo pone el watchdog."""
+    salida = _Salida()
+    old_stdout, old_input = sys.stdout, builtins.input
+    sys.stdout = salida
+    builtins.input = _input
+    builtins.__import__ = _guarded_import
+    sys.modules["lienzo"] = _make_lienzo()
+    sys.modules["turtle"] = _make_turtle()
+    import time as _time
+
+    old_sleep = _time.sleep
+    _time.sleep = _sleep
+    error = None
+    try:
+        exec(code, ns)
+        veredicto = "ok"
+    except _SinEntrada:
+        veredicto = "entrada"
+    except SystemExit as e:
+        veredicto = "ok" if e.code in (None, 0) else "error"
+        if veredicto == "error":
+            error = {"type": "SystemExit", "message": str(e.code), "pos": None, "traceback": f"SystemExit: {e.code}\n"}
+    except (Detenido, KeyboardInterrupt):
+        return json.dumps({"status": "stopped"})
+    except BaseException as e:  # noqa: BLE001 — se reporta cualquier error del alumno
+        veredicto = "error"
+        error = _error_info(e)
+    finally:
+        sys.stdout = old_stdout
+        builtins.input = old_input
+        builtins.__import__ = _real_import
+        _time.sleep = old_sleep
+    caso = {"veredicto": veredicto, "salida": salida.texto(), "mensajes": _state.mensajes[:200], "cortada": salida.cortada}
+    result = {"status": "error" if error else "ok", "caso": caso}
+    if error:
+        result["error"] = error
     return json.dumps(result)

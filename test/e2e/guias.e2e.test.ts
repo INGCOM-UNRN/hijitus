@@ -58,7 +58,10 @@ beforeAll(async () => {
         'text/markdown; charset=utf-8',
         `---\nbanco: enunciados-python\nsitio: ${raiz}\nid: ${m[1]}\ntitulo: ${TITULOS[m[1]!]}\n---\n\n# ${TITULOS[m[1]!]}\n\nConsigna de ${m[1]}.\n`,
       );
-    else if ((m = /^\/enunciados-python\/consignas\/[\w-]+\/([\w-]+)\.json$/.exec(p))) send('application/json', JSON.stringify({ archivos_starter: { 'starter.py': `# ${m[1]}\n` } }));
+    else if ((m = /^\/enunciados-python\/consignas\/[\w-]+\/([\w-]+)\.json$/.exec(p))) send(
+        'application/json',
+        JSON.stringify({ archivos_starter: { 'starter.py': `# ${m[1]}\n` }, comparar: 'lineas', casos: [{ nombre: '01', entrada: '2\n3\n', salida: '5\n' }] }),
+      );
     else {
       res.writeHead(404, { 'Access-Control-Allow-Origin': '*' });
       res.end();
@@ -132,6 +135,21 @@ describe('guías de un banco', () => {
     await page.locator('#guia .guia-ej').first().waitFor();
     expect((await rows()).slice(0, 4)).toEqual(['◐ Suma de dos números', '○ Precio final con IVA', '○ Par o impar', '○ Multiplicar dos números']);
     expect(await current()).toBe('Suma de dos números');
+  });
+
+  it('pasar todos los casos marca el ejercicio (✔); cambiar el código lo vuelve a ◐', async () => {
+    await page.click('#file-tabs [role="tab"]:text-is("suma-dos-numeros.py")');
+    await synced();
+    await setText('a = int(input())\nb = int(input())\nprint(a + b)\n');
+    await synced();
+    await page.waitForFunction(() => !(document.getElementById('btn-casos') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 1 caso bien', null, { timeout: 60_000 });
+    await page.click('#tab-guia');
+    await page.waitForFunction(() => document.querySelector('#guia .guia-ej .marca')?.textContent === '✔', null, { timeout: 10_000 });
+    expect(await page.locator('#guia .guia-ej').first().innerText()).toContain('pasa todos los casos');
+    await setText('a = int(input())\nb = int(input())\nprint(a - b)\n');
+    await page.waitForFunction(() => document.querySelector('#guia .guia-ej .marca')?.textContent === '◐', null, { timeout: 10_000 });
   });
 
   it('«Todos los ejercicios» filtra el catálogo; lo de fuera de la guía va a la práctica', async () => {

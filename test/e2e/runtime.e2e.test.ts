@@ -6,6 +6,8 @@ import { launchBrowser, BROWSER } from './browser.js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { type Browser, type Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
+import { readFileSync } from 'node:fs';
+import { lineasEntrada, veredicto, type Modo } from '../../src/app/casos.js';
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -509,4 +511,23 @@ describe('runtime en Pyodide (Modo A)', () => {
     expect(p95).toBeLessThan(100);
     expect(errors).toEqual([]);
   });
+});
+
+/** Probar casos (docs/banco-ejercicios.md §4.4): la conformidad compartida con deckard-python. */
+describe('Probar casos: conformidad con deckard-python', () => {
+  const casos = (
+    JSON.parse(readFileSync(new URL('../fixtures/conformidad-casos.json', import.meta.url), 'utf8')) as {
+      casos: { nombre: string; programa: string; entrada: string; esperada: string; comparar: Modo; veredicto: string }[];
+    }
+  ).casos;
+  it.each(casos.map((c) => [c.nombre, c] as const))('%s', async (_n, c) => {
+    const from = await count();
+    await page.evaluate(([code, inputs]) => (window as any).rt.start(code, 'casos', [], undefined, inputs), [c.programa, lineasEntrada(c.entrada)] as const);
+    const { e, i } = await waitEvent('finished', from);
+    const timedOut = await page.evaluate(([f, t]) => ((window as any).events as any[]).slice(f, t).some((x) => x.type === 'watchdog'), [from, i] as const);
+    // Nada de lo que imprime el programa va a la consola: la salida vuelve con el resultado.
+    expect(await output(from)).toBe('');
+    const v = timedOut ? 'tiempo' : e.caso ? veredicto({ nombre: c.nombre, entrada: c.entrada, salida: c.esperada }, e.caso, c.comparar) : 'error';
+    expect(v).toBe(c.veredicto);
+  }, 30_000);
 });

@@ -1,0 +1,174 @@
+{
+  "formato": 1,
+  "descripcion": "Casos de conformidad de la semántica de casos (especificación §3.3). Los corre deckard-python con CPython y hijitus con Pyodide; los dos tienen que dar el veredicto esperado.",
+  "casos": [
+    {
+      "nombre": "mensajes-no-cuentan",
+      "programa": "n = int(input('Número: '))\nprint(n * 2)\n",
+      "entrada": "21\n",
+      "esperada": "42\n",
+      "comparar": "lineas",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "lineas-espacios-finales",
+      "programa": "print('hola   ')\nprint()\n",
+      "entrada": "",
+      "esperada": "hola\n",
+      "comparar": "lineas",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "lineas-blanco-intermedio",
+      "programa": "print('a')\nprint()\nprint('b')\n",
+      "entrada": "",
+      "esperada": "a\nb\n",
+      "comparar": "lineas",
+      "veredicto": "distinto"
+    },
+    {
+      "nombre": "lineas-mayusculas",
+      "programa": "print('Hola')\n",
+      "entrada": "",
+      "esperada": "hola\n",
+      "comparar": "lineas",
+      "veredicto": "distinto"
+    },
+    {
+      "nombre": "exacto-espacio-final",
+      "programa": "print('hola ')\n",
+      "entrada": "",
+      "esperada": "hola\n",
+      "comparar": "exacto",
+      "veredicto": "distinto"
+    },
+    {
+      "nombre": "exacto-igual",
+      "programa": "print('hola')\n",
+      "entrada": "",
+      "esperada": "hola\n",
+      "comparar": "exacto",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "numeros-tolerancia",
+      "programa": "print(0.1 + 0.2)\n",
+      "entrada": "",
+      "esperada": "0.3\n",
+      "comparar": "numeros",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "numeros-entero-y-decimal",
+      "programa": "print('Promedio:', 7.0)\n",
+      "entrada": "",
+      "esperada": "Promedio: 7\n",
+      "comparar": "numeros",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "numeros-distinto",
+      "programa": "print(3.1)\n",
+      "entrada": "",
+      "esperada": "3.2\n",
+      "comparar": "numeros",
+      "veredicto": "distinto"
+    },
+    {
+      "nombre": "numeros-texto",
+      "programa": "print('Promedio:', 7)\n",
+      "entrada": "",
+      "esperada": "Media: 7\n",
+      "comparar": "numeros",
+      "veredicto": "distinto"
+    },
+    {
+      "nombre": "lineas-numeros-no",
+      "programa": "print(7.0)\n",
+      "entrada": "",
+      "esperada": "7\n",
+      "comparar": "lineas",
+      "veredicto": "distinto"
+    },
+    {
+      "nombre": "error-excepcion",
+      "programa": "print('antes')\nprint(1 / 0)\n",
+      "entrada": "",
+      "esperada": "antes\n",
+      "comparar": "lineas",
+      "veredicto": "error"
+    },
+    {
+      "nombre": "error-sintaxis",
+      "programa": "print('hola'\n",
+      "entrada": "",
+      "esperada": "hola\n",
+      "comparar": "lineas",
+      "veredicto": "error"
+    },
+    {
+      "nombre": "entrada-falta",
+      "programa": "a = input()\nb = input()\nprint(a, b)\n",
+      "entrada": "1\n",
+      "esperada": "1 2\n",
+      "comparar": "lineas",
+      "veredicto": "entrada"
+    },
+    {
+      "nombre": "entrada-sin-salto-final",
+      "programa": "a = input()\nprint(a)\n",
+      "entrada": "fin",
+      "esperada": "fin\n",
+      "comparar": "lineas",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "tiempo",
+      "programa": "while True:\n    pass\n",
+      "entrada": "",
+      "esperada": "\n",
+      "comparar": "lineas",
+      "veredicto": "tiempo"
+    },
+    {
+      "nombre": "exit-cero",
+      "programa": "import sys\nprint('x')\nsys.exit()\n",
+      "entrada": "",
+      "esperada": "x\n",
+      "comparar": "lineas",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "exit-distinto-de-cero",
+      "programa": "import sys\nprint('x')\nsys.exit(3)\n",
+      "entrada": "",
+      "esperada": "x\n",
+      "comparar": "lineas",
+      "veredicto": "error"
+    },
+    {
+      "nombre": "mensaje-sin-salto",
+      "programa": "nombre = input('Nombre: ')\nprint('Hola,', nombre)\n",
+      "entrada": "Ana\n",
+      "esperada": "Hola, Ana\n",
+      "comparar": "lineas",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "no-ascii",
+      "programa": "print('¿Cuántos años? ñandú')\n",
+      "entrada": "",
+      "esperada": "¿Cuántos años? ñandú\n",
+      "comparar": "lineas",
+      "veredicto": "ok"
+    },
+    {
+      "nombre": "print-end",
+      "programa": "print('a', end='')\nprint('b')\n",
+      "entrada": "",
+      "esperada": "ab\n",
+      "comparar": "lineas",
+      "veredicto": "ok"
+    }
+  ]
+}

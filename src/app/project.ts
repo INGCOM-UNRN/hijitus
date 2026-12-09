@@ -6,6 +6,7 @@
  * versiones y su layout en IndexedDB. Renombrar no cambia la clave, así que
  * el historial sobrevive. Es puro (sin DOM): se prueba en Node.
  */
+import type { Caso, Modo, Veredicto } from './casos.js';
 
 export interface FileEntry {
   nombre: string;
@@ -23,6 +24,20 @@ export interface Ejercicio {
   inicial: string;
   /** Cuántas pistas se abrieron (viaja con la entrega, §6). */
   pistas: number;
+  /** Los casos públicos de la ficha (§4.4), guardados para probar sin conexión. */
+  casos?: { comparar: Modo; lista: Caso[] };
+  /** El último «Probar casos» (§4.4): viaja con la entrega y da la marca ✔ si el código no cambió. */
+  probado?: Probado;
+}
+
+export interface Probado {
+  /** sha256 del código que se probó. */
+  sha256: string;
+  bien: number;
+  total: number;
+  /** Fecha (ms desde 1970). */
+  fecha: number;
+  veredictos: { nombre: string; veredicto: Veredicto }[];
 }
 
 export interface Workspace {
@@ -205,7 +220,16 @@ function validEjercicio(e: unknown): boolean {
   if (e === undefined) return true;
   if (!e || typeof e !== 'object') return false;
   const x = e as Record<string, unknown>;
-  return typeof x.banco === 'string' && typeof x.id === 'string' && typeof x.inicial === 'string' && typeof x.pistas === 'number';
+  if (!(typeof x.banco === 'string' && typeof x.id === 'string' && typeof x.inicial === 'string' && typeof x.pistas === 'number')) return false;
+  if (x.casos !== undefined) {
+    const c = x.casos as Record<string, unknown> | null;
+    if (!c || typeof c.comparar !== 'string' || !Array.isArray(c.lista)) return false;
+  }
+  if (x.probado !== undefined) {
+    const p = x.probado as Record<string, unknown> | null;
+    if (!p || typeof p.sha256 !== 'string' || typeof p.bien !== 'number' || typeof p.total !== 'number' || !Array.isArray(p.veredictos)) return false;
+  }
+  return true;
 }
 
 /** Nombre de archivo para descargar el proyecto entero. */

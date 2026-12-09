@@ -26,6 +26,9 @@ import {
 } from './protocol.js';
 import { SandboxSlot } from './sandbox.js';
 
+/** Tope de tiempo de un caso, igual al de deckard-python (especificación §5). */
+export const CASO_SECONDS = 5;
+
 export type RuntimeEvent =
   | FromWorker
   | { type: 'loading' }
@@ -346,6 +349,8 @@ export class Runtime {
   // ------------------------------------------------------------------ watchdog (§5)
 
   private get dogLimitMs(): number {
+    // Cada caso tiene el tope de deckard-python (5 s), así el veredicto `tiempo` es el mismo.
+    if (this.runMode === 'casos') return CASO_SECONDS * 1000;
     return (this.watchdogSeconds ?? this.opts.watchdogSeconds ?? 10) * 1000;
   }
 
