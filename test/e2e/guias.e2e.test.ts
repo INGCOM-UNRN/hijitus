@@ -35,6 +35,16 @@ const project = () => page.evaluate(() => (window as any).__hijitus.project() as
 const activeTab = () => page.locator('#file-tabs [aria-selected="true"]').innerText();
 /** Filas de la lista: marca + título. */
 const rows = () => page.locator('#guia .guia-ej').evaluateAll((bs) => bs.map((b) => `${b.querySelector('.marca')!.textContent} ${b.querySelector('.titulo')!.textContent}`));
+/**
+ * La pestaña Guía al frente, con la guía dibujada. Se espera, no se lee una vez: «Sincronizado» y las
+ * filas pueden ser de antes, y en un navegador lento `openGuide` todavía no terminó.
+ */
+const guideShown = (titulo: string) =>
+  page.waitForFunction(
+    (t) => document.getElementById('tab-guia')!.getAttribute('aria-selected') === 'true' && document.querySelector('#guia h2')?.textContent === t && !!document.querySelector('#guia .guia-ej'),
+    titulo,
+    { timeout: 30_000 },
+  );
 const current = () => page.locator('#guia .guia-ej[aria-current="true"] .titulo').innerText();
 
 async function openTab(name: string) {
@@ -92,9 +102,7 @@ describe('guías de un banco', () => {
     await openTab('suma-dos-numeros.py');
     expect((await project()).nombre).toBe('Primeros programas');
     expect(await text()).toBe('# suma-dos-numeros\n');
-    expect(await page.locator('#tab-guia').getAttribute('aria-selected')).toBe('true');
-    await page.locator('#guia .guia-ej').first().waitFor();
-    expect(await page.locator('#guia h2').innerText()).toBe('Primeros programas');
+    await guideShown('Primeros programas');
     expect(await page.locator('#guia .guia-info').innerText()).toBe('8 ejercicios · ~95 min');
     expect(await page.locator('#guia-sitio').getAttribute('href')).toBe(`${raiz}guias/primeros-programas.html`);
     expect((await rows()).slice(0, 3)).toEqual(['○ Suma de dos números', '○ Precio final con IVA', '○ Par o impar']);
@@ -247,9 +255,7 @@ print(json.dumps({'nombres': sorted(z.namelist()), 'ok': ok, 'entrega': json.loa
     await page.click('[role="menu"]:visible >> text=Guías…');
     await page.click('#help-dialog button[aria-label="Abrir la guía «Primeros programas»"]');
     await page.waitForFunction(() => (window as any).__hijitus.project().id === 'guia:enunciados-python:primeros-programas', null, { timeout: 30_000 });
-    expect(await page.locator('#tab-guia').getAttribute('aria-selected')).toBe('true');
-    await page.locator('#guia .guia-ej').first().waitFor();
-    expect(await page.locator('#guia h2').innerText()).toBe('Primeros programas');
+    await guideShown('Primeros programas');
   });
 
   it('sin errores de página', () => {
