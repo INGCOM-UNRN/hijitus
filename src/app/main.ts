@@ -1525,20 +1525,22 @@ async function fichaUrl(f: FileEntry): Promise<string | null> {
   return url && /\.hijitus\.md$/.test(url) ? url.replace(/\.hijitus\.md$/, '.json') : null;
 }
 
-/** Los casos del ejercicio: los guardados, o los de la ficha (que se guardan para trabajar sin conexión). */
+/**
+ * Los casos del ejercicio, de la ficha (al día con el banco). Se guardan en el
+ * archivo, y sin conexión se usan los guardados.
+ */
 async function loadCasos(f: FileEntry): Promise<{ comparar: Modo; lista: Caso[] } | string> {
   const e = f.ejercicio!;
-  if (e.casos) return e.casos;
   const url = await fichaUrl(f);
-  if (!url) return 'No se sabe de dónde bajar los casos de este ejercicio: abrilo de nuevo desde el sitio del banco.';
+  if (!url) return e.casos ?? 'No se sabe de dónde bajar los casos de este ejercicio: abrilo de nuevo desde el sitio del banco.';
   try {
     const ficha = casosDeFicha(JSON.parse(await fetchText(url, location.href, { accept: 'application/json', max: MAX_DECODED, what: 'los casos del ejercicio' })));
     if (!ficha) return 'La ficha del ejercicio no trae casos.';
     const casos = { comparar: ficha.comparar, lista: ficha.casos };
-    updateEjercicio(f.clave, { casos });
+    if (JSON.stringify(casos) !== JSON.stringify(e.casos)) updateEjercicio(f.clave, { casos });
     return casos;
   } catch (err) {
-    return `No se pudieron bajar los casos: ${(err as Error).message}.`;
+    return e.casos ?? `No se pudieron bajar los casos: ${(err as Error).message}.`;
   }
 }
 
@@ -1588,7 +1590,7 @@ async function probarCasos() {
     return;
   }
   if (!casos.lista.length) {
-    renderCasos(casosEl, { message: { text: 'Este ejercicio no tiene casos públicos.' } });
+    renderCasos(casosEl, { message: { text: 'Este ejercicio no tiene pruebas.' } });
     return;
   }
   const texto = view.state.doc.toString();
@@ -1601,7 +1603,13 @@ async function probarCasos() {
   casosResults.set(f.clave, rs);
   const bien = rs.filter((x) => x.veredicto === 'ok').length;
   updateEjercicio(f.clave, {
-    probado: { sha256: await sha256(texto), bien, total: rs.length, fecha: Date.now(), veredictos: rs.map((x) => ({ nombre: x.caso.nombre, veredicto: x.veredicto })) },
+    probado: {
+      sha256: await sha256(texto),
+      bien,
+      total: rs.length,
+      fecha: Date.now(),
+      veredictos: rs.map((x) => ({ nombre: x.caso.nombre, veredicto: x.veredicto, ...(x.caso.huella !== undefined ? { verificacion: true } : {}) })),
+    },
   });
   if (activeFile(workspace).clave === f.clave) {
     r.showTab('casos');

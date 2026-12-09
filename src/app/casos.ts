@@ -8,6 +8,7 @@
  * Es puro (sin DOM): se prueba en Node.
  */
 import type { CasoCorrida } from '../runtime/protocol.js';
+import { sha256 } from './sha.js';
 
 export type Modo = 'exacto' | 'lineas' | 'numeros';
 export const MODOS: readonly Modo[] = ['exacto', 'lineas', 'numeros'];
@@ -17,7 +18,10 @@ export type Veredicto = 'ok' | 'distinto' | 'error' | 'tiempo' | 'entrada';
 export interface Caso {
   nombre: string;
   entrada: string;
+  /** La salida esperada; vacía en un caso de verificación. */
   salida: string;
+  /** Caso de verificación (deckard-python §3.4): solo la huella de la salida esperada. */
+  huella?: string;
 }
 
 export interface ResultadoCaso {
@@ -95,6 +99,67 @@ export function veredicto(caso: Caso, corrida: CasoCorrida, modo: Modo): Veredic
   return comparar(caso.salida, corrida.salida, modo) ? 'ok' : 'distinto';
 }
 
+/** El veredicto de una corrida, también para un caso de verificación (por huella). */
+export async function veredictoDe(caso: Caso, corrida: CasoCorrida, modo: Modo): Promise<Veredicto> {
+  if (caso.huella === undefined) return veredicto(caso, corrida, modo);
+  if (corrida.veredicto !== 'ok') return corrida.veredicto;
+  return (await huella(corrida.salida, modo)) === caso.huella ? 'ok' : 'distinto';
+}
+
+// ------------------------------------------------------------------ huellas (deckard-python §3.4)
+
+const CIFRAS = 9;
+const REPR = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/;
+
+/** El número con 9 cifras significativas, mitad al par sobre los dígitos de `String()` (los de `repr()` de Python). */
+export function redondeado(x: number): string {
+  if (Math.abs(x) < 1e-12) return '0';
+  const m = REPR.exec(String(x));
+  if (!m) throw new Error(`número inesperado: ${x}`);
+  const signo = m[1]!;
+  const entero = m[2]!;
+  let digitos = entero + (m[3] ?? '');
+  let exp = Number(m[4] ?? 0) + entero.length; // valor = 0.digitos × 10^exp
+  const sinCeros = digitos.replace(/^0+/, '');
+  exp -= digitos.length - sinCeros.length;
+  digitos = sinCeros.replace(/0+$/, '') || '0';
+  if (digitos.length > CIFRAS) {
+    const resto = digitos.slice(CIFRAS);
+    digitos = digitos.slice(0, CIFRAS);
+    const mitad = '5' + '0'.repeat(resto.length - 1);
+    if (resto > mitad || (resto === mitad && Number(digitos[CIFRAS - 1]) % 2 === 1)) {
+      const n = String(BigInt(digitos) + 1n);
+      if (n.length > CIFRAS) exp += 1;
+      digitos = n.slice(0, CIFRAS);
+    }
+    digitos = digitos.replace(/0+$/, '') || '0';
+  }
+  const mantisa = digitos[0]! + (digitos.length > 1 ? '.' + digitos.slice(1) : '');
+  return `${signo}${mantisa}e${exp - 1}`;
+}
+
+/** La salida como la compara el modo, en una sola cadena (para la huella). */
+export function normalizar(salida: string, modo: Modo): string {
+  if (modo === 'exacto') return salida;
+  const ls = lineas(salida);
+  if (modo === 'lineas') return ls.join('\n');
+  return ls
+    .map((l) =>
+      partir(l)
+        .map((t) => {
+          const x = numero(t);
+          return x === null ? t : redondeado(x);
+        })
+        .join(' '),
+    )
+    .join('\n');
+}
+
+/** sha256 de la salida normalizada: `huella()` de `deckard_python/comparar.py`. */
+export function huella(salida: string, modo: Modo): Promise<string> {
+  return sha256(`hijitus-verificacion\0${modo}\0${normalizar(salida, modo)}`);
+}
+
 export const TEXTO_VEREDICTO: Record<Veredicto, string> = {
   ok: 'bien',
   distinto: 'salida distinta',
@@ -103,17 +168,38 @@ export const TEXTO_VEREDICTO: Record<Veredicto, string> = {
   entrada: 'pidió más datos de los que hay',
 };
 
-/** Los casos de una ficha `<id>.json` (deckard: `comparar` y `casos`). Descarta lo que no encaja. */
+/** base64 → texto UTF-8; null si no es base64 válido. */
+function deBase64(b64: string): string | null {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Los casos de una ficha `<id>.json` (deckard: `comparar`, `casos` y `verificacion`).
+ * Descarta lo que no encaja. Los de verificación van después de los públicos.
+ */
 export function casosDeFicha(json: unknown): { comparar: Modo; casos: Caso[] } | null {
   if (!json || typeof json !== 'object') return null;
   const o = json as Record<string, unknown>;
-  if (!Array.isArray(o.casos)) return null;
+  if (!Array.isArray(o.casos) && !Array.isArray(o.verificacion)) return null;
   const casos: Caso[] = [];
-  for (const c of o.casos.slice(0, 200)) {
+  for (const c of (Array.isArray(o.casos) ? o.casos : []).slice(0, 200)) {
     if (!c || typeof c !== 'object') continue;
     const x = c as Record<string, unknown>;
     if (typeof x.nombre === 'string' && typeof x.entrada === 'string' && typeof x.salida === 'string')
       casos.push({ nombre: x.nombre.slice(0, 200), entrada: x.entrada, salida: x.salida });
+  }
+  if (Array.isArray(o.verificacion)) {
+    for (const c of o.verificacion.slice(0, 200)) {
+      if (!c || typeof c !== 'object') continue;
+      const x = c as Record<string, unknown>;
+      const entrada = typeof x.entrada_b64 === 'string' ? deBase64(x.entrada_b64) : null;
+      if (typeof x.nombre === 'string' && entrada !== null && typeof x.huella === 'string' && /^[0-9a-f]{64}$/.test(x.huella))
+        casos.push({ nombre: x.nombre.slice(0, 200), entrada, salida: '', huella: x.huella });
+    }
   }
   const modo = MODOS.includes(o.comparar as Modo) ? (o.comparar as Modo) : 'lineas';
   return { comparar: modo, casos };

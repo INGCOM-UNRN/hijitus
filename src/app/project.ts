@@ -37,7 +37,7 @@ export interface Probado {
   total: number;
   /** Fecha (ms desde 1970). */
   fecha: number;
-  veredictos: { nombre: string; veredicto: Veredicto }[];
+  veredictos: { nombre: string; veredicto: Veredicto; verificacion?: boolean }[];
 }
 
 export interface Workspace {

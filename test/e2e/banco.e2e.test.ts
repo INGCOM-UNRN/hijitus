@@ -10,6 +10,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { encodeText } from '../../src/app/share.js';
+import { huella } from '../../src/app/casos.js';
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -80,7 +81,10 @@ async function link(id: string, codigo = STARTER): Promise<string> {
   return `${base}#consigna-url-texto=${encodeURIComponent(url)}&codigo=${await encodeText(codigo)}`;
 }
 
+let HUELLA_IMPAR = '';
+
 beforeAll(async () => {
+  HUELLA_IMPAR = await huella('Es impar\n', 'lineas');
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
   base = server.resolvedUrls!.local[0]!;
@@ -100,6 +104,8 @@ beforeAll(async () => {
             { nombre: 'par', entrada: '4\n', salida: 'Es par\n' },
             { nombre: 'impar', entrada: '7\n', salida: 'Es impar\n' },
           ],
+          // Un caso de verificación: la entrada en base64 y solo la huella de la salida.
+          verificacion: [{ nombre: 'negativo', entrada_b64: Buffer.from('-13\n').toString('base64'), huella: HUELLA_IMPAR }],
         }),
       );
     } else if (req.url === '/assets/diagramas/flujo.svg') {
@@ -205,25 +211,30 @@ describe('ejercicios de un banco', () => {
     expect(await page.locator('#btn-casos').isVisible()).toBe(true);
     await page.waitForFunction(() => !(document.getElementById('btn-casos') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
     await page.click('#btn-casos');
-    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 2 casos bien', null, { timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 3 casos bien', null, { timeout: 60_000 });
     expect(await page.locator('#tab-casos').getAttribute('aria-selected')).toBe('true');
     // El que falla queda abierto, con la salida vacía marcada (el mensaje de input() no cuenta).
     const impar = page.locator('#casos .caso-distinto');
     expect(await impar.locator('summary').innerText()).toContain('Caso 2: impar');
     expect(await impar.locator('figure').allInnerTexts()).toEqual(['Entrada\n7\n', 'Salida esperada\nEs impar\n', 'Salida de tu programa\n(nada)']);
+    // La verificación dice que falla, sin la entrada ni la salida esperada.
+    const v = page.locator('#casos .verificacion .caso');
+    expect(await v.innerText()).toBe('✘negativo — salida distinta');
+    expect(await page.locator('#casos').innerText()).not.toContain('-13');
     let e = (await project()).archivos[0]!.ejercicio as any;
-    expect(e.probado).toMatchObject({ bien: 1, total: 2 });
-    expect(e.casos.lista).toHaveLength(2);
+    expect(e.probado).toMatchObject({ bien: 1, total: 3 });
+    expect(e.casos.lista).toHaveLength(3);
 
     await setText('numero = int(input("Ingrese un número: "))\nif numero % 2 == 0:\n    print("Es par")\nelse:\n    print("Es impar")\n');
     await page.waitForFunction(() => document.querySelector('#casos .casos-aviso') !== null, null, { timeout: 10_000 });
     await synced();
     await page.click('#btn-casos');
-    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '2 de 2 casos bien', null, { timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '3 de 3 casos bien', null, { timeout: 60_000 });
     e = (await project()).archivos[0]!.ejercicio as any;
     expect(e.probado.veredictos).toEqual([
       { nombre: 'par', veredicto: 'ok' },
       { nombre: 'impar', veredicto: 'ok' },
+      { nombre: 'negativo', veredicto: 'ok', verificacion: true },
     ]);
     // Nada del programa fue a la consola.
     expect(await page.locator('#console-out').innerText()).not.toContain('Es par');

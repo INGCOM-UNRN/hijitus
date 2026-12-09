@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { casosDeFicha, comparar, lineas, lineasEntrada, veredicto, type Modo } from '../src/app/casos.js';
+import { casosDeFicha, comparar, huella, lineas, lineasEntrada, normalizar, veredicto, veredictoDe, type Modo } from '../src/app/casos.js';
+
+const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/conformidad-casos.json', import.meta.url), 'utf8')) as {
+  huellas: { salida: string; comparar: Modo; normalizada: string; huella: string }[];
+};
 
 interface CasoConformidad {
+  huella: string;
   nombre: string;
   programa: string;
   entrada: string;
@@ -59,7 +64,34 @@ describe('comparación (deckard-python §3.2)', () => {
     },
   );
 
+  it.each(CONFORMIDAD.map((c) => [c.nombre, c] as const))('huella de la esperada: %s', async (_n, c) => {
+    expect(await huella(c.esperada, c.comparar)).toBe(c.huella);
+  });
+
+  it.each(FIXTURE.huellas.map((h) => [JSON.stringify(h.salida), h] as const))('huella: %s', async (_n, h) => {
+    expect(normalizar(h.salida, h.comparar)).toBe(h.normalizada);
+    expect(await huella(h.salida, h.comparar)).toBe(h.huella);
+  });
+
+  it('un caso de verificación se decide por la huella, sin la salida', async () => {
+    const caso = { nombre: 'borde', entrada: '', salida: '', huella: await huella('Promedio: 7\n', 'numeros') };
+    const corrida = (salida: string) => ({ veredicto: 'ok' as const, salida, mensajes: [], cortada: false });
+    expect(await veredictoDe(caso, corrida('Promedio: 7.0\n'), 'numeros')).toBe('ok');
+    expect(await veredictoDe(caso, corrida('Promedio: 8\n'), 'numeros')).toBe('distinto');
+    expect(await veredictoDe(caso, { ...corrida(''), veredicto: 'error' }, 'numeros')).toBe('error');
+  });
+
   it('la ficha', () => {
+    const h = 'a'.repeat(64);
+    expect(
+      casosDeFicha({
+        verificacion: [
+          { nombre: 'borde', entrada_b64: btoa('ñ\n'.replace('ñ', '\xc3\xb1')), huella: h },
+          { nombre: 'mala', entrada_b64: '%%%', huella: h },
+          { nombre: 'corta', entrada_b64: '', huella: 'abc' },
+        ],
+      }),
+    ).toEqual({ comparar: 'lineas', casos: [{ nombre: 'borde', entrada: 'ñ\n', salida: '', huella: h }] });
     expect(casosDeFicha({ comparar: 'numeros', casos: [{ nombre: '01', entrada: '4\n', salida: 'par\n' }, { nombre: 3 }] })).toEqual({
       comparar: 'numeros',
       casos: [{ nombre: '01', entrada: '4\n', salida: 'par\n' }],

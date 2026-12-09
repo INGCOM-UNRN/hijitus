@@ -1329,6 +1329,13 @@ footer .warn {
   border-radius: 4px;
   margin-bottom: 0.4rem;
 }
+.casos h3 {
+  margin: 0.7rem 0 0.3rem;
+  font-size: 13px;
+}
+.casos-lista.verificacion .caso {
+  padding: 0.3rem 0.5rem;
+}
 .caso summary {
   cursor: pointer;
   padding: 0.3rem 0.5rem;

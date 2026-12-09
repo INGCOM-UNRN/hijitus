@@ -1,7 +1,8 @@
 /**
- * La pestaña «Casos» (docs/banco-ejercicios.md §4.4): cada caso con su
- * veredicto, la entrada y la salida esperada al lado de la obtenida. Solo
- * arma el DOM, siempre con `textContent` (la salida es del programa del alumno).
+ * La pestaña «Pruebas» (docs/banco-ejercicios.md §4.4): cada caso de ejemplo
+ * con su veredicto, la entrada y la salida esperada al lado de la obtenida; y
+ * los de verificación, solo con el veredicto (deckard-python §3.4). Solo arma
+ * el DOM, siempre con `textContent` (la salida es del programa del alumno).
  */
 import { TEXTO_VEREDICTO, type ResultadoCaso } from './casos.js';
 
@@ -43,8 +44,11 @@ export function renderCasos(root: HTMLElement, v: CasosView): void {
   parts.push(
     el('p', 'Los mensajes de input() no cuentan: se compara solo lo que el programa imprime, sin los espacios del final de cada línea.', 'casos-nota'),
   );
+  const ejemplos = rs.filter((r) => r.caso.huella === undefined);
+  const verif = rs.filter((r) => r.caso.huella !== undefined);
+  if (ejemplos.length && verif.length) parts.push(el('h3', 'Casos de ejemplo'));
   const ul = el('ul', undefined, 'casos-lista');
-  rs.forEach((r, i) => {
+  ejemplos.forEach((r, i) => {
     const li = el('li', undefined, `caso caso-${r.veredicto}`);
     const d = el('details');
     // Abiertos los que fallan, para ver enseguida la diferencia.
@@ -65,6 +69,22 @@ export function renderCasos(root: HTMLElement, v: CasosView): void {
     li.append(d);
     ul.append(li);
   });
-  parts.push(ul);
+  if (ejemplos.length) parts.push(ul);
+  if (verif.length) {
+    parts.push(
+      el('h3', 'Verificación'),
+      el('p', 'Estas pruebas dicen si el programa pasa, pero no muestran los datos ni la salida esperada: pensá qué casos de la consigna te faltan.', 'casos-nota'),
+    );
+    const vl = el('ul', undefined, 'casos-lista verificacion');
+    for (const r of verif) {
+      const li = el('li', undefined, `caso caso-${r.veredicto}`);
+      const marca = el('span', r.veredicto === 'ok' ? '✔' : '✘', 'marca');
+      marca.setAttribute('aria-hidden', 'true');
+      const extra = r.error && r.veredicto === 'error' ? ` (${r.error})` : '';
+      li.append(marca, el('span', r.caso.nombre, 'nombre'), el('span', ` — ${TEXTO_VEREDICTO[r.veredicto]}${extra}`, 'veredicto'));
+      vl.append(li);
+    }
+    parts.push(vl);
+  }
   root.replaceChildren(...parts);
 }
