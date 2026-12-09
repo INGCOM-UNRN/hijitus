@@ -333,13 +333,13 @@ export class Runtime {
     this.reserve = r;
   }
 
-  start(code: string, mode: RunMode, breakpoints: number[] = [], limits: Limits = DEFAULT_LIMITS, inputs?: string[]) {
+  start(code: string, mode: RunMode, breakpoints: number[] = [], limits: Limits = DEFAULT_LIMITS, inputs?: string[], llamada?: Record<string, unknown>) {
     if (this.running) throw new Error('Ya hay una ejecución en curso');
     this.running = true;
     const a = this.active;
     // Modo C: sin paso a paso (§3.2).
     const m = a.env === 'C' && mode === 'debug' ? 'run' : mode;
-    a.start({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}) });
+    a.start({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}), ...(llamada ? { llamada } : {}) });
     this.runMode = m;
     this.dogUsed = 0;
     this.dogResume();

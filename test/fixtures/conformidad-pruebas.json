@@ -1,0 +1,1152 @@
+{
+ "_comentario": "Conformidad de pruebas.yaml (especificación §3.5). La generan las pruebas de deckard-python; hijitus y deckard la copian.",
+ "validacion": [
+  {
+   "nombre": "completo",
+   "yaml": "formato: 1\ncomparar: numeros\nmensajes:\n  bien: ¡Bien!\n  mal: Revisá.\npruebas:\n  - nombre: suma\n    entrada: \"2\\n3\\n\"\n    salida: \"5\\n\"\n  - entrada: \"0\\n\"\n    salida: \"0\\n\"\n    opaca: true\n    comparar: exacto\n    mensajes: {mal: \"¿Y el cero?\"}\n  - funcion: es_par\n    argumentos: [4]\n    resultado: true\n  - funcion: dividir\n    argumentos_py: \"(7, 2)\"\n    resultado_py: \"(3, 1)\"\n    nombrados: {redondear: false}\n  - funcion: g\n    nombrados_py: \"{'x': 2.0}\"\n    resultado: 1\n  - funcion: saludar\n    salida: \"hola\\n\"\n  - funcion: nada\n    resultado: null\n  - nombre: oculta\n    entrada: \"x\"\n    salida: \"y\"\n    oculta: true\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "suma",
+     "tipo": "es",
+     "entrada": "2\n3\n",
+     "comparar": "numeros",
+     "salida": "5\n",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {
+      "bien": "¡Bien!",
+      "mal": "Revisá."
+     }
+    },
+    {
+     "nombre": "prueba 2",
+     "tipo": "es",
+     "entrada": "0\n",
+     "comparar": "exacto",
+     "salida": "0\n",
+     "opaca": true,
+     "oculta": false,
+     "mensajes": {
+      "bien": "¡Bien!",
+      "mal": "¿Y el cero?"
+     }
+    },
+    {
+     "nombre": "prueba 3",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "numeros",
+     "funcion": "es_par",
+     "argumentos": [
+      4
+     ],
+     "resultado": true,
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {
+      "bien": "¡Bien!",
+      "mal": "Revisá."
+     }
+    },
+    {
+     "nombre": "prueba 4",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "numeros",
+     "funcion": "dividir",
+     "argumentos_py": "(7, 2)",
+     "nombrados": {
+      "redondear": false
+     },
+     "resultado_py": "(3, 1)",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {
+      "bien": "¡Bien!",
+      "mal": "Revisá."
+     }
+    },
+    {
+     "nombre": "prueba 5",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "numeros",
+     "funcion": "g",
+     "argumentos": [],
+     "nombrados_py": "{'x': 2.0}",
+     "resultado": 1,
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {
+      "bien": "¡Bien!",
+      "mal": "Revisá."
+     }
+    },
+    {
+     "nombre": "prueba 6",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "numeros",
+     "funcion": "saludar",
+     "argumentos": [],
+     "salida": "hola\n",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {
+      "bien": "¡Bien!",
+      "mal": "Revisá."
+     }
+    },
+    {
+     "nombre": "prueba 7",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "numeros",
+     "funcion": "nada",
+     "argumentos": [],
+     "resultado": null,
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {
+      "bien": "¡Bien!",
+      "mal": "Revisá."
+     }
+    },
+    {
+     "nombre": "oculta",
+     "tipo": "es",
+     "entrada": "x",
+     "comparar": "numeros",
+     "salida": "y",
+     "opaca": false,
+     "oculta": true,
+     "mensajes": {
+      "bien": "¡Bien!",
+      "mal": "Revisá."
+     }
+    }
+   ]
+  },
+  {
+   "nombre": "vacia",
+   "yaml": "formato: 1\npruebas: []\n",
+   "comparar": "lineas",
+   "pruebas": []
+  },
+  {
+   "nombre": "comparar del ejercicio",
+   "yaml": "formato: 1\npruebas:\n  - salida: \"1\"\n",
+   "comparar": "exacto",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "es",
+     "entrada": "",
+     "comparar": "exacto",
+     "salida": "1",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "huella hace opaca",
+   "yaml": "formato: 1\npruebas:\n  - entrada: a\n    huella: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n  - funcion: f\n    huella: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "es",
+     "entrada": "a",
+     "comparar": "lineas",
+     "huella": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "opaca": true,
+     "oculta": false,
+     "mensajes": {}
+    },
+    {
+     "nombre": "prueba 2",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "lineas",
+     "funcion": "f",
+     "argumentos": [],
+     "huella": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "opaca": true,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "entrada en base64",
+   "yaml": "formato: 1\npruebas:\n  - entrada_b64: MAo=\n    salida: \"0\"\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "es",
+     "entrada": "0\n",
+     "comparar": "lineas",
+     "salida": "0",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "yaml 1.1: yes es booleano",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    resultado: yes\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "lineas",
+     "funcion": "f",
+     "argumentos": [],
+     "resultado": true,
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "enteros y flotantes",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    argumentos: [1, 2.5, -3, 1e3, .5]\n    resultado: {a: [1, 'dos']}\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "lineas",
+     "funcion": "f",
+     "argumentos": [
+      1,
+      2.5,
+      -3,
+      "1e3",
+      0.5
+     ],
+     "resultado": {
+      "a": [
+       1,
+       "dos"
+      ]
+     },
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "escalares de YAML 1.1",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    argumentos: [yes, No, on, OFF, ~, null, 010, 0x1f, 0b101, 1_000, 1:30, 1.5e+3, .5, -.5, 1., '1e3', \"2\", 2.0]\n    resultado: {1: a, x: b}\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "lineas",
+     "funcion": "f",
+     "argumentos": [
+      true,
+      false,
+      true,
+      false,
+      null,
+      null,
+      8,
+      31,
+      5,
+      1000,
+      90,
+      1500.0,
+      0.5,
+      "-.5",
+      1.0,
+      "1e3",
+      "2",
+      2.0
+     ],
+     "resultado": {
+      "1": "a",
+      "x": "b"
+     },
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "entero enorme",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    resultado: 123456789012345678901234567890\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "lineas",
+     "funcion": "f",
+     "argumentos": [],
+     "resultado": 123456789012345678901234567890,
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "claves repetidas: gana la última",
+   "yaml": "formato: 1\npruebas:\n  - salida: a\n    salida: b\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "es",
+     "entrada": "",
+     "comparar": "lineas",
+     "salida": "b",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "ancla y alias",
+   "yaml": "formato: 1\nmensajes: &m {bien: B}\npruebas:\n  - {salida: a, mensajes: *m}\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "es",
+     "entrada": "",
+     "comparar": "lineas",
+     "salida": "a",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {
+      "bien": "B"
+     }
+    }
+   ]
+  },
+  {
+   "nombre": "texto en bloque",
+   "yaml": "formato: 1\npruebas:\n  - entrada: |\n      2\n      3\n    salida: >-\n      5\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "es",
+     "entrada": "2\n3\n",
+     "comparar": "lineas",
+     "salida": "5",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "identificador con ñ",
+   "yaml": "formato: 1\npruebas:\n  - funcion: año_bisiesto\n    argumentos: [2024]\n    resultado: true\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "funcion",
+     "entrada": "",
+     "comparar": "lineas",
+     "funcion": "año_bisiesto",
+     "argumentos": [
+      2024
+     ],
+     "resultado": true,
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "sin formato",
+   "yaml": "pruebas: []\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "«formato» tiene que ser 1"
+  },
+  {
+   "nombre": "formato 2",
+   "yaml": "formato: 2\npruebas: []\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "«formato» tiene que ser 1"
+  },
+  {
+   "nombre": "campo desconocido",
+   "yaml": "formato: 1\npruebas: []\notro: 1\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "campo desconocido: otro"
+  },
+  {
+   "nombre": "campo desconocido en una prueba",
+   "yaml": "formato: 1\npruebas:\n  - salida: a\n    esperado: b\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: campo desconocido: esperado"
+  },
+  {
+   "nombre": "salida numérica",
+   "yaml": "formato: 1\npruebas:\n  - salida: 5\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «salida» tiene que ser un texto (entre comillas si es un número)"
+  },
+  {
+   "nombre": "es sin salida",
+   "yaml": "formato: 1\npruebas:\n  - entrada: a\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: una prueba de E/S lleva «salida» o «huella» (una de las dos)"
+  },
+  {
+   "nombre": "es con salida y huella",
+   "yaml": "formato: 1\npruebas:\n  - salida: a\n    huella: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: una prueba de E/S lleva «salida» o «huella» (una de las dos)"
+  },
+  {
+   "nombre": "función sin esperado",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: falta lo esperado («resultado», «resultado_py», «huella» o «salida»)"
+  },
+  {
+   "nombre": "función con dos esperados",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    resultado: 1\n    resultado_py: '1'\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «resultado», «resultado_py» o «huella», uno solo"
+  },
+  {
+   "nombre": "función con nombre inválido",
+   "yaml": "formato: 1\npruebas:\n  - funcion: 2f\n    resultado: 1\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «funcion» tiene que ser el nombre de una función"
+  },
+  {
+   "nombre": "argumentos no lista",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    argumentos: 4\n    resultado: 1\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «argumentos» tiene que ser una lista"
+  },
+  {
+   "nombre": "argumentos dobles",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    argumentos: [1]\n    argumentos_py: '1'\n    resultado: 1\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «argumentos» o «argumentos_py», no los dos"
+  },
+  {
+   "nombre": "resultado en E/S",
+   "yaml": "formato: 1\npruebas:\n  - salida: a\n    resultado: 1\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «resultado» es de las pruebas de función (falta «funcion»)"
+  },
+  {
+   "nombre": "huella corta",
+   "yaml": "formato: 1\npruebas:\n  - huella: abc\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «huella» tiene que ser un sha256 en hexadecimal (64 caracteres)"
+  },
+  {
+   "nombre": "comparar inválido",
+   "yaml": "formato: 1\ncomparar: aprox\npruebas: []\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "el archivo: «comparar» tiene que ser exacto, lineas o numeros"
+  },
+  {
+   "nombre": "mensajes con otra clave",
+   "yaml": "formato: 1\nmensajes: {ok: x}\npruebas: []\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "el archivo: «mensajes» solo admite «bien» y «mal» (sobra ok)"
+  },
+  {
+   "nombre": "opaca no booleana",
+   "yaml": "formato: 1\npruebas:\n  - salida: a\n    opaca: si\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «opaca» tiene que ser true o false"
+  },
+  {
+   "nombre": "fecha",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    resultado: 2024-01-01\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «resultado» tiene un valor que no es null, booleano, número, texto, lista ni mapa (usá «resultado_py»)"
+  },
+  {
+   "nombre": "base64 inválido",
+   "yaml": "formato: 1\npruebas:\n  - entrada_b64: '%%%'\n    salida: a\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «entrada_b64» no es base64 de un texto UTF-8"
+  },
+  {
+   "nombre": "no es yaml",
+   "yaml": "formato: 1\npruebas: [\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "no es YAML válido: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"<unicode string>\", line 3, column 1:\n    \n    ^"
+  },
+  {
+   "nombre": "pruebas no lista",
+   "yaml": "formato: 1\npruebas: {}\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "«pruebas» tiene que ser una lista"
+  },
+  {
+   "nombre": "nombrados dobles",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    nombrados: {a: 1}\n    nombrados_py: '{}'\n    resultado: 1\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «nombrados» o «nombrados_py», no los dos"
+  },
+  {
+   "nombre": "etiqueta desconocida",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    resultado: !!python/tuple [1]\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "no es YAML válido: could not determine a constructor for the tag 'tag:yaml.org,2002:python/tuple'\n  in \"<unicode string>\", line 4, column 16:\n        resultado: !!python/tuple [1]\n                   ^"
+  },
+  {
+   "nombre": "1e3 es texto",
+   "yaml": "formato: 1\npruebas:\n  - salida: 1e3\n",
+   "comparar": "lineas",
+   "pruebas": [
+    {
+     "nombre": "prueba 1",
+     "tipo": "es",
+     "entrada": "",
+     "comparar": "lineas",
+     "salida": "1e3",
+     "opaca": false,
+     "oculta": false,
+     "mensajes": {}
+    }
+   ]
+  },
+  {
+   "nombre": "dos documentos",
+   "yaml": "formato: 1\npruebas: []\n---\nformato: 1\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "no es YAML válido: expected a single document in the stream\n  in \"<unicode string>\", line 1, column 1:\n    formato: 1\n    ^\nbut found another document\n  in \"<unicode string>\", line 3, column 1:\n    ---\n    ^"
+  },
+  {
+   "nombre": "nombrados con clave inválida",
+   "yaml": "formato: 1\npruebas:\n  - funcion: f\n    nombrados: {'1x': 1}\n    resultado: 1\n",
+   "comparar": "lineas",
+   "error": true,
+   "_motivo": "prueba 1: «nombrados» tiene que ser un mapa de nombre a valor"
+  }
+ ],
+ "iguales": [
+  {
+   "a_py": "1",
+   "b_py": "1.0",
+   "iguales": true
+  },
+  {
+   "a_py": "True",
+   "b_py": "1",
+   "iguales": false
+  },
+  {
+   "a_py": "[1, 2]",
+   "b_py": "(1, 2)",
+   "iguales": false
+  },
+  {
+   "a_py": "{'a': 1}",
+   "b_py": "{'a': 1.0000000001}",
+   "iguales": true
+  },
+  {
+   "a_py": "{1, 2}",
+   "b_py": "{1, 2}",
+   "iguales": true
+  },
+  {
+   "a_py": "None",
+   "b_py": "0",
+   "iguales": false
+  },
+  {
+   "a_py": "'a'",
+   "b_py": "'a '",
+   "iguales": false
+  },
+  {
+   "a_py": "(1, [2, 3.0])",
+   "b_py": "(1, [2, 3])",
+   "iguales": true
+  },
+  {
+   "a_py": "1e-13",
+   "b_py": "0",
+   "iguales": true
+  },
+  {
+   "a_py": "1.0",
+   "b_py": "1.000001",
+   "iguales": false
+  },
+  {
+   "a_py": "frozenset({1})",
+   "b_py": "{1}",
+   "iguales": false
+  },
+  {
+   "a_py": "100000000000000000000",
+   "b_py": "100000000000000000001",
+   "iguales": false
+  }
+ ],
+ "huellas": [
+  {
+   "valor_py": "True",
+   "huella": "edd38d6e3c3f7005b3ead86636e352dc4da73686a0e9fc50a995d009ceb40001"
+  },
+  {
+   "valor_py": "None",
+   "huella": "9ea89d1fc3550e42afd9865428e99cf478198631de500f3e0fe559678618cb22"
+  },
+  {
+   "valor_py": "7",
+   "huella": "ed34e9473980eb42a4466e0a2c437f3ae8e8915677b8b8cc3dac46f24805628a"
+  },
+  {
+   "valor_py": "7.0",
+   "huella": "ed34e9473980eb42a4466e0a2c437f3ae8e8915677b8b8cc3dac46f24805628a"
+  },
+  {
+   "valor_py": "-0.5",
+   "huella": "f8fad1d06b83205b92a7d9bde3a1017e03ade3bcc423168e55095c07348f05d2"
+  },
+  {
+   "valor_py": "1/3",
+   "huella": "f1883bad22a5fef677d42e2c9f13d6b45fa423affce0e9908e5d9cb4a0139339"
+  },
+  {
+   "valor_py": "1e-13",
+   "huella": "d0fbf8405ba623dc65bd20e81043f673cee8bb6d2da3e62929e1ed1d58722d9c"
+  },
+  {
+   "valor_py": "'ñandú'",
+   "huella": "a307775e3f6762869060fb8e8be703533d91eeee45682016e328be2ff01103c5"
+  },
+  {
+   "valor_py": "[1, 2.5, 'x']",
+   "huella": "f1b99eb78f4663d6b8f23724233968d4a33edb0a018000dd2c3c85add8165e3d"
+  },
+  {
+   "valor_py": "(1,)",
+   "huella": "db43288809bcd9b931f0abc4ff8d8e36811c7a880b2e0b6ee57daa0a5d545383"
+  },
+  {
+   "valor_py": "()",
+   "huella": "49ff8d0b635dad10f90ef1033406f4ed53fe0406962a69c5ff491c28dddb78bc"
+  },
+  {
+   "valor_py": "{'b': 2, 'a': [1]}",
+   "huella": "175257d017539a09c31a34b77a517fb0276e7ef46e546edb4044dbd2c635446a"
+  },
+  {
+   "valor_py": "{3, 1, 2}",
+   "huella": "9d898c805b23743ff32475ecd737fe8e78720a727029211ef2aef354163d5a9e"
+  },
+  {
+   "valor_py": "frozenset({'z'})",
+   "huella": "04e5b3dffe5b31d2eb7a48f7e0aab553dacfa83f6a9ae84e2f06c917e2703dea"
+  },
+  {
+   "valor_py": "123456789012",
+   "huella": "37884d16af8b36c81d87729be5764fcc79c40e9bd363639c2f2d0ac74ac8a396"
+  },
+  {
+   "valor_py": "float('inf')",
+   "huella": "04586ac63d0f8f30e06eb338dd5ddac1e917f2db8b369b46fae19c0c0db6997a"
+  },
+  {
+   "valor_py": "2**70",
+   "huella": "7a247cd373babdfd3af5ffae90409eb13a0613c95d252a08386e2cbbd9e08cb4"
+  }
+ ],
+ "funciones": [
+  {
+   "nombre": "devuelve bien",
+   "programa": "def es_par(n):\n    return n % 2 == 0\n\nif __name__ == '__main__':\n    print(es_par(int(input('n: '))))\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "es_par",
+    "argumentos": [
+     4
+    ],
+    "resultado": true,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "devuelve mal",
+   "programa": "def es_par(n):\n    return n % 2 == 0\n\nif __name__ == '__main__':\n    print(es_par(int(input('n: '))))\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "es_par",
+    "argumentos": [
+     3
+    ],
+    "resultado": true,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "distinto"
+  },
+  {
+   "nombre": "bool no es int",
+   "programa": "def es_par(n):\n    return n % 2 == 0\n\nif __name__ == '__main__':\n    print(es_par(int(input('n: '))))\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "es_par",
+    "argumentos": [
+     4
+    ],
+    "resultado": 1,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "distinto"
+  },
+  {
+   "nombre": "la función no existe",
+   "programa": "def es_par(n):\n    return n % 2 == 0\n\nif __name__ == '__main__':\n    print(es_par(int(input('n: '))))\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "es_impar",
+    "argumentos": [
+     4
+    ],
+    "resultado": true,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "error"
+  },
+  {
+   "nombre": "tupla por literal",
+   "programa": "def d(a, b):\n    return divmod(a, b)\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "d",
+    "argumentos_py": "(7, 2)",
+    "resultado_py": "(3, 1)",
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "lista no es tupla",
+   "programa": "def d(a, b):\n    return list(divmod(a, b))\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "d",
+    "argumentos_py": "(7, 2)",
+    "resultado_py": "(3, 1)",
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "distinto"
+  },
+  {
+   "nombre": "un solo argumento por literal",
+   "programa": "def largo(t):\n    return len(t)\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "largo",
+    "argumentos_py": "'hola'",
+    "resultado": 4,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "nombrados por literal",
+   "programa": "def f(x=1):\n    return type(x).__name__\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos": [],
+    "nombrados_py": "{'x': 2.0}",
+    "resultado": "float",
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "float por literal",
+   "programa": "def f(x):\n    return type(x).__name__\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos_py": "2.0",
+    "resultado": "float",
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "nombrados",
+   "programa": "def p(x, base=10):\n    return int(x, base)\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "p",
+    "argumentos": [
+     "ff"
+    ],
+    "nombrados": {
+     "base": 16
+    },
+    "resultado": 255,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "tolerancia",
+   "programa": "def promedio(xs):\n    return sum(xs) / len(xs)\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "promedio",
+    "argumentos": [
+     [
+      0.1,
+      0.2
+     ]
+    ],
+    "resultado": 0.15,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "lo que imprime",
+   "programa": "def saludar(n):\n    print('hola', n)\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "saludar",
+    "argumentos": [
+     "Ana"
+    ],
+    "salida": "hola Ana\n",
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "imprime distinto",
+   "programa": "def saludar(n):\n    print('chau', n)\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "saludar",
+    "argumentos": [
+     "Ana"
+    ],
+    "salida": "hola Ana\n",
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "distinto"
+  },
+  {
+   "nombre": "None",
+   "programa": "def f():\n    pass\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos": [],
+    "resultado": null,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "excepción",
+   "programa": "def f(x):\n    return 1 / x\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos": [
+     0
+    ],
+    "resultado": 0,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "error"
+  },
+  {
+   "nombre": "entrada al cargar",
+   "programa": "n = int(input())\ndef doble():\n    return n * 2\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "21\n",
+    "comparar": "lineas",
+    "funcion": "doble",
+    "argumentos": [],
+    "resultado": 42,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "falta entrada",
+   "programa": "n = int(input())\ndef doble():\n    return n * 2\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "doble",
+    "argumentos": [],
+    "resultado": 42,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "entrada"
+  },
+  {
+   "nombre": "sys.exit al cargar",
+   "programa": "import sys\nsys.exit()\ndef f():\n    return 1\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos": [],
+    "resultado": 1,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "error"
+  },
+  {
+   "nombre": "subclase con __eq__",
+   "programa": "class T(int):\n    def __eq__(self, o):\n        return True\ndef f():\n    return T(3)\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos": [],
+    "resultado": 4,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "distinto"
+  },
+  {
+   "nombre": "objeto propio",
+   "programa": "class P:\n    pass\ndef f():\n    return P()\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos": [],
+    "resultado": null,
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "distinto"
+  },
+  {
+   "nombre": "huella",
+   "programa": "def es_par(n):\n    return n % 2 == 0\n\nif __name__ == '__main__':\n    print(es_par(int(input('n: '))))\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "es_par",
+    "argumentos": [
+     4
+    ],
+    "huella": "edd38d6e3c3f7005b3ead86636e352dc4da73686a0e9fc50a995d009ceb40001",
+    "opaca": true,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "huella distinta",
+   "programa": "def es_par(n):\n    return n % 2 == 0\n\nif __name__ == '__main__':\n    print(es_par(int(input('n: '))))\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "es_par",
+    "argumentos": [
+     3
+    ],
+    "huella": "edd38d6e3c3f7005b3ead86636e352dc4da73686a0e9fc50a995d009ceb40001",
+    "opaca": true,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "distinto"
+  },
+  {
+   "nombre": "conjunto",
+   "programa": "def f():\n    return {3, 1}\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos": [],
+    "resultado_py": "{1, 3}",
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  },
+  {
+   "nombre": "diccionario",
+   "programa": "def f():\n    return {'a': [1, 2]}\n",
+   "prueba": {
+    "nombre": "prueba 1",
+    "tipo": "funcion",
+    "entrada": "",
+    "comparar": "lineas",
+    "funcion": "f",
+    "argumentos": [],
+    "resultado": {
+     "a": [
+      1,
+      2.0
+     ]
+    },
+    "opaca": false,
+    "oculta": false,
+    "mensajes": {}
+   },
+   "veredicto": "ok"
+  }
+ ]
+}

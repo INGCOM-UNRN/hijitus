@@ -1,0 +1,165 @@
+/**
+ * Pruebas propias de un programa (deckard-python §3.5): el YAML en el panel
+ * Pruebas, la validación en vivo, las pruebas de E/S y de funciones, las
+ * opacas y los mensajes; y que viajen en el zip del proyecto.
+ */
+import { launchBrowser } from './browser.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Browser, type Page } from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+const errors: string[] = [];
+
+const synced = () => page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+const state = (s: string, timeout = 60_000) => page.waitForFunction((x) => (window as any).__hijitus.runner().state === x, s, { timeout });
+const setText = (t: string) =>
+  page.evaluate((text) => {
+    const v = (window as any).__hijitus.view;
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } });
+  }, t);
+/** Escribe el YAML en el editor de pruebas (reemplaza todo, como lo haría el alumno). */
+const setYaml = (t: string) =>
+  page.evaluate((text) => {
+    const view = (window as any).__hijitus.pruebasEditor().view;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+  }, t);
+const resumen = () => page.locator('#casos .casos-resumen').innerText();
+
+const PROGRAMA = `def es_par(n):
+    return n % 2 == 0
+
+
+def saludar(nombre):
+    print("hola", nombre)
+
+
+if __name__ == "__main__":
+    n = int(input("Número: "))
+    print("par" if es_par(n) else "impar")
+`;
+
+const PRUEBAS = `formato: 1
+mensajes:
+  bien: ¡Bien!
+  mal: Revisá el resto de dividir por 2.
+pruebas:
+  - nombre: un par por entrada
+    entrada: "4\\n"
+    salida: "par\\n"
+  - nombre: es_par con un par
+    funcion: es_par
+    argumentos: [10]
+    resultado: true
+  - nombre: saluda
+    funcion: saludar
+    argumentos: [Ana]
+    salida: "hola Ana\\n"
+  - nombre: el cero
+    funcion: es_par
+    argumentos: [0]
+    resultado: true
+    opaca: true
+    mensajes:
+      mal: ¿Y el cero?
+  - nombre: de la corrección
+    entrada: "7\\n"
+    salida: "impar\\n"
+    oculta: true
+`;
+
+beforeAll(async () => {
+  server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
+  await server.listen();
+  browser = await launchBrowser();
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(server.resolvedUrls!.local[0]!);
+  await synced();
+  await state('idle');
+}, 120_000);
+
+afterAll(async () => {
+  if (process.env.E2E_SCREENSHOT) await page.screenshot({ path: process.env.E2E_SCREENSHOT });
+  await browser?.close();
+  await server?.close();
+});
+
+describe('pruebas propias en YAML', () => {
+  it('sin pruebas, el panel lo ofrece y «Probar casos» no aparece', async () => {
+    expect(await page.locator('#btn-casos').isHidden()).toBe(true);
+    await page.click('#tab-casos');
+    expect(await page.locator('#casos').innerText()).toContain('Editar pruebas');
+    await page.click('#pruebas-editar');
+    expect(await page.locator('#pruebas-editar').getAttribute('aria-pressed')).toBe('true');
+    expect(await page.locator('#pruebas-editor-wrap').isVisible()).toBe(true);
+    expect(await page.locator('#pruebas-ejemplo').isVisible()).toBe(true);
+  });
+
+  it('valida en vivo y dice qué tiene', async () => {
+    await setText(PROGRAMA);
+    await synced();
+    await setYaml('formato: 1\npruebas:\n  - salida: 5\n');
+    await page.waitForFunction(() => document.getElementById('pruebas-estado')!.classList.contains('error'));
+    expect(await page.locator('#pruebas-estado').innerText()).toContain('prueba 1: «salida» tiene que ser un texto');
+    await setYaml(PRUEBAS);
+    await page.waitForFunction(() => !document.getElementById('pruebas-estado')!.classList.contains('error') && document.getElementById('pruebas-estado')!.textContent !== '');
+    expect(await page.locator('#pruebas-estado').innerText()).toBe('4 pruebas · 3 de funciones · 1 opaca · 1 oculta, que solo usa la corrección');
+    await page.waitForFunction(() => !(document.getElementById('btn-casos') as HTMLButtonElement).hidden);
+  });
+
+  it('«Probar casos» corre las de E/S y las de funciones, con sus mensajes', async () => {
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '4 de 4 pruebas bien', null, { timeout: 60_000 });
+    const casos = await page.locator('#casos').innerText();
+    expect(casos).toContain('Prueba 2: es_par con un par');
+    expect(casos).toContain('¡Bien!');
+    // La oculta no se corre en hijitus.
+    expect(casos).not.toContain('de la corrección');
+    // La de función muestra la llamada y los valores.
+    await page.locator('#casos details', { hasText: 'es_par con un par' }).locator('summary').click();
+    const det = await page.locator('#casos details', { hasText: 'es_par con un par' }).innerText();
+    expect(det).toContain('es_par(10)');
+    expect(det).toContain('Resultado esperado');
+    expect(det).toContain('True');
+  });
+
+  it('cuando falla: el mensaje de «mal», y la opaca sin los datos', async () => {
+    await setText(PROGRAMA.replace('return n % 2 == 0', 'return n % 2 == 1'));
+    await synced();
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 4 pruebas bien', null, { timeout: 60_000 });
+    const casos = await page.locator('#casos').innerText();
+    expect(casos).toContain('Revisá el resto de dividir por 2.');
+    expect(casos).toContain('¿Y el cero?');
+    const opaca = await page.locator('.casos-lista.verificacion').innerText();
+    expect(opaca).toContain('el cero');
+    expect(opaca).not.toContain('es_par(0)');
+    expect(opaca).not.toContain('True');
+    const det = await page.locator('#casos details', { hasText: 'es_par con un par' }).innerText();
+    expect(det).toContain('False');
+  });
+
+  it('se guardan con el archivo y viajan en el zip', async () => {
+    await page.reload();
+    await synced();
+    await state('idle');
+    expect(await page.evaluate(() => (window as any).__hijitus.project().archivos[0].pruebas)).toBe(PRUEBAS);
+    expect(await page.locator('#btn-casos').isHidden()).toBe(false);
+    await page.click('#menubar >> text="Archivo"');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[role="menu"]:visible >> text=Descargar el proyecto (.zip)')]);
+    const dir = mkdtempSync(join(tmpdir(), 'hijitus-pruebas-'));
+    const zip = join(dir, 'p.zip');
+    await dl.saveAs(zip);
+    const nombres = execFileSync('python3', ['-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); print(z.namelist()); print(z.read("programa.pruebas.yaml").decode())', zip], { encoding: 'utf8' });
+    expect(nombres).toContain("'programa.py', 'programa.pruebas.yaml'");
+    expect(nombres).toContain('nombre: es_par con un par');
+    expect(errors).toEqual([]);
+  });
+});

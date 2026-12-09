@@ -1308,6 +1308,64 @@ footer .warn {
 
 /* Pestaña «Casos» (Probar casos, docs/banco-ejercicios.md §4.4) */
 
+#casos-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+#casos-wrap > .casos {
+  flex: 1;
+  overflow: auto;
+}
+.pruebas-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+  font: 12px system-ui, sans-serif;
+}
+.pruebas-bar .spacer {
+  flex: 1;
+}
+.pruebas-bar button {
+  font: inherit;
+}
+#pruebas-editar[aria-pressed='true'] {
+  font-weight: 700;
+}
+.pruebas-estado {
+  color: var(--muted);
+}
+.pruebas-estado.error {
+  color: var(--error);
+}
+.pruebas-editor {
+  flex: 0 0 auto;
+  height: 45%;
+  min-height: 6rem;
+  resize: vertical;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+.pruebas-editor[hidden] {
+  display: none;
+}
+.pruebas-editor .cm-editor {
+  height: 100%;
+}
+.caso-mensaje {
+  margin: 0.2rem 0.5rem 0.4rem 1.7rem;
+  font-style: italic;
+}
+.caso-ok .caso-mensaje {
+  color: var(--go);
+}
+.caso:not(.caso-ok) .caso-mensaje {
+  color: var(--error);
+}
+
 .casos {
   padding: 0.6rem 0.8rem;
   font: 13px system-ui, sans-serif;

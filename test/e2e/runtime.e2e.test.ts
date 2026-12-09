@@ -7,7 +7,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { type Browser, type Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { readFileSync } from 'node:fs';
-import { lineasEntrada, veredicto, type Modo } from '../../src/app/casos.js';
+import { lineasEntrada, llamadaDe, veredicto, veredictoDe, type Modo } from '../../src/app/casos.js';
+import { aCasos, desdeJson, normalizar } from '../../src/app/pruebas.js';
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -528,6 +529,28 @@ describe('Probar casos: conformidad con deckard-python', () => {
     // Nada de lo que imprime el programa va a la consola: la salida vuelve con el resultado.
     expect(await output(from)).toBe('');
     const v = timedOut ? 'tiempo' : e.caso ? veredicto({ nombre: c.nombre, entrada: c.entrada, salida: c.esperada }, e.caso, c.comparar) : 'error';
+    expect(v).toBe(c.veredicto);
+  }, 30_000);
+});
+
+/** Pruebas de función (deckard-python §3.5): la conformidad compartida, en Pyodide. */
+describe('pruebas de función: conformidad con deckard-python', () => {
+  const conf = JSON.parse(readFileSync(new URL('../fixtures/conformidad-pruebas.json', import.meta.url), 'utf8')) as {
+    funciones: { nombre: string; programa: string; prueba: Record<string, unknown>; veredicto: string }[];
+  };
+  it.each(conf.funciones.map((c) => [c.nombre, c] as const))('%s', async (_n, c) => {
+    // La prueba normalizada vuelve a pasar por la validación (como la ficha) y se convierte en caso.
+    const { tipo: _t, ...datos } = c.prueba;
+    void _t;
+    const [caso] = aCasos(normalizar(desdeJson({ formato: 1, pruebas: [datos] })));
+    const from = await count();
+    await page.evaluate(
+      ([code, inputs, llamada]) => (window as any).rt.start(code, 'casos', [], undefined, inputs, llamada),
+      [c.programa, lineasEntrada(caso!.entrada), llamadaDe(caso!.funcion!)] as const,
+    );
+    const { e } = await waitEvent('finished', from);
+    expect(await output(from)).toBe('');
+    const v = e.caso ? await veredictoDe(caso!, e.caso, 'lineas') : 'error';
     expect(v).toBe(c.veredicto);
   }, 30_000);
 });

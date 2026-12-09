@@ -642,11 +642,11 @@ def _teardown():
         pass  # la herramienta no estaba en uso
 
 
-def run(src, mode, breakpoints_json, limits_json):
+def run(src, mode, breakpoints_json, limits_json, llamada_json="null"):
     """Corre el programa. Un KeyboardInterrupt que llegue tarde (durante la
     limpieza, fuera del código del alumno) también cuenta como detenido."""
     try:
-        return _run(src, mode, breakpoints_json, limits_json)
+        return _run(src, mode, breakpoints_json, limits_json, json.loads(llamada_json))
     except KeyboardInterrupt:
         _teardown()
         signal.signal(BP_SIGNAL, signal.SIG_DFL)
@@ -706,7 +706,7 @@ def _syntax_error(e):
     )
 
 
-def _run(src, mode, breakpoints_json, limits_json):
+def _run(src, mode, breakpoints_json, limits_json, llamada=None):
     global _state, _repl_ns
     if mode == "repl":
         import codeop
@@ -739,7 +739,7 @@ def _run(src, mode, breakpoints_json, limits_json):
         else:
             ns = _repl_ns = _fresh_ns()
     if mode == "casos":
-        return _run_caso(code, ns)
+        return _run_caso(code, ns, llamada)
     if mode == "debug":
         _set_events(E.LINE | E.PY_START | E.PY_RETURN | E.RAISE)
     elif _state.breakpoints:
@@ -779,10 +779,58 @@ def _run(src, mode, breakpoints_json, limits_json):
     return json.dumps(result)
 
 
-def _run_caso(code, ns):
+def _llamar(ns, llamada, salida):
+    """Prueba de función (deckard-python §3.5): llama la función con lo que imprime aparte, y
+    compara el valor con `funciones.py` (la copia de deckard-python)."""
+    import ast
+
+    import _hijitus_funciones as F
+
+    nombre = llamada["funcion"]
+    funcion = ns.get(nombre)
+    if not callable(funcion):
+        raise NameError(f"el programa no define la función {nombre!r}")
+    if "argumentos_py" in llamada:
+        a = ast.literal_eval(llamada["argumentos_py"])
+        args = a if isinstance(a, tuple) else (a,)
+    else:
+        args = tuple(F.de_json(llamada.get("argumentos", {"t": "list", "v": []})))
+    if "nombrados_py" in llamada:
+        kw = ast.literal_eval(llamada["nombrados_py"])
+        if not isinstance(kw, dict) or not all(isinstance(k, str) for k in kw):
+            raise TypeError("«nombrados_py» tiene que ser un diccionario con claves de texto")
+    else:
+        kw = F.de_json(llamada["nombrados"]) if "nombrados" in llamada else {}
+    impresa = _Salida()
+    sys.stdout = impresa
+    try:
+        r = funcion(*args, **kw)
+    finally:
+        sys.stdout = salida
+    obtenido = F.basico(r)
+    res = {"ok": True, "obtenido": F.mostrar(obtenido), "impresa": impresa.texto()}
+    if "resultado" in llamada or "resultado_py" in llamada:
+        try:
+            esperado = F.de_json(llamada["resultado"]) if "resultado" in llamada else F.desde_literal(llamada["resultado_py"])
+        except (ValueError, SyntaxError, TypeError):
+            raise ErrorDeLaPrueba("«resultado_py» no es un literal de Python válido (es un error de la prueba)") from None
+        res["esperado"] = F.mostrar(esperado)
+        res["ok"] = F.iguales(esperado, obtenido)
+    elif "huella" in llamada:
+        res["ok"] = not isinstance(obtenido, F.Otro) and F.huella_valor(obtenido) == llamada["huella"]
+    return res
+
+
+class ErrorDeLaPrueba(Exception):
+    """La prueba está mal escrita (no el programa)."""
+
+
+def _run_caso(code, ns, llamada=None):
     """Probar casos (deckard-python §3): sin eventos ni breakpoints, con la entrada del caso
     precargada y la salida capturada sin los mensajes de input(). El veredicto `distinto` lo
-    decide la UI al comparar; `tiempo` lo pone el watchdog."""
+    decide la UI al comparar; `tiempo` lo pone el watchdog. Con `llamada`, es una prueba de
+    función (§3.5): el programa se carga como módulo (`__name__ == "programa"`) y se llama la
+    función."""
     salida = _Salida()
     old_stdout, old_input = sys.stdout, builtins.input
     sys.stdout = salida
@@ -795,13 +843,19 @@ def _run_caso(code, ns):
     old_sleep = _time.sleep
     _time.sleep = _sleep
     error = None
+    funcion = None
+    if llamada is not None:
+        ns["__name__"] = "programa"
     try:
         exec(code, ns)
+        if llamada is not None:
+            funcion = _llamar(ns, llamada, salida)
         veredicto = "ok"
     except _SinEntrada:
         veredicto = "entrada"
     except SystemExit as e:
-        veredicto = "ok" if e.code in (None, 0) else "error"
+        # En una prueba de función, sys.exit() corta la carga o la llamada: no hay valor.
+        veredicto = "ok" if e.code in (None, 0) and llamada is None else "error"
         if veredicto == "error":
             error = {"type": "SystemExit", "message": str(e.code), "pos": None, "traceback": f"SystemExit: {e.code}\n"}
     except (Detenido, KeyboardInterrupt):
@@ -815,6 +869,8 @@ def _run_caso(code, ns):
         builtins.__import__ = _real_import
         _time.sleep = old_sleep
     caso = {"veredicto": veredicto, "salida": salida.texto(), "mensajes": _state.mensajes[:200], "cortada": salida.cortada}
+    if funcion is not None:
+        caso["funcion"] = funcion
     result = {"status": "error" if error else "ok", "caso": caso}
     if error:
         result["error"] = error

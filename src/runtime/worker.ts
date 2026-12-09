@@ -6,6 +6,7 @@
  */
 import harnessSource from './harness.py?raw';
 import tortugaSource from './tortuga.py?raw';
+import funcionesSource from './funciones.py?raw';
 import { BPS_BYTES, Cmd, CTRL, EOF_MARK, readBreakpoints, SYNC_PREFIX, type EnvMode, type FromWorker, type SyncReply, type ToWorker } from './protocol.js';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -18,9 +19,9 @@ interface Pyodide {
   setStderr(opts: { write: (buf: Uint8Array) => number }): void;
   setInterruptBuffer(buf: Uint8Array): void;
   pyimport(name: string): {
-    run: ((src: string, mode: string, bps: string, limits: string) => string) & {
+    run: ((src: string, mode: string, bps: string, limits: string, llamada: string) => string) & {
       /** Llamada con stack switching (JSPI): permite `run_sync` adentro. */
-      callPromising(src: string, mode: string, bps: string, limits: string): Promise<string>;
+      callPromising(src: string, mode: string, bps: string, limits: string, llamada: string): Promise<string>;
     };
   };
 }
@@ -259,6 +260,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       py.runPython(
         `import sys, types\nsys.setrecursionlimit(${RECURSION_LIMIT})\n` +
           `_t = types.ModuleType('_hijitus_tortuga')\nexec(compile(${JSON.stringify(tortugaSource)}, '<hijitus-tortuga>', 'exec'), _t.__dict__)\nsys.modules['_hijitus_tortuga'] = _t\n` +
+          `_f = types.ModuleType('_hijitus_funciones')\nexec(compile(${JSON.stringify(funcionesSource)}, '<hijitus-funciones>', 'exec'), _f.__dict__)\nsys.modules['_hijitus_funciones'] = _f\n` +
           `_m = types.ModuleType('_hijitus')\nexec(compile(${JSON.stringify(harnessSource)}, '<hijitus>', 'exec'), _m.__dict__)\nsys.modules['_hijitus'] = _m`,
       );
       const jspi = hasJspi();
@@ -277,7 +279,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       withPreloaded = m.inputs !== undefined;
       casos = m.mode === 'casos';
       const harness = py.pyimport('_hijitus');
-      const args = [m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits)] as const;
+      const args = [m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits), JSON.stringify(m.llamada ?? null)] as const;
       const raw = env === 'J' ? await harness.run.callPromising(...args) : harness.run(...args);
       const result = JSON.parse(raw) as Omit<Extract<FromWorker, { type: 'finished' }>, 'type'>;
       interrupt[0] = 0; // un interrupt que no llegó a usarse no pasa a la próxima ejecución

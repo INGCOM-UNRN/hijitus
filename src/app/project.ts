@@ -14,7 +14,15 @@ export interface FileEntry {
   clave: string;
   /** El ejercicio del banco que se resuelve en este archivo (docs/banco-ejercicios.md §4.3). */
   ejercicio?: Ejercicio;
+  /** Las pruebas propias del programa, en el YAML de deckard-python §3.5 (opcional). */
+  pruebas?: string;
 }
+
+/** Tope del YAML de pruebas de un archivo. */
+export const MAX_PRUEBAS = 64 * 1024;
+
+/** El nombre del YAML de pruebas de un programa en el zip: `suma.py` → `suma.pruebas.yaml`. */
+export const pruebasFileName = (nombre: string) => `${nombre.replace(/\.py$/, '')}.pruebas.yaml`;
 
 /** Un ejercicio de un banco de deckard, tal como lo nombra el front matter de su `.hijitus.md`. */
 export interface Ejercicio {
@@ -256,7 +264,7 @@ export function isWorkspace(v: unknown): v is Workspace {
         typeof (w.entrega as { fecha?: unknown }).fecha === 'number' &&
         !!(w.entrega as { sha256?: unknown }).sha256 &&
         typeof (w.entrega as { sha256?: unknown }).sha256 === 'object')) &&
-    w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string' && validEjercicio((f as FileEntry).ejercicio))
+    w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string' && validEjercicio((f as FileEntry).ejercicio) && ((f as FileEntry).pruebas === undefined || typeof (f as FileEntry).pruebas === 'string'))
   );
 }
 

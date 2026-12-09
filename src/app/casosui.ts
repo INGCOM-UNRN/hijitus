@@ -4,7 +4,7 @@
  * los de verificación, solo con el veredicto (deckard-python §3.4). Solo arma
  * el DOM, siempre con `textContent` (la salida es del programa del alumno).
  */
-import { TEXTO_VEREDICTO, type ResultadoCaso } from "./casos.js";
+import { esOpaca, TEXTO_VEREDICTO, type ResultadoCaso } from "./casos.js";
 
 export interface CasosView {
   /** Mensaje en lugar de la lista (descargando, sin casos, un error). */
@@ -35,6 +35,75 @@ function salida(titulo: string, texto: string): HTMLElement {
   return fig;
 }
 
+function marca(r: ResultadoCaso): HTMLElement {
+  const m = el("span", r.veredicto === "ok" ? "✔" : "✘", "marca");
+  m.setAttribute("aria-hidden", "true");
+  return m;
+}
+
+/** El mensaje de la prueba para este veredicto (`mensajes.bien` o `mensajes.mal`), como texto. */
+function mensaje(r: ResultadoCaso): HTMLElement | null {
+  const t = r.caso.mensajes?.[r.veredicto === "ok" ? "bien" : "mal"];
+  return t ? el("p", t, "caso-mensaje") : null;
+}
+
+/** Una prueba con sus datos: entrada y salida, o la llamada y los valores. */
+function lista(rs: ResultadoCaso[], palabra: string): HTMLElement {
+  const ul = el("ul", undefined, "casos-lista");
+  rs.forEach((r, i) => {
+    const li = el("li", undefined, `caso caso-${r.veredicto}`);
+    const d = el("details");
+    // Abiertos los que fallan, para ver enseguida la diferencia.
+    d.open = r.veredicto !== "ok";
+    const s = el("summary");
+    s.append(
+      marca(r),
+      el("span", `${palabra} ${i + 1}: ${r.caso.nombre}`, "nombre"),
+      el("span", ` — ${TEXTO_VEREDICTO[r.veredicto]}`, "veredicto"),
+    );
+    d.append(s);
+    if (r.error) d.append(el("p", r.error, "caso-error"));
+    if (r.cortada)
+      d.append(el("p", "La salida era muy larga y se cortó.", "caso-error"));
+    const cuerpo = el("div", undefined, "caso-cuerpo");
+    const f = r.caso.funcion;
+    if (f) {
+      cuerpo.append(salida("Llamada", f.texto));
+      if (r.caso.entrada) cuerpo.append(salida("Entrada", r.caso.entrada));
+      if (r.esperado !== undefined || r.obtenido !== undefined) {
+        const cmp = el("div", undefined, "caso-comparacion");
+        cmp.append(
+          salida("Resultado esperado", r.esperado ?? "(no se compara)"),
+          salida("Resultado de tu función", r.obtenido ?? ""),
+        );
+        cuerpo.append(cmp);
+      }
+      if (r.caso.imprime) {
+        const cmp = el("div", undefined, "caso-comparacion");
+        cmp.append(
+          salida("Lo que tiene que imprimir", r.caso.salida),
+          salida("Lo que imprimió", r.impresa ?? ""),
+        );
+        cuerpo.append(cmp);
+      }
+    } else {
+      cuerpo.append(salida("Entrada", r.caso.entrada));
+      const cmp = el("div", undefined, "caso-comparacion");
+      cmp.append(
+        salida("Salida esperada", r.caso.salida),
+        salida("Salida de tu programa", r.obtenida),
+      );
+      cuerpo.append(cmp);
+    }
+    d.append(cuerpo);
+    li.append(d);
+    const m = mensaje(r);
+    if (m) li.append(m);
+    ul.append(li);
+  });
+  return ul;
+}
+
 export function renderCasos(root: HTMLElement, v: CasosView): void {
   if (v.message || !v.resultados) {
     root.replaceChildren(
@@ -50,7 +119,7 @@ export function renderCasos(root: HTMLElement, v: CasosView): void {
   const bien = rs.filter((r) => r.veredicto === "ok").length;
   const head = el(
     "p",
-    `${bien} de ${rs.length} ${rs.length === 1 ? "caso bien" : "casos bien"}`,
+    `${bien} de ${rs.length} ${rs.length === 1 ? "prueba bien" : "pruebas bien"}`,
     bien === rs.length ? "casos-resumen todos" : "casos-resumen",
   );
   const parts: HTMLElement[] = [head];
@@ -69,60 +138,38 @@ export function renderCasos(root: HTMLElement, v: CasosView): void {
       "casos-nota",
     ),
   );
-  const ejemplos = rs.filter((r) => r.caso.huella === undefined);
-  const verif = rs.filter((r) => r.caso.huella !== undefined);
-  if (ejemplos.length && verif.length) parts.push(el("h3", "Casos de ejemplo"));
-  const ul = el("ul", undefined, "casos-lista");
-  ejemplos.forEach((r, i) => {
-    const li = el("li", undefined, `caso caso-${r.veredicto}`);
-    const d = el("details");
-    // Abiertos los que fallan, para ver enseguida la diferencia.
-    d.open = r.veredicto !== "ok";
-    const s = el("summary");
-    const marca = el("span", r.veredicto === "ok" ? "✔" : "✘", "marca");
-    marca.setAttribute("aria-hidden", "true");
-    s.append(
-      marca,
-      el("span", `Caso ${i + 1}: ${r.caso.nombre}`, "nombre"),
-      el("span", ` — ${TEXTO_VEREDICTO[r.veredicto]}`, "veredicto"),
-    );
-    d.append(s);
-    if (r.error) d.append(el("p", r.error, "caso-error"));
-    if (r.cortada)
-      d.append(el("p", "La salida era muy larga y se cortó.", "caso-error"));
-    const cuerpo = el("div", undefined, "caso-cuerpo");
-    cuerpo.append(salida("Entrada", r.caso.entrada));
-    const cmp = el("div", undefined, "caso-comparacion");
-    cmp.append(
-      salida("Salida esperada", r.caso.salida),
-      salida("Salida de tu programa", r.obtenida),
-    );
-    cuerpo.append(cmp);
-    d.append(cuerpo);
-    li.append(d);
-    ul.append(li);
-  });
-  if (ejemplos.length) parts.push(ul);
-  if (verif.length) {
+  const ejemplos = rs.filter((r) => !esOpaca(r.caso) && !r.caso.propia);
+  const propias = rs.filter((r) => !esOpaca(r.caso) && r.caso.propia);
+  const opacas = rs.filter((r) => esOpaca(r.caso));
+  const grupos = [ejemplos, propias, opacas].filter((g) => g.length).length;
+  if (ejemplos.length) {
+    if (grupos > 1) parts.push(el("h3", "Casos de ejemplo"));
+    parts.push(lista(ejemplos, "Caso"));
+  }
+  if (propias.length) {
+    if (grupos > 1) parts.push(el("h3", "Tus pruebas"));
+    parts.push(lista(propias, "Prueba"));
+  }
+  if (opacas.length) {
     parts.push(
       el("h3", "Verificación"),
       el(
         "p",
-        "Estas pruebas dicen si el programa pasa, pero no muestran los datos ni la salida esperada: pensá qué casos de la consigna te faltan.",
+        "Estas pruebas dicen si el programa pasa, pero no muestran los datos ni lo esperado: pensá qué casos de la consigna te faltan.",
         "casos-nota",
       ),
     );
     const vl = el("ul", undefined, "casos-lista verificacion");
-    for (const r of verif) {
+    for (const r of opacas) {
       const li = el("li", undefined, `caso caso-${r.veredicto}`);
-      const marca = el("span", r.veredicto === "ok" ? "✔" : "✘", "marca");
-      marca.setAttribute("aria-hidden", "true");
       const extra = r.error && r.veredicto === "error" ? ` (${r.error})` : "";
       li.append(
-        marca,
+        marca(r),
         el("span", r.caso.nombre, "nombre"),
         el("span", ` — ${TEXTO_VEREDICTO[r.veredicto]}${extra}`, "veredicto"),
       );
+      const m = mensaje(r);
+      if (m) li.append(m);
       vl.append(li);
     }
     parts.push(vl);

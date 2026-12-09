@@ -153,7 +153,7 @@ describe('guías de un banco', () => {
     await synced();
     await page.waitForFunction(() => !(document.getElementById('btn-casos') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
     await page.click('#btn-casos');
-    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 1 caso bien', null, { timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 1 prueba bien', null, { timeout: 60_000 });
     await page.click('#tab-guia');
     await page.waitForFunction(() => document.querySelector('#guia .guia-ej .marca')?.textContent === '✔', null, { timeout: 10_000 });
     expect(await page.locator('#guia .guia-ej').first().innerText()).toContain('pasa todos los casos');

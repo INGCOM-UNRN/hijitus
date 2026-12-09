@@ -56,8 +56,10 @@ import {
   MARCAS,
 } from './catalog.js';
 import { renderGuide, type GuideMode, type GuideView } from './guide.js';
-import { casosDeFicha, type Caso, type Modo, type ResultadoCaso } from './casos.js';
+import { casosDeFicha, MODOS, type Caso, type Modo, type ResultadoCaso } from './casos.js';
 import { renderCasos } from './casosui.js';
+import { aCasos, cargar, EJEMPLO_PRUEBAS, pruebasDeFicha, resumenPruebas } from './pruebas.js';
+import { PruebasEditor } from './pruebasui.js';
 import { sha256 } from './sha.js';
 import { armarEntrega, avisos, errorAlumno, limpio, nombreZip, resumen, type Alumno, type DatosEntrega, type EjercicioEntrega } from './entrega.js';
 import {
@@ -83,6 +85,8 @@ import {
   sanitizeFileName,
   uniqueFileName,
   updateFile,
+  MAX_PRUEBAS,
+  pruebasFileName,
   zipName,
   type Ejercicio,
   type FileEntry,
@@ -117,7 +121,7 @@ const dock = new Dock(
     { id: 'terminal', title: 'Terminal', el: byId('console') },
     { id: 'guia', title: 'Guía', el: byId('guia-wrap'), available: false },
     { id: 'consigna', title: 'Consigna', el: byId('consigna-wrap') },
-    { id: 'casos', title: 'Pruebas', el: byId('casos-wrap'), available: false },
+    { id: 'casos', title: 'Pruebas', el: byId('casos-wrap') },
     { id: 'vars', title: 'Variables', el: byId('vars') },
     { id: 'lienzo', title: 'Lienzo', el: byId('lienzo-wrap') },
   ],
@@ -165,6 +169,15 @@ let workspace: Workspace = legacyWorkspace();
 let shownKey = LEGACY_KEY;
 // Probar casos (§4.4): arriba, porque loadActive puede correr antes de que el módulo llegue a su sección.
 const casosEl = document.getElementById('casos')!;
+// Pruebas propias (deckard-python §3.5): declaradas acá porque refreshCasos y el
+// cambio de tema pueden correr antes de llegar a su sección.
+let pruebasEditor: PruebasEditor | null = null;
+let pruebasEditing = false;
+/** El archivo cuyo YAML está en el editor. */
+let pruebasClave = '';
+let pruebasTimer: ReturnType<typeof setTimeout> | undefined;
+/** El guardado pendiente del YAML (se hace ya si se cambia de archivo). */
+let pruebasPendiente: (() => void) | null = null;
 /** Los resultados del último «Probar casos» de cada archivo, en esta sesión (por clave). */
 const casosResults = new Map<string, ResultadoCaso[]>();
 /** Estado del editor de cada archivo ya abierto en esta sesión: conserva su historial de deshacer. */
@@ -1099,6 +1112,8 @@ async function fileText(f: FileEntry): Promise<string> {
 async function downloadProject() {
   const enc = new TextEncoder();
   const entries = await Promise.all(workspace.archivos.map(async (f) => ({ nombre: f.nombre, datos: enc.encode(await fileText(f)) })));
+  // Las pruebas propias de cada programa, al lado (deckard-python §3.5).
+  for (const f of workspace.archivos) if (f.pruebas?.trim()) entries.push({ nombre: pruebasFileName(f.nombre), datos: enc.encode(f.pruebas) });
   downloadBlob(new Blob([(await makeZip(entries)) as BlobPart], { type: 'application/zip' }), zipName(workspace));
 }
 
@@ -1146,6 +1161,7 @@ function applyTheme(t: Theme) {
   theme = t;
   document.documentElement.dataset.theme = t;
   view.dispatch({ effects: editorTheme.reconfigure(t === 'dark' ? accessibleDark : []) });
+  pruebasEditor?.setTheme(t === 'dark' ? accessibleDark : []);
   ws.setTheme(blocksTheme(t));
   themeButton.setAttribute('aria-pressed', String(t === 'dark'));
   localStorage.setItem(THEME_KEY, t);
@@ -1587,9 +1603,19 @@ async function loadCasos(f: FileEntry): Promise<{ comparar: Modo; lista: Caso[] 
   const url = await fichaUrl(f);
   if (!url) return e.casos ?? 'No se sabe de dónde bajar los casos de este ejercicio: abrilo de nuevo desde el sitio del banco.';
   try {
-    const ficha = casosDeFicha(JSON.parse(await fetchText(url, location.href, { accept: 'application/json', max: MAX_DECODED, what: 'los casos del ejercicio' })));
-    if (!ficha) return 'La ficha del ejercicio no trae casos.';
-    const casos = { comparar: ficha.comparar, lista: ficha.casos };
+    const json = JSON.parse(await fetchText(url, location.href, { accept: 'application/json', max: MAX_DECODED, what: 'los casos del ejercicio' })) as unknown;
+    const ficha = casosDeFicha(json);
+    const c = (json as { comparar?: unknown } | null)?.comparar;
+    const comparar = ficha?.comparar ?? (MODOS.includes(c as Modo) ? (c as Modo) : 'lineas');
+    // Las de pruebas.yaml del ejercicio (deckard-python §3.5), después de los casos.
+    let extra: Caso[];
+    try {
+      extra = aCasos(pruebasDeFicha(json, comparar));
+    } catch (err) {
+      return `La ficha del ejercicio trae pruebas que no son válidas (${(err as Error).message}).`;
+    }
+    if (!ficha && !extra.length) return 'La ficha del ejercicio no trae casos.';
+    const casos = { comparar, lista: [...(ficha?.casos ?? []), ...extra] };
     if (JSON.stringify(casos) !== JSON.stringify(e.casos)) updateEjercicio(f.clave, { casos });
     return casos;
   } catch (err) {
@@ -1605,68 +1631,162 @@ function updateEjercicio(clave: string, cambios: Partial<Ejercicio>) {
   persistWorkspace();
 }
 
-/** Botón y pestaña: solo en un archivo que resuelve un ejercicio del banco. */
+/** sha256 del código de la última prueba de cada archivo (en esta sesión), para avisar si cambió. */
+const probadoSha = new Map<string, string>();
+
+/** El botón: en un archivo que resuelve un ejercicio del banco o que tiene pruebas propias. */
 async function refreshCasos() {
   const f = activeFile(workspace);
   const e = f.ejercicio;
-  buttons.casos.hidden = !e;
-  dock.setAvailable('casos', !!e);
-  if (!e) return;
+  syncPruebasEditor(f);
+  const propias = (f.pruebas ?? '').trim() !== '';
+  buttons.casos.hidden = !e && !propias;
   const rs = casosResults.get(f.clave);
   if (!rs) {
-    const p = e.probado;
+    const p = e?.probado;
     renderCasos(casosEl, {
       message: {
         text: p
           ? `Última prueba: ${p.bien} de ${p.total} casos bien (${new Date(p.fecha).toLocaleString('es-AR')}). Volvé a probar para ver el detalle.`
-          : 'Probá el programa con «Probar casos»: corre cada caso del ejercicio y compara la salida con la esperada.',
+          : e || propias
+            ? 'Probá el programa con «Probar casos»: corre cada prueba y compara lo que hace el programa con lo esperado.'
+            : 'Este programa no tiene pruebas. Con «Editar pruebas» podés escribir las tuyas, de entrada y salida o de funciones (es opcional).',
       },
     });
     return;
   }
   const clave = f.clave;
-  const desactualizado = !(e.probado && e.probado.sha256 === (await sha256(await fileText(f))));
+  const sha = probadoSha.get(clave) ?? e?.probado?.sha256;
+  const desactualizado = sha !== (await sha256(await fileText(f)));
   if (activeFile(workspace).clave === clave) renderCasos(casosEl, { resultados: rs, desactualizado });
 }
 
 async function probarCasos() {
   const f = activeFile(workspace);
-  if (!f.ejercicio || buttons.casos.disabled) return;
+  const propias = (f.pruebas ?? '').trim();
+  if ((!f.ejercicio && !propias) || buttons.casos.disabled) return;
   r.showTab('casos');
-  renderCasos(casosEl, { message: { text: 'Bajando los casos…' } });
-  const casos = await loadCasos(f);
-  if (typeof casos === 'string') {
-    renderCasos(casosEl, { message: { text: casos, error: true } });
-    return;
+  let lista: Caso[] = [];
+  let comparar: Modo = 'lineas';
+  if (f.ejercicio) {
+    renderCasos(casosEl, { message: { text: 'Bajando los casos…' } });
+    const casos = await loadCasos(f);
+    if (typeof casos === 'string') {
+      renderCasos(casosEl, { message: { text: casos, error: true } });
+      return;
+    }
+    lista = casos.lista;
+    comparar = casos.comparar;
   }
-  if (!casos.lista.length) {
-    renderCasos(casosEl, { message: { text: 'Este ejercicio no tiene pruebas.' } });
+  if (propias) {
+    try {
+      // Sin `comparar`, las propias usan el del ejercicio (deckard-python §3.5).
+      lista = [...lista, ...aCasos(cargar(propias, comparar)).map((c) => ({ ...c, propia: true }))];
+    } catch (err) {
+      renderCasos(casosEl, { message: { text: `Tus pruebas tienen un error: ${(err as Error).message}. Corregilo con «Editar pruebas».`, error: true } });
+      return;
+    }
+  }
+  if (!lista.length) {
+    renderCasos(casosEl, { message: { text: 'No hay pruebas para correr.' } });
     return;
   }
   const texto = view.state.doc.toString();
-  renderCasos(casosEl, { message: { text: `Probando ${casos.lista.length} casos…` } });
-  const rs = await r.probarCasos(casos.lista, casos.comparar);
+  renderCasos(casosEl, { message: { text: `Probando ${lista.length} ${lista.length === 1 ? 'prueba' : 'pruebas'}…` } });
+  const rs = await r.probarCasos(lista, comparar);
   if (!rs) {
     void refreshCasos();
     return;
   }
   casosResults.set(f.clave, rs);
-  const bien = rs.filter((x) => x.veredicto === 'ok').length;
-  updateEjercicio(f.clave, {
-    probado: {
-      sha256: await sha256(texto),
-      bien,
-      total: rs.length,
-      fecha: Date.now(),
-      veredictos: rs.map((x) => ({ nombre: x.caso.nombre, veredicto: x.veredicto, ...(x.caso.huella !== undefined ? { verificacion: true } : {}) })),
-    },
-  });
+  const sha = await sha256(texto);
+  probadoSha.set(f.clave, sha);
+  // La marca ✔ de la guía es por las pruebas del ejercicio, no por las propias.
+  const delEjercicio = rs.filter((x) => !x.caso.propia);
+  if (f.ejercicio && delEjercicio.length) {
+    updateEjercicio(f.clave, {
+      probado: {
+        sha256: sha,
+        bien: delEjercicio.filter((x) => x.veredicto === 'ok').length,
+        total: delEjercicio.length,
+        fecha: Date.now(),
+        veredictos: delEjercicio.map((x) => ({ nombre: x.caso.nombre, veredicto: x.veredicto, ...(x.caso.huella !== undefined ? { verificacion: true } : {}) })),
+      },
+    });
+  }
   if (activeFile(workspace).clave === f.clave) {
     r.showTab('casos');
     void refreshCasos();
   }
   void refreshGuide();
 }
+
+// ------------------------------------------------------------------ pruebas propias (deckard-python §3.5)
+
+const pruebasBtn = document.getElementById('pruebas-editar') as HTMLButtonElement;
+const pruebasEstado = document.getElementById('pruebas-estado')!;
+const pruebasEjemplo = document.getElementById('pruebas-ejemplo') as HTMLButtonElement;
+const pruebasWrap = document.getElementById('pruebas-editor-wrap')!;
+const pruebasTheme = () => (theme === 'dark' ? accessibleDark : []);
+pruebasEditor = new PruebasEditor(pruebasWrap, onPruebasChange, pruebasTheme());
+
+function showPruebasEstado(texto: string) {
+  const r0 = resumenPruebas(texto);
+  pruebasEstado.textContent = r0.ok ? r0.texto || (pruebasEditing ? 'Sin pruebas propias' : '') : r0.texto;
+  pruebasEstado.classList.toggle('error', !r0.ok);
+  pruebasEjemplo.hidden = !pruebasEditing || texto.trim() !== '';
+}
+
+/** El editor muestra el YAML del archivo activo (solo si cambió de archivo: no pisa lo que se escribe). */
+function syncPruebasEditor(f: FileEntry) {
+  if (!pruebasEditor || pruebasClave === f.clave) return;
+  clearTimeout(pruebasTimer);
+  pruebasPendiente?.();
+  pruebasClave = f.clave;
+  pruebasEditor.setText(f.pruebas ?? '', pruebasTheme());
+  showPruebasEstado(f.pruebas ?? '');
+}
+
+function onPruebasChange(texto: string) {
+  const clave = pruebasClave;
+  clearTimeout(pruebasTimer);
+  if (texto.length > MAX_PRUEBAS) {
+    pruebasEstado.textContent = `Las pruebas son muy largas (más de ${MAX_PRUEBAS / 1024} KB): no se guardan.`;
+    pruebasEstado.classList.add('error');
+    return;
+  }
+  pruebasPendiente = () => {
+    pruebasPendiente = null;
+    workspace = updateFile(workspace, clave, (f) => {
+      const { pruebas: _p, ...resto } = f;
+      void _p;
+      return texto.trim() ? { ...resto, pruebas: texto } : resto;
+    });
+    persistWorkspace();
+    if (pruebasClave === clave) showPruebasEstado(texto);
+    // Los resultados eran de otras pruebas.
+    casosResults.delete(clave);
+    if (activeFile(workspace).clave === clave) void refreshCasos();
+  };
+  pruebasTimer = setTimeout(() => pruebasPendiente?.(), 300);
+}
+
+function setPruebasEditing(on: boolean) {
+  pruebasEditing = on;
+  pruebasBtn.setAttribute('aria-pressed', String(on));
+  pruebasWrap.hidden = !on;
+  showPruebasEstado(pruebasEditor!.view.state.doc.toString());
+  if (on) pruebasEditor!.view.focus();
+}
+pruebasBtn.addEventListener('click', () => {
+  r.showTab('casos');
+  setPruebasEditing(!pruebasEditing);
+});
+pruebasEjemplo.addEventListener('click', () => {
+  pruebasEditor!.replace(EJEMPLO_PRUEBAS);
+  pruebasEditor!.view.focus();
+});
+
 buttons.casos.addEventListener('click', () => void probarCasos());
 
 // ------------------------------------------------------------------ entregar la guía (§6)
@@ -2429,7 +2549,14 @@ async function renameActive(clave = workspace.activo) {
 
 async function duplicateActive() {
   const f = activeFile(workspace);
-  await createFile(copyName(f.nombre, workspace), view.state.doc.toString(), { external, consigna, consignaUrl });
+  if (!(await createFile(copyName(f.nombre, workspace), view.state.doc.toString(), { external, consigna, consignaUrl }))) return;
+  // La copia lleva también las pruebas propias.
+  if (f.pruebas) {
+    const pruebas = f.pruebas;
+    workspace = updateFile(workspace, workspace.activo, (x) => ({ ...x, pruebas }));
+    persistWorkspace();
+    void refreshCasos();
+  }
 }
 
 async function deleteFile(clave = workspace.activo) {
@@ -2822,6 +2949,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
   (window as unknown as Record<string, unknown>).__hijitus = {
     ws,
     view,
+    pruebasEditor: () => pruebasEditor,
     Blockly,
     /** Workspace leído como modelo vs. modelo del último parseo (sin rangos). */
     snapshot: () => {

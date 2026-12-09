@@ -215,7 +215,7 @@ describe('ejercicios de un banco', () => {
     expect(await page.locator('#btn-casos').isVisible()).toBe(true);
     await page.waitForFunction(() => !(document.getElementById('btn-casos') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
     await page.click('#btn-casos');
-    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 3 casos bien', null, { timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 3 pruebas bien', null, { timeout: 60_000 });
     expect(await page.locator('#tab-casos').getAttribute('aria-selected')).toBe('true');
     // El que falla queda abierto, con la salida vacía marcada (el mensaje de input() no cuenta).
     const impar = page.locator('#casos .caso-distinto');
@@ -233,7 +233,7 @@ describe('ejercicios de un banco', () => {
     await page.waitForFunction(() => document.querySelector('#casos .casos-aviso') !== null, null, { timeout: 10_000 });
     await synced();
     await page.click('#btn-casos');
-    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '3 de 3 casos bien', null, { timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '3 de 3 pruebas bien', null, { timeout: 60_000 });
     e = (await project()).archivos[0]!.ejercicio as any;
     expect(e.probado.veredictos).toEqual([
       { nombre: 'par', veredicto: 'ok' },

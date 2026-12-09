@@ -16,7 +16,7 @@ import { explain } from '../runtime/errors.js';
 import { Cmd, type DrawOp, type Frame, type PyPos, type RunMode, type Subexpr, type Value } from '../runtime/protocol.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
-import { lineasEntrada, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
+import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
 import { breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
 import { renderMemory } from './memory.js';
 
@@ -316,24 +316,30 @@ export class Runner {
       for (const caso of casos) {
         const { e, timedOut } = await new Promise<{ e: FinishedEvent; timedOut: boolean }>((resolve) => {
           this.casoWait = { resolve, timedOut: false };
-          this.rt!.start(code, 'casos', [], undefined, lineasEntrada(caso.entrada));
+          this.rt!.start(code, 'casos', [], undefined, lineasEntrada(caso.entrada), caso.funcion ? llamadaDe(caso.funcion) : undefined);
         });
         if (timedOut) {
           out.push({ caso, veredicto: 'tiempo', obtenida: '', mensajes: [], error: `superó el tiempo límite (${CASO_SECONDS} s)` });
-        } else if (e.caso && caso.huella !== undefined) {
-          // Verificación: ni la salida ni el mensaje del error, que pueden mostrar los datos.
+        } else if (e.caso && esOpaca(caso)) {
+          // Opaca o de verificación: ni la salida, ni los valores, ni el mensaje del error, que pueden mostrar los datos.
           const r: ResultadoCaso = { caso, veredicto: await veredictoDe(caso, e.caso, modo), obtenida: '', mensajes: [] };
           if (e.error) r.error = e.error.type;
           out.push(r);
         } else if (e.caso) {
           const r: ResultadoCaso = { caso, veredicto: await veredictoDe(caso, e.caso, modo), obtenida: e.caso.salida, mensajes: e.caso.mensajes, cortada: e.caso.cortada };
           if (e.error) r.error = `${e.error.type}: ${e.error.message}`;
+          const f = e.caso.funcion;
+          if (f) {
+            r.obtenido = f.obtenido;
+            r.impresa = f.impresa;
+            if (f.esperado !== undefined) r.esperado = f.esperado;
+          }
           out.push(r);
         } else if (this.casosStopped || e.status === 'stopped') {
           this.print('\n(Prueba de casos detenida.)\n', 'note');
           return null;
         } else {
-          const msg = e.error ? (caso.huella !== undefined ? e.error.type : `${e.error.type}: ${e.error.message}`) : 'no terminó';
+          const msg = e.error ? (esOpaca(caso) ? e.error.type : `${e.error.type}: ${e.error.message}`) : 'no terminó';
           out.push({ caso, veredicto: 'error', obtenida: '', mensajes: [], error: msg });
         }
       }

@@ -18,11 +18,49 @@ export type Veredicto = "ok" | "distinto" | "error" | "tiempo" | "entrada";
 export interface Caso {
   nombre: string;
   entrada: string;
-  /** La salida esperada; vacía en un caso de verificación. */
+  /** La salida esperada; vacía en un caso de verificación. En una prueba de función, lo que imprime la llamada. */
   salida: string;
   /** Caso de verificación (deckard-python §3.4): solo la huella de la salida esperada. */
   huella?: string;
+  // De `pruebas.yaml` (deckard-python §3.5):
+  /** El modo de esta prueba, si no es el del ejercicio. */
+  comparar?: Modo;
+  /** No se muestran la entrada, los argumentos ni los valores. */
+  opaca?: boolean;
+  /** Lo que se le dice al alumno cuando sale bien y cuando sale mal. */
+  mensajes?: { bien?: string; mal?: string };
+  /** Prueba de función: la llamada y lo esperado, en el JSON etiquetado de `funciones.py`. */
+  funcion?: Llamada;
+  /** De las pruebas propias del archivo (`FileEntry.pruebas`), no del ejercicio. */
+  propia?: boolean;
+  /** Prueba de función: se compara lo que imprime la llamada (`salida` o `huellaSalida`). */
+  imprime?: boolean;
+  huellaSalida?: string;
 }
+
+/** Una llamada de una prueba de función, como la recibe el harness (`_run_funcion`). */
+export interface Llamada {
+  funcion: string;
+  /** Para mostrar: `dividir(7, 2)`. */
+  texto: string;
+  argumentos?: unknown;
+  argumentos_py?: string;
+  nombrados?: unknown;
+  nombrados_py?: string;
+  resultado?: unknown;
+  resultado_py?: string;
+  huella?: string;
+}
+
+/** La llamada como la recibe el harness (sin el texto para mostrar). */
+export function llamadaDe(l: Llamada): Record<string, unknown> {
+  const { texto: _texto, ...resto } = l;
+  void _texto;
+  return resto;
+}
+
+/** ¿Se esconden los datos de la prueba? (verificación, huella u `opaca`) */
+export const esOpaca = (c: Caso) => c.huella !== undefined || c.opaca === true || c.funcion?.huella !== undefined;
 
 export interface ResultadoCaso {
   caso: Caso;
@@ -33,6 +71,10 @@ export interface ResultadoCaso {
   error?: string;
   /** La salida pasó el tope y se cortó. */
   cortada?: boolean;
+  /** Prueba de función: el valor devuelto y el esperado (`repr`), y lo que imprimió la llamada. */
+  obtenido?: string;
+  esperado?: string;
+  impresa?: string;
 }
 
 const TOLERANCIA = 1e-9;
@@ -112,20 +154,33 @@ export function veredicto(
   modo: Modo,
 ): Veredicto {
   if (corrida.veredicto !== "ok") return corrida.veredicto;
-  return comparar(caso.salida, corrida.salida, modo) ? "ok" : "distinto";
+  return comparar(caso.salida, corrida.salida, caso.comparar ?? modo)
+    ? "ok"
+    : "distinto";
 }
 
-/** El veredicto de una corrida, también para un caso de verificación (por huella). */
+/**
+ * El veredicto de una corrida: por la salida, por su huella (verificación) o,
+ * en una prueba de función, por el valor (lo decide `funciones.py` en el
+ * harness) y lo que imprimió la llamada.
+ */
 export async function veredictoDe(
   caso: Caso,
   corrida: CasoCorrida,
   modo: Modo,
 ): Promise<Veredicto> {
-  if (caso.huella === undefined) return veredicto(caso, corrida, modo);
   if (corrida.veredicto !== "ok") return corrida.veredicto;
-  return (await huella(corrida.salida, modo)) === caso.huella
-    ? "ok"
-    : "distinto";
+  const m = caso.comparar ?? modo;
+  if (caso.funcion) {
+    const f = corrida.funcion;
+    if (!f?.ok) return "distinto";
+    if (caso.huellaSalida !== undefined)
+      return (await huella(f.impresa, m)) === caso.huellaSalida ? "ok" : "distinto";
+    if (caso.imprime) return comparar(caso.salida, f.impresa, m) ? "ok" : "distinto";
+    return "ok";
+  }
+  if (caso.huella === undefined) return veredicto(caso, corrida, modo);
+  return (await huella(corrida.salida, m)) === caso.huella ? "ok" : "distinto";
 }
 
 // ------------------------------------------------------------------ huellas (deckard-python §3.4)

@@ -19,6 +19,8 @@ export interface CasoCorrida {
   mensajes: string[];
   /** La salida pasó el tope y se cortó. */
   cortada: boolean;
+  /** Prueba de función: si el valor es el esperado, lo que devolvió e imprimió la llamada. */
+  funcion?: { ok: boolean; obtenido: string; esperado?: string; impresa: string };
 }
 
 /**
@@ -170,6 +172,8 @@ export interface StartMsg {
   limits: Limits;
   /** Modo C: líneas de entrada precargadas para `input()`. */
   inputs?: string[];
+  /** Probar casos: una prueba de función (deckard-python §3.5), con la forma de `Llamada` de casos.ts. */
+  llamada?: Record<string, unknown>;
 }
 
 export type InitMsg = {
@@ -254,8 +258,15 @@ function validCaso(c: unknown): boolean {
     typeof o.salida === 'string' &&
     typeof o.cortada === 'boolean' &&
     Array.isArray(o.mensajes) &&
-    o.mensajes.every((x) => typeof x === 'string')
+    o.mensajes.every((x) => typeof x === 'string') &&
+    (o.funcion === undefined || validFuncion(o.funcion))
   );
+}
+
+function validFuncion(f: unknown): boolean {
+  if (!f || typeof f !== 'object') return false;
+  const o = f as Record<string, unknown>;
+  return typeof o.ok === 'boolean' && typeof o.obtenido === 'string' && typeof o.impresa === 'string' && (o.esperado === undefined || typeof o.esperado === 'string');
 }
 
 export function validate(m: unknown): FromWorker | null {

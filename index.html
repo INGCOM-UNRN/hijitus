@@ -163,7 +163,16 @@
         <article id="consigna" class="consigna" aria-label="Consigna"></article>
         <p id="consigna-next" class="consigna-next"></p>
       </div>
-      <div id="casos-wrap"><div id="casos" class="casos"></div></div>
+      <div id="casos-wrap">
+        <div class="pruebas-bar">
+          <button id="pruebas-editar" type="button" aria-pressed="false" aria-controls="pruebas-editor-wrap" title="Escribir pruebas propias para este programa (opcional)">Editar pruebas</button>
+          <span id="pruebas-estado" class="pruebas-estado" aria-live="polite"></span>
+          <span class="spacer"></span>
+          <button id="pruebas-ejemplo" type="button" hidden>Insertar un ejemplo</button>
+        </div>
+        <div id="pruebas-editor-wrap" class="pruebas-editor" hidden></div>
+        <div id="casos" class="casos"></div>
+      </div>
       <section id="vars" aria-label="Variables">
         <div class="vars-bar">
           <span class="spacer"></span>
