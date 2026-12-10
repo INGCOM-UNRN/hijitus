@@ -51,6 +51,18 @@ describe('accesibilidad', () => {
     expect(await contrastViolations()).toEqual([]);
   });
 
+  it('el panel Pruebas con el editor YAML: contraste AA en ambos temas', async () => {
+    await page.click('#tab-casos');
+    await page.click('#pruebas-editar');
+    await page.click('#pruebas-ejemplo');
+    await page.waitForFunction(() => document.getElementById('pruebas-estado')!.textContent !== '');
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.waitForTimeout(200);
+      expect(await contrastViolations(), t).toEqual([]);
+    }
+  });
+
   it('el tema elegido se recuerda al recargar', async () => {
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
