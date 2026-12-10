@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { moduleStacks, setInteriorFn, stackBody } from '../src/blocks/convert.js';
-import type { Module } from '../src/sync/model.js';
+import type { Module, Stmt } from '../src/sync/model.js';
+import { childBodies, deriveDraftIds } from '../src/sync/model.js';
 import { attachRanges, indexParsed, printModule, stringInteriorLines } from '../src/sync/print.js';
 import { generate } from '../src/sync/generate.js';
 import { blocksOf, loadCorpus, structure } from './helpers.js';
@@ -19,6 +20,49 @@ describe('modelo ⇄ JSON de Blockly', () => {
       expect(printModule(attachRanges(back, idx), src, idx)).toBe(src);
     });
   }
+
+  it('dos borradores contiguos en la misma pila siguen siendo dos (§2.5)', async () => {
+    // Separados por una línea en blanco en el texto, se dibujan como una sola
+    // cadena de bloques deshabilitados: el primer bloque de cada uno la corta.
+    for (const src of [
+      'x = 1\n# [borrador] a = 1\n\n# [borrador] b = 2\nprint(x)\n',
+      'x = 1\n# [borrador] a = 1\n\n\n# [borrador] def f(a):\n# [borrador]     return a\n\n\n# [borrador] if x:\n',
+      'def g():\n    # [borrador] a = 1\n\n    # [borrador] b = 2\n    return 3\n',
+    ]) {
+      const m = await blocksOf(src);
+      const json = JSON.parse(JSON.stringify(moduleStacks(m).map((s) => s.state)));
+      const back: Module = { body: json.flatMap(stackBody) };
+      expect(structure(back), src).toEqual(structure(m));
+      const idx = indexParsed(m);
+      expect(printModule(attachRanges(back, idx), src, idx)).toBe(src);
+    }
+  });
+
+  it('los IDs de un borrador anidado en otro coinciden con los de sus bloques', async () => {
+    // Un `def` deshabilitado con un borrador adentro: el texto (reconcile →
+    // deriveDraftIds) y el lienzo (expandDraft) tienen que dar los mismos IDs.
+    const src = '# [borrador] def f(a):\n# [borrador]     # [borrador] a * 2\n# [borrador]     return a\nprint(1)\n';
+    const m = await blocksOf(src);
+    for (const s of m.body) if (s.kind === 'draft') deriveDraftIds(s);
+    const json = JSON.parse(JSON.stringify(moduleStacks(m).map((s) => s.state)));
+    const back: Module = { body: json.flatMap(stackBody) };
+    // `allStmts` no entra en los borradores: acá sí.
+    const ids = (body: Stmt[]): string[] =>
+      body.flatMap((s) => [`${s.kind}:${s.id}`, ...(s.kind === 'draft' ? ids(s.body) : childBodies(s).flatMap(ids))]);
+    expect(ids(m.body).some((x) => x.startsWith('draft:') && x.includes('^'))).toBe(true);
+    expect(ids(back.body)).toEqual(ids(m.body));
+  });
+
+  it('un bloque que se deshabilita junto a un borrador se suma a ese borrador', async () => {
+    const src = 'x = 1\n# [borrador] a = 1\nb = 2\n';
+    const m = await blocksOf(src);
+    const [stack] = JSON.parse(JSON.stringify(moduleStacks(m).map((s) => s.state)));
+    stack.next.block.next.block.disabledReasons = ['MANUALLY_DISABLED'];
+    const back: Module = { body: stackBody(stack) };
+    expect(back.body.map((s) => s.kind)).toEqual(['assign', 'draft']);
+    const idx = indexParsed(m);
+    expect(printModule(attachRanges(back, idx), src, idx)).toBe('x = 1\n# [borrador] a = 1\n# [borrador] b = 2\n');
+  });
 
   it('cada def es su propia pila y el código de módulo se agrupa', async () => {
     const m = await blocksOf('x = 1\ny = 2\ndef f():\n    pass\nprint(f())\n');

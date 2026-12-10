@@ -210,6 +210,9 @@ export function deriveDraftIds(d: Stmt & { kind: 'draft' }, body: Stmt[] = d.bod
     b.forEach((s) => {
       s.id = k++ === 0 ? d.id : `${d.id}^${k}`;
       childBodies(s).forEach(visit);
+      // Un borrador anidado (p. ej. en un `def` deshabilitado) deriva los
+      // suyos de su propio ID, como hace `expandDraft` al dibujarlo.
+      if (s.kind === 'draft') deriveDraftIds(s);
     });
   visit(body);
 }

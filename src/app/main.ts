@@ -674,7 +674,10 @@ function syncBlocksToText(override?: Module) {
   const wsModel = override ?? lap(P, 'workspaceModel', () => attachRanges(workspaceModel(), parsed));
   const next = lap(P, 'print', () => printModule(wsModel, text, parsed, override ? undefined : trusted));
   const change = lap(P, 'diff', () => minimalChange(text, next));
-  if (!change) return;
+  if (!change) {
+    adoptBlockIds(wsModel, text);
+    return;
+  }
   lap(P, 'dispatch', () => view.dispatch({ changes: change, annotations: [fromBlocks.of(true), Transaction.addToHistory.of(true)] }));
   P['→ transacción'] = performance.now() - t0;
   // El re-parseo que actualiza rangos e IDs se hace después de que el
@@ -683,6 +686,21 @@ function syncBlocksToText(override?: Module) {
   const trustedNow = override ? new Set<string>() : trusted;
   pendingReparse = () => reparseAfterBlocks(next, wsModel, trustedNow, t0);
   requestAnimationFrame(() => setTimeout(flushReparse, 0));
+}
+
+/**
+ * El lienzo cambió sin cambiar el texto, por ejemplo al intercambiar dos
+ * sentencias idénticas: el modelo del texto toma los IDs del lienzo, así cada
+ * línea sigue apuntando a su bloque (breakpoints, resaltado del depurador).
+ */
+function adoptBlockIds(wsModel: Module, text: string) {
+  const ids = (m: Module) => allStmts(m.body).map((s) => s.id).join('\n');
+  if (ids(wsModel) === ids(model)) return;
+  reconcile(wsModel, model);
+  parsed = indexParsed(model);
+  scopes = analyzeScopes(model, opaqueBindings);
+  renderer.remember(model, text);
+  withoutSync(applyWarnings);
 }
 
 /** Re-parseo pendiente después de una edición en los bloques. */
@@ -2968,6 +2986,16 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
       dirtyTops = 'all';
       return { blocks: JSON.stringify(strip(workspaceModel())), text: JSON.stringify(strip(model)) };
     },
+    /**
+     * El workspace impreso desde cero (sin caché de pilas ni sentencias de
+     * confianza): tiene que dar el texto actual si la sincronización está al día.
+     */
+    reprint: () => {
+      flushReparse();
+      dirtyTops = 'all';
+      return printModule(attachRanges(workspaceModel(), parsed), view.state.doc.toString(), parsed);
+    },
+    history: { undo: () => undo(view), redo: () => redo(view), depth: () => [undoDepth(view.state), redoDepth(view.state)] },
     stats: () => renderer.lastStats(),
     versions: () => storage?.versions(workspace.activo) ?? Promise.resolve([]),
     project: () => structuredClone(workspace),

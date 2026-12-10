@@ -16,6 +16,8 @@ El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un pro
 - `npm test`: suite unitaria (Vitest, entorno Node). Requiere `python3` en el PATH, porque los tests usan CPython como juez de equivalencia.
 - `npx vitest run test/sync.test.ts`: un archivo. Con `-t "<nombre>"` corre un test individual.
 - `npm run test:e2e`: pruebas en Chrome sin interfaz (`playwright-core` con `/usr/bin/google-chrome`, o `CHROME_PATH`). Levantan el servidor de Vite y manejan la página a través de `window.__hijitus`, que solo existe en desarrollo. Con `E2E_SCREENSHOT=<ruta.png>` guardan una captura.
+- `test/e2e/sincronizacion.e2e.test.ts`: ediciones aleatorias desde los bloques y desde el texto sobre el corpus, con sus invariantes después de cada una. `E2E_SYNC_SEED` (por defecto fija), `E2E_SYNC_OPS`, `E2E_SYNC_ALL=1` (todo el corpus sintético) y `E2E_SYNC_FILE=<parte del nombre>`. Usa los ganchos `reprint` (impresión sin cachés) e `history`. Un fallo nuevo se fija como caso determinista en su bloque de regresiones.
+- `npm run coverage`: cobertura de las pruebas unitarias (`coverage/index.html`). Solo mide lo que corre en Node; la UI y el runtime se cubren con e2e.
 - `BROWSER=firefox npm run test:e2e` (o `webkit`): la suite e2e en otro navegador (`test/e2e/browser.ts`). WebKit necesita dependencias de Ubuntu, así que en esta máquina (Fedora) solo corre en CI.
 - `node tools/bench.mjs --cpu 4 --mbps 10 [--profile] [--cpuprofile]`: el benchmark de §6.1 (ver `docs/rendimiento.md`). `--profile` muestra las fases de cada sincronización.
 - `npm run typecheck`: `tsc --noEmit` (modo estricto con `noUncheckedIndexedAccess` y `exactOptionalPropertyTypes`).
@@ -33,7 +35,8 @@ Los nombres siguen el contrato de SPEC §1.2:
 - **Borradores** (`kind: 'draft'`, §2.5):
   - En el texto son líneas `# [borrador] <código>` consecutivas, en la misma columna. `B` las agrupa y sub-parsea el código con el `SnippetParser` que recibe `toBlocks`.
   - En Blockly son bloques deshabilitados. A nivel de módulo, una expresión que no es una llamada se dibuja como un bloque de valor suelto.
-  - Los IDs internos se derivan del ID del borrador (`deriveDraftIds`).
+  - Los IDs internos se derivan del ID del borrador (`deriveDraftIds`), también los de un borrador anidado en otro.
+  - En el lienzo, el primer bloque de cada borrador lleva `data`: ahí `stateBody` corta el tramo de bloques deshabilitados, así dos borradores contiguos de una misma pila siguen siendo dos.
   - Dos borradores contiguos se separan con una línea en blanco (`draftSeparator`); si no, se fundirían en un solo tramo.
   - Desvío consciente de la spec: un bloque de valor suelto nuevo se ubica en el texto según su posición vertical, como las pilas, en vez de ir siempre al final. Así su posición en el texto coincide con la del lienzo.
 - `src/sync/scope.ts` (§1.5): nombres por ámbito, nombres visibles, el aviso de variable local nueva (`shadowing`) y `renameInScope`. Los opacos aportan lo que asignan vía `treeBindings` sobre su árbol de Tree-sitter. En el modelo, el nombre de una variable está en `name`; `id` es siempre un ID de bloque, y las comparaciones que ignoran IDs dependen de esa distinción.
@@ -97,7 +100,8 @@ Los nombres siguen el contrato de SPEC §1.2:
   - `StmtCache` reutiliza la conversión de una sentencia según su sangría y su texto. La guarda serializada en JSON, y cada acierto devuelve una copia nueva. Las sentencias con errores no se cachean.
   - `applyWarnings` y `refreshBreakpointMarks` solo tocan los bloques cuyo aviso o marca cambió. Para recorrer el modelo en caminos calientes, usá `allStmts` (un arreglo), no el generador `walkStmts`.
   - `indexParsed` no copia el modelo: el modelo parseado no se modifica después de indexarse.
-  - El redibujo usa claves por texto y parchea los campos en el lugar si la forma no cambió.
+  - El redibujo usa claves por texto y parchea los campos en el lugar si la forma no cambió. Las claves incluyen los IDs de los descendientes: la reconciliación puede pasarle a un cuerpo de texto idéntico los IDs de otro.
+  - Si bloques → texto no cambia el texto pero sí el orden de los IDs (dos sentencias idénticas intercambiadas), `adoptBlockIds` reconcilia el modelo con el lienzo.
   - El Python de CodeMirror sale de `src/app/pylang.ts`, no de `@codemirror/lang-python` directo. El parser de Lezer usa buffers de 128 nodos para que el reparseo dentro del `dispatch` reutilice el árbol.
   - En bloques → texto, la sincronización corre en una microtarea. Solo se serializa la pila tocada (`dirtyTops`/`stackCache`), el impresor da por limpias las pilas intactas (`trusted`), y el re-parseo se difiere a después de pintar. Hay que llamar `flushReparse()` antes de leer `model` o `parsed`.
 - **`___` escrito a mano (§2.5):** `src/app/reserved.ts` marca cada `___` que el alumno escribe como nombre de variable (usa el árbol de Lezer, así que no cuenta en strings ni comentarios) y la barra de estado muestra el aviso de identificador reservado. Los huecos que emiten los bloques (transacciones con `fromBlocks`) no se marcan, y la marca se va cuando el hueco se completa.

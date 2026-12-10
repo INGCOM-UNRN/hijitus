@@ -10,6 +10,11 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 - **ui**: pantallas chicas: la barra de herramientas pasa a solo íconos cuando no entra con las etiquetas y fluye en varias filas; la barra de menús, los menús y el pie no se salen de la pantalla; botones de 40 px en pantallas táctiles
 
+### Corregido
+
+- **bloques**: deshabilitar un `def` entre dos borradores ya no los funde en uno al editar otro bloque
+- **bloques**: intercambiar dos sentencias idénticas, o deshacer una copia, ya no deja líneas del texto apuntando al bloque equivocado (breakpoints y resaltado del depurador)
+
 ## [0.2.0] - 2026-12-10
 
 Primera versión con SemVer (la anterior, `2027-A.0`, pasa a ser la 0.1.0).

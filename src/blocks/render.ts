@@ -49,6 +49,16 @@ function shallow(s: Stmt): Stmt {
   }
 }
 
+/** IDs de los descendientes de `s` con bloque propio, en orden. */
+function descendantIds(s: Stmt): string {
+  let out = '';
+  for (const [, body] of bodyInputs(s)) {
+    for (const c of body) out += `${c.id},${descendantIds(c)}`;
+    out += ';';
+  }
+  return out;
+}
+
 export interface RenderStats {
   reused: number;
   created: number;
@@ -75,13 +85,15 @@ export class IncrementalRenderer {
     }
     if (this.source !== null && s.range) {
       // Rápido: si el texto de la sentencia (con sus cuerpos y comentarios) no
-      // cambió y conserva su ID, su bloque tampoco cambió (§6.1).
-      const k = `${s.kind}|${s.blankBefore ?? 0}|${this.source.slice(s.range.from, s.range.to)}`;
+      // cambió y conserva su ID, y también los de sus descendientes, su bloque
+      // tampoco cambió (§6.1). Los IDs de adentro pueden cambiar con el mismo
+      // texto: la reconciliación puede pasarle a este cuerpo los de otro igual.
+      const k = `${s.kind}|${s.blankBefore ?? 0}|${descendantIds(s)}|${this.source.slice(s.range.from, s.range.to)}`;
       this.next.set(s.id, k);
       return k;
     }
     const own = JSON.stringify(stmtState(shallow(s)));
-    const kids = bodyInputs(s).map(([name, body]) => `${name}:${body.map((c) => this.key(c)).join(',')}`);
+    const kids = bodyInputs(s).map(([name, body]) => `${name}:${body.map((c) => `${c.id}=${this.key(c)}`).join(',')}`);
     const k = `${own}|${kids.join(';')}`;
     this.next.set(s.id, k);
     return k;

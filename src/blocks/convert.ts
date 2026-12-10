@@ -580,9 +580,11 @@ export function stateBody(first: BState | undefined): Stmt[] {
       b = b.next?.block;
       continue;
     }
-    // Tramo de bloques deshabilitados consecutivos → un borrador.
+    // Tramo de bloques deshabilitados consecutivos → un borrador. El primer
+    // bloque de cada borrador lleva sus datos (`data`): ahí empieza otro, así
+    // dos borradores contiguos en el texto no se funden en uno (§2.5).
     const group: BState[] = [];
-    while (b && isDisabled(b)) {
+    while (b && isDisabled(b) && (group.length === 0 || !b.data)) {
       group.push(b);
       b = b.next?.block;
     }
