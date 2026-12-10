@@ -135,6 +135,7 @@ La suite verifica las cuatro propiedades del contrato de round-trip (SPEC §1.2)
 | --- | --- |
 | `src/sync/` | Núcleo de sincronización, sin dependencias de interfaz. Contiene el parser Tree-sitter (`P`), el traductor a bloques (`B`), el generador de texto canónico (`G`), la reconciliación de IDs, los parches y la impresión que reutiliza el texto fuente. |
 | `src/blocks/` | El set de bloques propio, la conversión entre el modelo y el JSON de Blockly, y el redibujo incremental. |
+| `CHANGELOG.md` | Cambios por versión ([SemVer](https://semver.org/lang/es/)); la disciplina de lanzamiento está en AGENTS.md, y `tools/changelog.py` arma el borrador desde el último tag. |
 | `src/runtime/` | Ejecución y depuración. Contiene el protocolo entre hilos, el Worker con Pyodide, el arnés de `sys.monitoring` (`harness.py`), el host del lado de la UI, el mapa de posiciones, el catálogo de errores en español y la explicación de friendly-traceback (`amigable.py`). |
 | `src/app/` | La página prototipo con CodeMirror 6 y Blockly. |
 | `devserver/` | Servidor local en Python (uv): `hijitus-serve`. |

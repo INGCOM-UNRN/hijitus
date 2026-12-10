@@ -117,7 +117,32 @@ Desvío consciente de la spec: los comentarios internos de una expresión multil
 
 ## Forma de trabajo
 
-- Hacé commits semánticos sin coautoría
+- Hacé commits semánticos sin coautoría. El tipo importa: de él sale la próxima versión (abajo).
+
+## Versiones y lanzamientos (SemVer)
+
+hijitus se versiona con [SemVer 2.0.0](https://semver.org/lang/es/): `MAYOR.MENOR.PARCHE`.
+
+- **Fuente única:** `version` de `package.json`. `pyproject.toml` (el servidor local) lleva la misma, y `test/version.test.ts` lo verifica junto con el changelog. Vite la inyecta como `__HIJITUS_VERSION__`, y la página la muestra en la barra de estado (`#version`) y en Ayuda › Acerca de hijitus. Si el código no es exactamente el del tag `v<versión>` (un despliegue de main, el servidor de desarrollo o cambios sin commitear), se le agrega el commit como metadato de build: `0.2.0+ee795c1`, o `+ee795c1.modificado` con cambios sin commitear.
+- **Qué es la interfaz pública:** hijitus es una aplicación, así que lo que no se puede romper sin subir la versión mayor es lo que otros guardan o generan:
+  - los enlaces (`#codigo`, `#consigna-url`, `#banco`/`#guia`… de `share.ts`);
+  - los proyectos guardados en el navegador (IndexedDB y `localStorage`): un cambio de esquema necesita migración;
+  - el zip del proyecto y el de la entrega (`entrega.json` de `formato: 1`), que lee dredd;
+  - los formatos que se leen de deckard: el catálogo, la ficha y `pruebas.yaml` (deckard-python §3.5).
+- **Cómo sube cada versión** (lo calcula `python3 tools/changelog.py --siguiente`):
+  - **MAYOR:** un cambio incompatible en esa interfaz, marcado en el commit con `!` (`feat(share)!: …`) o con `BREAKING CHANGE:` en el cuerpo.
+  - **MENOR:** al menos un `feat`.
+  - **PARCHE:** solo `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `chore`.
+  - Mientras la versión sea `0.y.z` (fases F0–F3 de SPEC §7.1), lo incompatible sube la MENOR en lugar de la MAYOR. La `1.0.0` sale cuando se cumplan los criterios de aceptación de SPEC §6.3.
+- **CHANGELOG.md** ([Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)) tiene siempre una sección `## [Sin publicar]` arriba. Un commit `feat`, `fix` o incompatible que cambia algo visible para el alumno o el docente agrega ahí su línea, con el formato `- **alcance**: descripción (`commit`)`; `python3 tools/changelog.py` arma el borrador desde el último tag.
+- **Lanzar una versión** (solo cuando el usuario lo pide):
+  1. `main` sin cambios pendientes, al día con `origin`, y con el CI en verde (unitarias, e2e en Chrome y Firefox; las fallas conocidas de WebKit se anotan en el changelog si siguen).
+  2. `python3 tools/changelog.py --siguiente` da la versión. Si el usuario pide otra, que respete las reglas de arriba.
+  3. En `CHANGELOG.md`, `[Sin publicar]` pasa a `## [X.Y.Z] - AAAA-MM-DD` (revisada a mano: sin commits internos que no le importan a nadie), y se deja una `[Sin publicar]` vacía arriba.
+  4. `version` en `package.json`, `package-lock.json` y `pyproject.toml`, y `uv lock`.
+  5. Un solo commit `chore(release): X.Y.Z` y un tag anotado `vX.Y.Z` sobre él (`git tag -a vX.Y.Z -m "hijitus X.Y.Z"`).
+  6. Subir el commit y el tag (`git push --follow-tags`) solo con el permiso del usuario. Un tag publicado no se mueve ni se borra: si hay un error, se corrige con una versión nueva.
+- La `0.1.0` se publicó como `2027-A.0`, con la política anterior (`AAAA-L.M`). Ese tag queda como histórico; las versiones nuevas usan solo `vX.Y.Z`.
 
 ## Idioma
 

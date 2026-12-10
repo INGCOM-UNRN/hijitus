@@ -2,11 +2,80 @@
 
 Todos los cambios notables de este proyecto se documentan en este archivo.
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/);
-versiones según la política uniforme `<año-release.minor>` (`AAAA-L.M`).
+versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Versiones y lanzamientos»).
 
-## [2027-A.0] - 2026-12-02
+## [Sin publicar]
 
-Primera versión con registro de cambios; lo anterior está en el historial de git.
+### Agregado
+
+- **ui**: la versión en la barra de estado y en Acerca de hijitus (`af1b0d2`)
+- **runtime**: errores explicados con friendly-traceback en español y snoop (`927601f`)
+- **pruebas**: pruebas propias en Firefox, paneles con la pestaña Pruebas y documentación (`c7484d3`)
+- **pruebas**: pruebas propias en YAML en el panel Pruebas, de E/S y de funciones (`7c9657c`)
+- **terminal**: botón para activar la entrada precargada en cualquier modo (`3c16f98`)
+- **proyectos**: cerrar la pestaña de un archivo sin borrarlo (`b32fd01`)
+- **entrega**: Entregar la guía arma el zip para la tarea del campus (`91c403d`)
+- **paneles**: paneles reorganizables que se superponen como pestañas (`23e6574`)
+- **casos**: pruebas de verificación que dicen si pasa sin mostrar los datos (`974a7e8`)
+- **casos**: Probar casos con la semántica y la conformidad de deckard-python (`ee40890`)
+- **proyectos**: panel con los archivos del proyecto, a la izquierda del editor (`59b5ba3`)
+- **guias**: guías de un banco en hijitus, con su pestaña y su proyecto (`b6ac4ae`)
+- **banco**: abrir ejercicios del banco en su archivo, con pistas progresivas (`23380cb`)
+- **ui**: logo de Ingeniería en Computación a la izquierda de las barras (`43629fd`)
+- **proyectos**: proyectos con varios archivos independientes, en pestañas (`eca0d2a`)
+- **proyectos**: modelo de proyectos con varios archivos y escritor de zip (`128b6c3`)
+- **ui**: consigna por dirección, también codificada en el enlace (`29de674`)
+- **ui**: enlaces con el programa y la consigna en la URL, y visor de consignas en Markdown (`ca777df`)
+- **ui**: interfaz estilo IDE con menús, barra de herramientas y terminal >>> (`86d9711`)
+- **runtime**: modo repl para la terminal interactiva (`fc9e2e3`)
+- **blocks**: bloque propio para el punto de entrada if __name__ == "__main__" (`835284d`)
+- **debug**: un breakpoint puesto con el programa corriendo lo detiene (Modo A) (`3f1f280`)
+- **debug**: los breakpoints cambiados en pausa rigen en la ejecución en curso (`4e9a403`)
+- **ui**: botones con ícono para el control del depurador (`f518e7b`)
+- **debug**: permitir editar el texto y los bloques durante la sesión (`dd909e6`)
+
+### Corregido
+
+- **ui**: aviso de aislamiento una sola vez, restablecer paneles en Ayuda y vista a todo el alto (`7ac35ac`)
+- **proyectos**: Aceptar no creaba archivos ni proyectos en Firefox (`81bf363`)
+- **sync**: las llamadas de lienzo y turtle con argumentos por nombre usan su bloque (`988942a`)
+- **editor**: no sacarle el foco al editor de texto al marcar el bloque (`1e469ec`)
+
+### Documentación
+
+- **versiones**: versiones SemVer y disciplina de lanzamiento en AGENTS.md; la 2027-A.0 pasa a ser la 0.1.0
+- **banco**: fase 4 hecha: casos, entrega de la guía y corrección con dredd (`3070097`)
+- **banco**: fase 3 hecha, con el banco completo y el apunte enlazado (`8837a77`)
+- proyectos con varios archivos (§0, §6.2) y logo de la carrera (`74c30aa`)
+- decisiones sobre casos ocultos, dirección de entrega e imports entre archivos (`7b0c13d`)
+- proyectos con varios archivos y corrección con dredd (`0bb3faf`)
+- guías de deckard como cursos y entrega por zip; la parte remota queda como plan (`3026729`)
+- integración del banco con hijitus, cuentas y envío al docente (`79bbf20`)
+- propuesta de banco de ejercicios de Python con deckard conectado a hijitus (`71a2ec4`)
+- consigna por dirección (§5, §6.2) (`ec74a50`)
+- enlaces y consignas (§5, §6.2) (`017f519`)
+- interfaz estilo IDE y terminal interactiva (§4.9, §6.2) (`bc511ca`)
+- bloque del punto de entrada (§1.1) (`4a89fba`)
+- breakpoints con el programa corriendo (§4.4) (`f04eff9`)
+- breakpoints cambiados durante la sesión (§4.4) (`758578c`)
+- cómo marcar un bloque sin mover el foco (`57acca1`)
+- edición durante la sesión de depuración y botones con ícono (§4.4) (`ac06064`)
+- actualizar las mediciones de §6.1 y las invariantes de rendimiento (`5652332`)
+
+### Mantenimiento
+
+- **a11y**: contraste del panel Pruebas con el editor YAML en ambos temas (`ee795c1`)
+- **guias**: esperar la guía dibujada en vez de leerla una vez (`bb954c3`)
+- publicar hijitus en GitHub Pages bajo /hijitus/ (`48f2efa`)
+- **corpus**: ejemplos con lienzo y turtle (`a8ceca6`)
+- **incremental**: con errores de sintaxis no exigir el mismo árbol que un parseo desde cero (`e6d4936`)
+- **e2e**: habilitar CORS en servidor estático para WebKit (`13efb54`)
+- **bench**: medir con 40 muestras y desglosar las peores (`0b4611f`)
+
+## [0.1.0] - 2026-12-02
+
+Primera versión con registro de cambios; lo anterior está en el historial de git. Se publicó como
+`2027-A.0`, con la política de versiones anterior: es el mismo commit, ahora con el tag `v0.1.0`.
 
 ### Agregado
 
