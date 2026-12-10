@@ -82,7 +82,6 @@ beforeAll(async () => {
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(server.resolvedUrls!.local[0]!);
   await synced();
-  await state('idle');
 }, 120_000);
 
 afterAll(async () => {
@@ -114,7 +113,9 @@ describe('pruebas propias en YAML', () => {
     await page.waitForFunction(() => !(document.getElementById('btn-casos') as HTMLButtonElement).hidden);
   });
 
-  it('«Probar casos» corre las de E/S y las de funciones, con sus mensajes', async () => {
+  it('«Probar casos» corre las de E/S y las de funciones, con sus mensajes', { timeout: 300_000 }, async () => {
+    // Pyodide termina de cargar en segundo plano (en Firefox tarda más).
+    await state('idle', 180_000);
     await page.click('#btn-casos');
     await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '4 de 4 pruebas bien', null, { timeout: 60_000 });
     const casos = await page.locator('#casos').innerText();
@@ -146,10 +147,10 @@ describe('pruebas propias en YAML', () => {
     expect(det).toContain('False');
   });
 
-  it('se guardan con el archivo y viajan en el zip', async () => {
+  it('se guardan con el archivo y viajan en el zip', { timeout: 300_000 }, async () => {
     await page.reload();
     await synced();
-    await state('idle');
+    await state('idle', 180_000);
     expect(await page.evaluate(() => (window as any).__hijitus.project().archivos[0].pruebas)).toBe(PRUEBAS);
     expect(await page.locator('#btn-casos').isHidden()).toBe(false);
     await page.click('#menubar >> text="Archivo"');

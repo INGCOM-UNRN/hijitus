@@ -420,7 +420,7 @@ describe('IDE en el navegador', () => {
     await settle();
     expect(await blockTypes()).toContain('py_def');
     // Ctrl+Z en el editor vuelve al texto anterior.
-    await page.locator('.cm-content').click();
+    await page.locator('#editor-panel .cm-content').click();
     await page.keyboard.press('Control+z');
     expect(await text()).toBe(messy);
     // Con errores de sintaxis no formatea y lo dice.

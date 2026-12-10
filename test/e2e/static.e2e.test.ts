@@ -86,7 +86,7 @@ describe('hosting estático sin COOP/COEP', () => {
     // Se puede ejecutar con input() síncrono (requiere memoria compartida).
     const hasHook = await page.evaluate(() => Boolean((window as any).__hijitus));
     expect(hasHook).toBe(false); // en el build no hay gancho de desarrollo
-    await page.locator('.cm-content').click();
+    await page.locator('#editor-panel .cm-content').click();
     await page.keyboard.press('Control+a');
     await page.keyboard.type('print(input() * 2)\n');
     await page.waitForTimeout(500);

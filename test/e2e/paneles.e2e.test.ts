@@ -53,7 +53,7 @@ afterAll(async () => {
 
 describe('paneles reorganizables', () => {
   it('la disposición por omisión: código y bloques arriba, terminal y lo demás abajo', async () => {
-    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Consigna', 'Variables', 'Lienzo']]);
+    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Consigna', 'Pruebas', 'Variables', 'Lienzo']]);
     expect(await page.locator('#tab-vars').getAttribute('aria-selected')).toBe('true');
     expect(await page.locator('#vars').isVisible()).toBe(true);
     expect(await page.locator('#lienzo').isVisible()).toBe(false);
@@ -62,7 +62,7 @@ describe('paneles reorganizables', () => {
   it('arrastrar el lienzo sobre los bloques lo superpone como pestaña', async () => {
     const b = await box('#blocks');
     await drag('lienzo', b.x + b.width / 2, b.y + b.height / 2);
-    expect(await groups()).toEqual([['Código'], ['Bloques', 'Lienzo'], ['Terminal'], ['Consigna', 'Variables']]);
+    expect(await groups()).toEqual([['Código'], ['Bloques', 'Lienzo'], ['Terminal'], ['Consigna', 'Pruebas', 'Variables']]);
     expect(await page.locator('#lienzo').isVisible()).toBe(true);
     expect(await page.locator('#blocks').isVisible()).toBe(false);
     // Clic en la pestaña: vuelven los bloques, con su espacio de trabajo intacto.
@@ -103,7 +103,7 @@ describe('paneles reorganizables', () => {
     // El lienzo pasa al grupo de abajo (Variables).
     await page.keyboard.press('Alt+Shift+ArrowDown');
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('tab-lienzo');
-    expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Variables', 'Lienzo']);
+    expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Pruebas', 'Variables', 'Lienzo']);
   });
 
   it('los divisores cambian el tamaño, con el mouse y con el teclado', async () => {
@@ -132,10 +132,10 @@ describe('paneles reorganizables', () => {
     await page.reload();
     await synced();
     expect(await layout()).toEqual(saved);
-    expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Variables', 'Lienzo']);
+    expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Pruebas', 'Variables', 'Lienzo']);
     await page.click('#menubar >> text="Ayuda"');
     await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
-    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Consigna', 'Variables', 'Lienzo']]);
+    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Consigna', 'Pruebas', 'Variables', 'Lienzo']]);
   });
 
   it('Ejecutar un dibujo trae el lienzo al frente, esté donde esté', async () => {
