@@ -13,7 +13,7 @@ import { ChangeSet, type Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
-import { Cmd, type DrawOp, type Frame, type PyPos, type RunMode, type Subexpr, type Value } from '../runtime/protocol.js';
+import { Cmd, type DrawOp, type ErrorInfo, type Frame, type PyPos, type RunMode, type Subexpr, type Value } from '../runtime/protocol.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
 import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
@@ -276,8 +276,7 @@ export class Runner {
     if (e.status === 'stopped') this.print('KeyboardInterrupt\n', 'err');
     if (e.status === 'error' && e.error) {
       // La posición es de la terminal, no del programa: no se marca el editor.
-      const why = explain(e.error.type);
-      if (why) this.print(`${why}\n`, 'explain');
+      this.printExplanation(e.error);
       this.print(e.error.traceback.endsWith('\n') ? e.error.traceback : e.error.traceback + '\n', 'err');
     }
     if (this.state !== 'unavailable') this.set('idle');
@@ -489,6 +488,9 @@ export class Runner {
       case 'stderr':
         this.print(e.text, 'err');
         break;
+      case 'traza':
+        this.print(e.text, 'traza');
+        break;
       case 'input_request':
         this.set('input');
         this.inputRow.hidden = false;
@@ -615,9 +617,20 @@ export class Runner {
     this.unhighlightBlock();
   }
 
-  private showError(err: { type: string; message: string; pos: PyPos | null; traceback: string }) {
-    const why = explain(err.type);
-    if (why) this.print(`\n${why}\n`, 'explain');
+  /**
+   * La explicación en español: la de friendly-traceback si la hay (sugerencia
+   * y causa, que hablan de este error); si no, la del catálogo corto (§4.8), y
+   * si el tipo no está en el catálogo, la explicación general de friendly-traceback.
+   */
+  private printExplanation(err: ErrorInfo, before = '') {
+    const a = err.amigable;
+    const partes = a ? [a.sugerencia, a.causa].filter((x): x is string => !!x) : [];
+    const why = partes.length ? partes.join('\n\n') : (explain(err.type) ?? a?.general ?? null);
+    if (why) this.print(`${before}${why}\n`, 'explain');
+  }
+
+  private showError(err: ErrorInfo) {
+    this.printExplanation(err, '\n');
     // El mensaje original de Python queda visible debajo (§4.8).
     this.print(err.traceback.endsWith('\n') ? err.traceback : err.traceback + '\n', 'err');
     if (!err.pos) return;

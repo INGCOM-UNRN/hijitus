@@ -7,6 +7,8 @@
 import harnessSource from './harness.py?raw';
 import tortugaSource from './tortuga.py?raw';
 import funcionesSource from './funciones.py?raw';
+import amigableSource from './amigable.py?raw';
+import { WHEELS } from './wheels.js';
 import { BPS_BYTES, Cmd, CTRL, EOF_MARK, readBreakpoints, SYNC_PREFIX, type EnvMode, type FromWorker, type SyncReply, type ToWorker } from './protocol.js';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -18,6 +20,7 @@ interface Pyodide {
   setStdout(opts: { write: (buf: Uint8Array) => number }): void;
   setStderr(opts: { write: (buf: Uint8Array) => number }): void;
   setInterruptBuffer(buf: Uint8Array): void;
+  unpackArchive(buf: ArrayBuffer, format: string): void;
   pyimport(name: string): {
     run: ((src: string, mode: string, bps: string, limits: string, llamada: string) => string) & {
       /** Llamada con stack switching (JSPI): permite `run_sync` adentro. */
@@ -50,8 +53,21 @@ const post = (m: FromWorker) => self.postMessage(m);
 const FLUSH_MS = 16;
 const FLUSH_BYTES = 4096;
 const decoder = { out: new TextDecoder(), err: new TextDecoder() };
-const pending = { out: '', err: '' };
+const pending = { out: '', err: '', traza: '' };
+type Kind = keyof typeof pending;
+/** El canal de lo último que se escribió: al cambiar se envía el lote, así se conserva el orden. */
+let lastKind: Kind = 'out';
 let lastFlush = 0;
+
+function append(kind: Kind, text: string) {
+  if (kind !== lastKind) {
+    flush();
+    lastKind = kind;
+  }
+  pending[kind] += text;
+  // Python corre de forma síncrona: no hay timers, se decide en cada escritura.
+  if (pending[kind].length >= FLUSH_BYTES || performance.now() - lastFlush >= FLUSH_MS) flush();
+}
 
 /** Operaciones de dibujo del `lienzo` pendientes (se envían en lotes, como stdout). */
 let draws: unknown[] = [];
@@ -59,9 +75,11 @@ let draws: unknown[] = [];
 function flush() {
   if (pending.out) post({ type: 'stdout', text: pending.out });
   if (pending.err) post({ type: 'stderr', text: pending.err });
+  if (pending.traza) post({ type: 'traza', text: pending.traza });
   if (draws.length) self.postMessage({ type: 'draw', ops: draws });
   pending.out = '';
   pending.err = '';
+  pending.traza = '';
   draws = [];
   lastFlush = performance.now();
 }
@@ -71,9 +89,7 @@ let warnedSleep = false;
 function writer(kind: 'out' | 'err') {
   return {
     write(buf: Uint8Array) {
-      pending[kind] += decoder[kind].decode(buf, { stream: true });
-      // Python corre de forma síncrona: no hay timers, se decide en cada escritura.
-      if (pending[kind].length >= FLUSH_BYTES || performance.now() - lastFlush >= FLUSH_MS) flush();
+      append(kind, decoder[kind].decode(buf, { stream: true }));
       return buf.length;
     },
   };
@@ -139,6 +155,10 @@ function nextSeq(): number {
 }
 
 const hostModule = {
+  /** La traza de snoop: va aparte de stdout y stderr, para mostrarla distinta. */
+  traza(text: string): void {
+    append('traza', text);
+  },
   /** `lienzo`: encola una operación de dibujo (§3.3). */
   draw(json: string): void {
     draws.push(JSON.parse(json));
@@ -257,10 +277,12 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       // Sin memoria compartida (B, C) no hay interrupt buffer: Stop corriendo es terminate().
       if (env === 'A') py.setInterruptBuffer(interrupt);
       py.registerJsModule('_hijitus_js', hostModule);
+      await installWheels(m.indexURL);
       py.runPython(
         `import sys, types\nsys.setrecursionlimit(${RECURSION_LIMIT})\n` +
           `_t = types.ModuleType('_hijitus_tortuga')\nexec(compile(${JSON.stringify(tortugaSource)}, '<hijitus-tortuga>', 'exec'), _t.__dict__)\nsys.modules['_hijitus_tortuga'] = _t\n` +
           `_f = types.ModuleType('_hijitus_funciones')\nexec(compile(${JSON.stringify(funcionesSource)}, '<hijitus-funciones>', 'exec'), _f.__dict__)\nsys.modules['_hijitus_funciones'] = _f\n` +
+          `_a = types.ModuleType('_hijitus_amigable')\nexec(compile(${JSON.stringify(amigableSource)}, '<hijitus-amigable>', 'exec'), _a.__dict__)\nsys.modules['_hijitus_amigable'] = _a\n` +
           `_m = types.ModuleType('_hijitus')\nexec(compile(${JSON.stringify(harnessSource)}, '<hijitus>', 'exec'), _m.__dict__)\nsys.modules['_hijitus'] = _m`,
       );
       const jspi = hasJspi();
@@ -291,6 +313,31 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
     post({ type: 'fatal', message: String(err) });
   }
 };
+
+/**
+ * friendly-traceback y snoop (`wheels.ts`). Si alguna no carga, se sigue sin
+ * ellas: los errores usan el catálogo corto y `import snoop` falla.
+ */
+async function installWheels(indexURL: string) {
+  const bufs = await Promise.all(
+    WHEELS.map(async (w) => {
+      try {
+        const r = await fetch(`${indexURL}wheels/${w}`);
+        return r.ok ? await r.arrayBuffer() : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  bufs.forEach((b, i) => {
+    if (!b) return console.warn(`hijitus: no se pudo bajar ${WHEELS[i]}`);
+    try {
+      py!.unpackArchive(b, 'wheel');
+    } catch (err) {
+      console.warn(`hijitus: no se pudo instalar ${WHEELS[i]}`, err);
+    }
+  });
+}
 
 /** ¿El motor soporta JS Promise Integration? */
 function hasJspi(): boolean {

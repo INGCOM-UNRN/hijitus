@@ -234,17 +234,42 @@ export type FromWorker =
       subexprs?: Subexpr[];
       truncated: boolean;
     }
-  | { type: 'stdout' | 'stderr'; text: string }
+  /** `traza`: la salida de snoop. */
+  | { type: 'stdout' | 'stderr' | 'traza'; text: string }
   | { type: 'input_request'; seq: number; prompt: string }
   | {
       type: 'finished';
       /** `incomplete`: entrada de la terminal que sigue en la línea siguiente (`...`). */
       status: 'ok' | 'error' | 'stopped' | 'incomplete';
-      error?: { type: string; message: string; pos: PyPos | null; traceback: string };
+      error?: ErrorInfo;
       /** Solo en modo `casos`. */
       caso?: CasoCorrida;
     }
   | { type: 'fatal'; message: string };
+
+/** La explicación de friendly-traceback (`amigable.py`): cada parte es opcional. */
+export interface Amigable {
+  sugerencia?: string;
+  general?: string;
+  causa?: string;
+}
+
+export interface ErrorInfo {
+  type: string;
+  message: string;
+  pos: PyPos | null;
+  traceback: string;
+  amigable?: Amigable;
+}
+
+/** Solo textos, y no más largos que lo que corta `amigable.py`. */
+function validAmigable(a: unknown): Amigable | undefined {
+  if (!a || typeof a !== 'object') return undefined;
+  const o = a as Record<string, unknown>;
+  const out: Amigable = {};
+  for (const k of ['sugerencia', 'general', 'causa'] as const) if (typeof o[k] === 'string') out[k] = (o[k] as string).slice(0, 2000);
+  return Object.keys(out).length ? out : undefined;
+}
 
 /**
  * La UI valida cada mensaje del Worker y descarta lo que no encaje (SPEC §5):
@@ -284,6 +309,7 @@ export function validate(m: unknown): FromWorker | null {
       return str('python') && num('ms') ? (o as FromWorker) : null;
     case 'stdout':
     case 'stderr':
+    case 'traza':
     case 'note':
       return str('text') ? (o as FromWorker) : null;
     case 'sleep':
@@ -299,6 +325,13 @@ export function validate(m: unknown): FromWorker | null {
     case 'finished':
       if (!['ok', 'error', 'stopped', 'incomplete'].includes(o.status as string)) return null;
       if (o.caso !== undefined && !validCaso(o.caso)) return null;
+      if (o.error && typeof o.error === 'object') {
+        const e = o.error as Record<string, unknown>;
+        const amigable = validAmigable(e.amigable);
+        const { amigable: _a, ...resto } = e;
+        void _a;
+        return { ...(o as FromWorker), error: { ...(resto as unknown as ErrorInfo), ...(amigable ? { amigable } : {}) } } as FromWorker;
+      }
       return o as FromWorker;
     case 'fatal':
       return str('message') ? (o as FromWorker) : null;

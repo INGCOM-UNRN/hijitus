@@ -59,7 +59,8 @@ Ya funciona:
   - la sentencia activa se resalta en el texto y en los bloques. Las dos vistas siguen editables durante la sesión: lo que corre es la versión de cuando empezó, y el resaltado sigue a la sentencia aunque el texto cambie. Los breakpoints que se cambian en una pausa rigen desde el paso siguiente, y uno puesto con el programa corriendo lo detiene en el acto (en el Modo A);
   - los controles del depurador son botones con ícono (Continuar, Paso, Entrar, Salir, Terminar), con el atajo en el tooltip;
   - inspector de variables que marca cuando dos nombres apuntan al mismo objeto;
-  - errores con la subexpresión exacta resaltada y una explicación en español, con el mensaje original de Python debajo;
+  - errores con la subexpresión exacta resaltada y una explicación en español de [friendly-traceback](https://github.com/friendly-traceback/friendly-traceback) (qué pasó y una sugerencia, con los nombres y valores del programa), con el mensaje original de Python debajo;
+  - [snoop](https://github.com/alexmojaki/snoop): `import snoop` y `@snoop` sobre una función muestran en la consola cada línea que corre y cómo cambian sus variables;
   - Terminar (Shift+F5), que corta incluso un bucle infinito.
   - Al depurar, pausa donde se lanza una excepción que nadie atrapa, para mirar las variables antes de que el programa termine.
   - Breakpoints también desde el menú contextual del bloque.
@@ -134,7 +135,7 @@ La suite verifica las cuatro propiedades del contrato de round-trip (SPEC §1.2)
 | --- | --- |
 | `src/sync/` | Núcleo de sincronización, sin dependencias de interfaz. Contiene el parser Tree-sitter (`P`), el traductor a bloques (`B`), el generador de texto canónico (`G`), la reconciliación de IDs, los parches y la impresión que reutiliza el texto fuente. |
 | `src/blocks/` | El set de bloques propio, la conversión entre el modelo y el JSON de Blockly, y el redibujo incremental. |
-| `src/runtime/` | Ejecución y depuración. Contiene el protocolo entre hilos, el Worker con Pyodide, el arnés de `sys.monitoring` (`harness.py`), el host del lado de la UI, el mapa de posiciones y el catálogo de errores en español. |
+| `src/runtime/` | Ejecución y depuración. Contiene el protocolo entre hilos, el Worker con Pyodide, el arnés de `sys.monitoring` (`harness.py`), el host del lado de la UI, el mapa de posiciones, el catálogo de errores en español y la explicación de friendly-traceback (`amigable.py`). |
 | `src/app/` | La página prototipo con CodeMirror 6 y Blockly. |
 | `devserver/` | Servidor local en Python (uv): `hijitus-serve`. |
 | `tools/pyequiv.py` | Juez de equivalencia: `ast.dump` más los comentarios de `tokenize`. |

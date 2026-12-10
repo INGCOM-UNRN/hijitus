@@ -23,12 +23,14 @@ La pausa la implementa `_hijitus_js.pause`, que bloquea el Worker en
 
 import builtins
 import json
+import linecache
 import signal
 import sys
 import traceback
 import types
 
 import _hijitus_js as host
+import _hijitus_amigable as _amigable
 
 try:
     from pyodide.ffi import run_sync as _run_sync
@@ -607,7 +609,50 @@ def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
         caller = sys._getframe(1)
         if caller.f_code.co_filename == FILENAME:
             raise ModuleNotFoundError(f"No se puede importar {root!r} desde el programa: no está disponible en hijitus", name=root)
-    return _real_import(name, globals, locals, fromlist, level)
+    mod = _real_import(name, globals, locals, fromlist, level)
+    if level == 0 and root == "snoop" and not _snoop_listo:
+        _configurar_snoop()
+    return mod
+
+
+# ------------------------------------------------------------------ snoop
+
+_snoop_listo = False
+
+
+def _traza(texto):
+    """La salida de snoop: a la consola, con su propio estilo; en Probar casos, a ningún lado."""
+    if _state is not None and _state.mode == "casos":
+        return
+    sys.stdout.flush()
+    sys.stderr.flush()
+    host.traza(texto)
+
+
+def _configurar_snoop():
+    """Sin la hora ni colores ANSI, y a la traza. Se hace al terminar de importarlo: mientras
+    se inicializa, `sys.modules["snoop"]` todavía es el módulo (después, un objeto que se llama)."""
+    global _snoop_listo
+    s = sys.modules.get("snoop")
+    if s is None or isinstance(s, types.ModuleType):
+        return
+    try:
+        s.install(builtins=False, columns="", color=False, out=_traza)
+        _snoop_listo = True
+    except Exception:  # noqa: BLE001 — snoop sigue andando con su configuración
+        pass
+
+
+def _explicar(e, fuente, nombre):
+    """La explicación en español de friendly-traceback (amigable.py), o None."""
+    if fuente is None:
+        return None
+    return _amigable.explicar(e, {nombre: fuente})
+
+
+def _fuente(src, nombre):
+    """El código en linecache: los tracebacks muestran la línea, y snoop y friendly-traceback la leen."""
+    linecache.cache[nombre] = (len(src), None, src.splitlines(True), nombre)
 
 
 # ------------------------------------------------------------------ ejecución
@@ -699,11 +744,13 @@ def _fresh_ns():
 _repl_ns = _fresh_ns()
 
 
-def _syntax_error(e):
+def _syntax_error(e, src=None, nombre=FILENAME):
     pos = {"line": e.lineno or 1, "endLine": e.end_lineno or e.lineno or 1, "col": None, "endCol": None}
-    return json.dumps(
-        {"status": "error", "error": {"type": type(e).__name__, "message": getattr(e, "msg", str(e)), "pos": pos, "traceback": "".join(traceback.format_exception_only(e))}}
-    )
+    error = {"type": type(e).__name__, "message": getattr(e, "msg", str(e)), "pos": pos, "traceback": "".join(traceback.format_exception_only(e))}
+    explicacion = _explicar(e, src, nombre)
+    if explicacion:
+        error["amigable"] = explicacion
+    return json.dumps({"status": "error", "error": error})
 
 
 def _run(src, mode, breakpoints_json, limits_json, llamada=None):
@@ -715,16 +762,18 @@ def _run(src, mode, breakpoints_json, limits_json, llamada=None):
         try:
             code = codeop.compile_command(src, CONSOLE, "single")
         except (SyntaxError, OverflowError, ValueError) as e:
-            return _syntax_error(e)
+            return _syntax_error(e, src, CONSOLE)
         if code is None:
             return json.dumps({"status": "incomplete"})
+        _fuente(src, CONSOLE)
         ns = _repl_ns
     else:
         _state = _State(mode, json.loads(breakpoints_json), json.loads(limits_json))
         try:
             code = compile(src, FILENAME, "exec")
         except SyntaxError as e:
-            return _syntax_error(e)
+            return _syntax_error(e, None if mode == "casos" else src)
+        _fuente(src, FILENAME)
         try:
             import ast
 
@@ -760,6 +809,7 @@ def _run(src, mode, breakpoints_json, limits_json, llamada=None):
 
     old_sleep = _time.sleep
     _time.sleep = _sleep
+    fallo = None
     try:
         exec(code, ns)
         result = {"status": "ok"}
@@ -767,6 +817,7 @@ def _run(src, mode, breakpoints_json, limits_json, llamada=None):
         result = {"status": "stopped"}
     except BaseException as e:  # noqa: BLE001 — se reporta cualquier error del alumno
         result = {"status": "error", "error": _error_info(e)}
+        fallo = e
     finally:
         builtins.input = old_input
         builtins.__import__ = _real_import
@@ -776,6 +827,13 @@ def _run(src, mode, breakpoints_json, limits_json, llamada=None):
             _teardown()
         sys.stdout.flush()
         sys.stderr.flush()
+    if fallo is not None:
+        # Después de apagar el monitoreo y de devolver input e __import__: friendly-traceback
+        # corre como código del harness.
+        explicacion = _explicar(fallo, src, CONSOLE if mode == "repl" else FILENAME)
+        if explicacion:
+            result["error"]["amigable"] = explicacion
+        fallo = None
     return json.dumps(result)
 
 

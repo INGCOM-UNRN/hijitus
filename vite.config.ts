@@ -1,6 +1,7 @@
 import { createReadStream, cpSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { WHEELS } from './src/runtime/wheels';
 
 /**
  * Aislamiento entre orígenes (SPEC §3.2, Modo A): con COOP/COEP la página es
@@ -21,6 +22,7 @@ const TYPES: Record<string, string> = {
   '.js': 'text/javascript',
   '.json': 'application/json',
   '.zip': 'application/zip',
+  '.whl': 'application/zip',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.gif': 'image/gif',
@@ -41,6 +43,8 @@ const ASSETS: { url: string; dir: string; files?: string[] }[] = [
     dir: path.resolve('node_modules/pyodide'),
     files: ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json'],
   },
+  // friendly-traceback y snoop (vendor/wheels/README.md).
+  { url: '/pyodide/wheels/', dir: path.resolve('vendor/wheels'), files: [...WHEELS] },
   { url: '/blockly-media/', dir: path.resolve('node_modules/blockly/media') },
 ];
 

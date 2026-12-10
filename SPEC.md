@@ -266,6 +266,8 @@ El código del alumno se compila con nombre de archivo `<alumno>` y todo filtro 
 - Se toma el último frame `<alumno>` del traceback.
 - Con las posiciones de columna de PEP 657 se resalta la subexpresión exacta que falló en el texto y su bloque de valor (por ejemplo, `lista[i]` dentro de una suma). Es la parte de bajo costo de la depuración por subexpresión (cuya versión completa con valores intermedios queda para v2, §0) y entra en v1.
 - Un catálogo en español explica las ~15 excepciones más comunes de primer año. El mensaje original de Python queda visible debajo, para que el alumno aprenda a leerlo.
+- Por encima del catálogo, friendly-traceback (en español) explica este error en particular: una sugerencia («¿Quieres decir `contador`?») y la causa, con los nombres y valores del programa. Si no reconoce el error, queda el catálogo. Su español mezcla tú y usted, a diferencia del voseo de la interfaz.
+- `snoop` está disponible: `@snoop` sobre una función escribe en la consola, con otro color, cada línea que corre y cómo cambian sus variables. Complementa al depurador cuando conviene ver toda la ejecución de una vez.
 
 ### 4.9 Salida y recursión
 

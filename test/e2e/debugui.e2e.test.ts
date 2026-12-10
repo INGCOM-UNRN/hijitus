@@ -391,7 +391,8 @@ describe('ejecución desde la interfaz', () => {
     await page.click('#btn-run');
     await idle();
     const out = await consoleText();
-    expect(out).toContain('El índice está fuera de la lista');
+    // La explicación de friendly-traceback, con los datos de este error.
+    expect(out).toContain('Ha intentado obtener el elemento con índice `2` de `notas`, una `list` de longitud `2`.');
     expect(out).toContain('IndexError: list index out of range');
     expect(await page.locator('.cm-run-error').allInnerTexts()).toEqual(['notas[2]']);
   });

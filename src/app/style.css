@@ -253,6 +253,10 @@ main {
 #console-out .explain {
   color: #ffd180;
 }
+/* La traza de snoop: se distingue de lo que imprime el programa. */
+#console-out .traza {
+  color: #c3b5f5;
+}
 #console-out .note {
   color: #9aa4b2;
   font-style: italic;
