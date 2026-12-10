@@ -6,71 +6,47 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ## [Sin publicar]
 
+## [0.2.0] - 2026-12-10
+
+Primera versión con SemVer (la anterior, `2027-A.0`, pasa a ser la 0.1.0).
+
 ### Agregado
 
+- **ui**: interfaz estilo IDE con menús, barra de herramientas y terminal `>>>` que trabaja con las variables del programa, como IDLE (`86d9711`, `fc9e2e3`)
+- **paneles**: paneles reorganizables que se superponen como pestañas, con la disposición recordada (`23e6574`)
+- **ui**: enlaces con el programa y la consigna en la URL, y visor de consignas en Markdown, también por dirección (`ca777df`, `29de674`)
+- **proyectos**: proyectos con varios archivos en pestañas, con su panel de archivos, descarga en zip y pestañas que se cierran sin borrar el archivo (`eca0d2a`, `59b5ba3`, `b32fd01`)
+- **banco**: ejercicios y guías de un banco de deckard: abrir un ejercicio en su archivo con pistas progresivas, y la pestaña Guía con el avance (`23380cb`, `b6ac4ae`)
+- **casos**: Probar casos con la semántica de deckard-python, incluidas las pruebas de verificación, que dicen si pasa sin mostrar los datos (`ee40890`, `974a7e8`)
+- **pruebas**: pruebas propias en YAML en el panel Pruebas (opcionales), de entrada y salida o de funciones, con pruebas opacas y mensajes para cuando sale bien y mal; también las que trae la ficha del ejercicio (`7c9657c`, `c7484d3`)
+- **entrega**: Entregar la guía arma el zip para la tarea del campus, que corrige dredd (`91c403d`)
+- **runtime**: errores explicados en español con friendly-traceback (una sugerencia y la causa, con los nombres y valores del programa), y `snoop` para ver cada línea que corre una función (`927601f`)
+- **terminal**: botón para activar la entrada precargada en cualquier modo; en el Modo C explica cómo pasar al Modo A (`3c16f98`)
+- **debug**: el texto y los bloques se pueden editar durante la depuración, y los breakpoints cambiados en pausa o con el programa corriendo rigen en la ejecución en curso (`dd909e6`, `4e9a403`, `3f1f280`)
+- **debug**: botones con ícono para el control del depurador (`f518e7b`)
+- **blocks**: bloque propio para el punto de entrada `if __name__ == "__main__":` (`835284d`)
 - **ui**: la versión en la barra de estado y en Acerca de hijitus (`af1b0d2`)
-- **runtime**: errores explicados con friendly-traceback en español y snoop (`927601f`)
-- **pruebas**: pruebas propias en Firefox, paneles con la pestaña Pruebas y documentación (`c7484d3`)
-- **pruebas**: pruebas propias en YAML en el panel Pruebas, de E/S y de funciones (`7c9657c`)
-- **terminal**: botón para activar la entrada precargada en cualquier modo (`3c16f98`)
-- **proyectos**: cerrar la pestaña de un archivo sin borrarlo (`b32fd01`)
-- **entrega**: Entregar la guía arma el zip para la tarea del campus (`91c403d`)
-- **paneles**: paneles reorganizables que se superponen como pestañas (`23e6574`)
-- **casos**: pruebas de verificación que dicen si pasa sin mostrar los datos (`974a7e8`)
-- **casos**: Probar casos con la semántica y la conformidad de deckard-python (`ee40890`)
-- **proyectos**: panel con los archivos del proyecto, a la izquierda del editor (`59b5ba3`)
-- **guias**: guías de un banco en hijitus, con su pestaña y su proyecto (`b6ac4ae`)
-- **banco**: abrir ejercicios del banco en su archivo, con pistas progresivas (`23380cb`)
 - **ui**: logo de Ingeniería en Computación a la izquierda de las barras (`43629fd`)
-- **proyectos**: proyectos con varios archivos independientes, en pestañas (`eca0d2a`)
-- **proyectos**: modelo de proyectos con varios archivos y escritor de zip (`128b6c3`)
-- **ui**: consigna por dirección, también codificada en el enlace (`29de674`)
-- **ui**: enlaces con el programa y la consigna en la URL, y visor de consignas en Markdown (`ca777df`)
-- **ui**: interfaz estilo IDE con menús, barra de herramientas y terminal >>> (`86d9711`)
-- **runtime**: modo repl para la terminal interactiva (`fc9e2e3`)
-- **blocks**: bloque propio para el punto de entrada if __name__ == "__main__" (`835284d`)
-- **debug**: un breakpoint puesto con el programa corriendo lo detiene (Modo A) (`3f1f280`)
-- **debug**: los breakpoints cambiados en pausa rigen en la ejecución en curso (`4e9a403`)
-- **ui**: botones con ícono para el control del depurador (`f518e7b`)
-- **debug**: permitir editar el texto y los bloques durante la sesión (`dd909e6`)
 
 ### Corregido
 
-- **ui**: aviso de aislamiento una sola vez, restablecer paneles en Ayuda y vista a todo el alto (`7ac35ac`)
 - **proyectos**: Aceptar no creaba archivos ni proyectos en Firefox (`81bf363`)
 - **sync**: las llamadas de lienzo y turtle con argumentos por nombre usan su bloque (`988942a`)
-- **editor**: no sacarle el foco al editor de texto al marcar el bloque (`1e469ec`)
+- **editor**: marcar un bloque desde el texto ya no le saca el foco al editor (`1e469ec`)
+- **ui**: el aviso de aislamiento sale una sola vez, Restablecer los paneles está en Ayuda y la vista ocupa todo el alto (`7ac35ac`)
 
 ### Documentación
 
-- **versiones**: versiones SemVer y disciplina de lanzamiento en AGENTS.md; la 2027-A.0 pasa a ser la 0.1.0
-- **banco**: fase 4 hecha: casos, entrega de la guía y corrección con dredd (`3070097`)
-- **banco**: fase 3 hecha, con el banco completo y el apunte enlazado (`8837a77`)
-- proyectos con varios archivos (§0, §6.2) y logo de la carrera (`74c30aa`)
-- decisiones sobre casos ocultos, dirección de entrega e imports entre archivos (`7b0c13d`)
-- proyectos con varios archivos y corrección con dredd (`0bb3faf`)
-- guías de deckard como cursos y entrega por zip; la parte remota queda como plan (`3026729`)
-- integración del banco con hijitus, cuentas y envío al docente (`79bbf20`)
-- propuesta de banco de ejercicios de Python con deckard conectado a hijitus (`71a2ec4`)
-- consigna por dirección (§5, §6.2) (`ec74a50`)
-- enlaces y consignas (§5, §6.2) (`017f519`)
-- interfaz estilo IDE y terminal interactiva (§4.9, §6.2) (`bc511ca`)
-- bloque del punto de entrada (§1.1) (`4a89fba`)
-- breakpoints con el programa corriendo (§4.4) (`f04eff9`)
-- breakpoints cambiados durante la sesión (§4.4) (`758578c`)
-- cómo marcar un bloque sin mover el foco (`57acca1`)
-- edición durante la sesión de depuración y botones con ícono (§4.4) (`ac06064`)
-- actualizar las mediciones de §6.1 y las invariantes de rendimiento (`5652332`)
+- **versiones**: versiones SemVer y disciplina de lanzamiento en AGENTS.md (`f87271e`)
+- **banco**: integración con el banco de ejercicios: guías como cursos, casos, entrega por zip y corrección con dredd (`docs/banco-ejercicios.md`)
 
 ### Mantenimiento
 
-- **a11y**: contraste del panel Pruebas con el editor YAML en ambos temas (`ee795c1`)
-- **guias**: esperar la guía dibujada en vez de leerla una vez (`bb954c3`)
-- publicar hijitus en GitHub Pages bajo /hijitus/ (`48f2efa`)
-- **corpus**: ejemplos con lienzo y turtle (`a8ceca6`)
-- **incremental**: con errores de sintaxis no exigir el mismo árbol que un parseo desde cero (`e6d4936`)
-- **e2e**: habilitar CORS en servidor estático para WebKit (`13efb54`)
-- **bench**: medir con 40 muestras y desglosar las peores (`0b4611f`)
+- publicación en GitHub Pages bajo `/hijitus/`, con la versión del tag en el sitio (`48f2efa`, `2ab54a2`)
+
+### Problemas conocidos
+
+- En WebKit (Safari), seis pruebas de punta a punta fallan en el CI: la edición de un bloque opaco, el error de sintaxis persistente, el servidor local en Modo A, los archivos externos aislados, abrir un `.md` y el Service Worker. Chrome y Firefox pasan completas.
 
 ## [0.1.0] - 2026-12-02
 

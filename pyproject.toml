@@ -1,6 +1,6 @@
 [project]
 name = "hijitus-devserver"
-version = "0.1.0"
+version = "0.2.0"
 description = "Servidor local de desarrollo de hijitus: sirve el build con COOP/COEP y CORS."
 readme = "README.md"
 requires-python = ">=3.12"
