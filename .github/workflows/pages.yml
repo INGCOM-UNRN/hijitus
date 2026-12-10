@@ -22,7 +22,11 @@ jobs:
   construir:
     runs-on: ubuntu-latest
     steps:
+      # Con los tags: si el commit es el de un tag vX.Y.Z, la página muestra la
+      # versión sin el commit (vite.config.ts, appVersion).
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
