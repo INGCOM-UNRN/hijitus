@@ -766,6 +766,10 @@ footer {
   display: flex;
   gap: 1.5rem;
 }
+footer .version {
+  margin-left: auto;
+  white-space: nowrap;
+}
 footer .error {
   color: var(--error);
 }

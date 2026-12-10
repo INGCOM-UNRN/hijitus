@@ -1,4 +1,5 @@
-import { createReadStream, cpSync, existsSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createReadStream, cpSync, existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { WHEELS } from './src/runtime/wheels';
@@ -78,12 +79,37 @@ function localAssets(): Plugin {
   };
 }
 
+/**
+ * La versión que muestra la página (AGENTS.md, «Versiones y lanzamientos»): la
+ * de package.json si el código es exactamente el del tag `v<versión>`; si no,
+ * con el commit como metadato de build de SemVer (`0.2.0+ee795c1`), para que
+ * un despliegue intermedio de main no se confunda con la versión publicada.
+ */
+function appVersion(): string {
+  const version = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version;
+  const git = (...args: string[]) => {
+    try {
+      return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      return '';
+    }
+  };
+  const head = git('rev-parse', '--short=7', 'HEAD') || process.env.GITHUB_SHA?.slice(0, 7) || '';
+  const tagged = git('rev-parse', '--short=7', `v${version}^{commit}`);
+  const dirty = git('status', '--porcelain', '--untracked-files=no') !== '';
+  if (head && tagged === head && !dirty) return version;
+  return head ? `${version}+${head}${dirty ? '.modificado' : ''}` : version;
+}
+
 export default defineConfig({
   // Ruta de publicación: `/` por omisión; `HIJITUS_BASE=/hijitus/` para GitHub Pages.
   base: process.env.HIJITUS_BASE ?? '/',
   plugins: [localAssets()],
   // Gancho de pruebas en un build: solo si se pide (HIJITUS_TEST_HOOK=1, para el benchmark).
-  define: { __HIJITUS_HOOK__: JSON.stringify(process.env.HIJITUS_TEST_HOOK === '1') },
+  define: {
+    __HIJITUS_HOOK__: JSON.stringify(process.env.HIJITUS_TEST_HOOK === '1'),
+    __HIJITUS_VERSION__: JSON.stringify(appVersion()),
+  },
   // CORS abierto: el iframe aislado de entregas de terceros tiene origen
   // opaco ('null') e importa el Worker y Pyodide desde este origen (§5).
   server: { headers: isolation, cors: { origin: '*' } },

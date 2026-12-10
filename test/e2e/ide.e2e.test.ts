@@ -5,6 +5,8 @@ import { launchBrowser } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Browser, type Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -207,5 +209,19 @@ describe('barra de menús y herramientas', () => {
     expect(await page.locator('#help-dialog').isVisible()).toBe(false);
     expect(await state()).toBe('idle');
     expect(errors).toEqual([]);
+  });
+  it('la versión SemVer se ve en la barra de estado y en Ayuda › Acerca de hijitus', async () => {
+    const { version } = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { version: string };
+    // En desarrollo no es el código del tag: lleva el commit como metadato de build.
+    const v = new RegExp(`^${version.replaceAll('.', '\\.')}(\\+[0-9a-f]{7}(\\.modificado)?)?$`);
+    const barra = await page.locator('#version').innerText();
+    expect(barra.replace(/^hijitus /, '')).toMatch(v);
+    await page.click('#menubar >> text=Ayuda');
+    await page.click('[role="menu"]:visible >> text=Acerca de hijitus');
+    await page.locator('#help-dialog').waitFor({ state: 'visible' });
+    const fila = await page.locator('#help-dialog tr', { hasText: 'Versión' }).locator('td').innerText();
+    expect(fila).toMatch(v);
+    expect(`hijitus ${fila}`).toBe(barra);
+    await page.click('#help-dialog button');
   });
 });

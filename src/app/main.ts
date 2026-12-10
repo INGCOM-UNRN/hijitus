@@ -60,6 +60,9 @@ import { casosDeFicha, MODOS, type Caso, type Modo, type ResultadoCaso } from '.
 import { renderCasos } from './casosui.js';
 import { aCasos, cargar, EJEMPLO_PRUEBAS, pruebasDeFicha, resumenPruebas } from './pruebas.js';
 import { PruebasEditor } from './pruebasui.js';
+
+/** La versión de este build (vite.config.ts): SemVer, con `+<commit>` si no es la publicada. */
+const VERSION = __HIJITUS_VERSION__;
 import { sha256 } from './sha.js';
 import { armarEntrega, avisos, errorAlumno, limpio, nombreZip, resumen, type Alumno, type DatosEntrega, type EjercicioEntrega } from './entrega.js';
 import {
@@ -2345,6 +2348,7 @@ const menus: Menu[] = [
             'hijitus',
             [
               ['Qué es', 'Un IDE de Python con texto y bloques sincronizados'],
+              ['Versión', VERSION],
               ['Python', runner?.pythonVersion ?? 'cargando…'],
               ['Modo', runner?.env ? MODE_TEXT[runner.env] : '—'],
             ],
@@ -2355,6 +2359,13 @@ const menus: Menu[] = [
   },
 ];
 buildMenubar(document.getElementById('menubar')!, menus);
+
+// La versión en la barra de estado (AGENTS.md, «Versiones y lanzamientos»).
+{
+  const v = document.getElementById('version')!;
+  v.textContent = `hijitus ${VERSION}`;
+  v.title = VERSION.includes('+') ? `Versión ${VERSION.split('+')[0]}, en el commit ${VERSION.split('+')[1]}: no es una versión publicada` : `Versión publicada ${VERSION}`;
+}
 
 // Atajos globales de la barra (los de ejecución están más arriba).
 window.addEventListener('keydown', (e) => {
