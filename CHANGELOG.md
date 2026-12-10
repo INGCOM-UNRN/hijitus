@@ -6,6 +6,10 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ## [Sin publicar]
 
+### Agregado
+
+- **ui**: pantallas chicas: la barra de herramientas pasa a solo íconos cuando no entra con las etiquetas y fluye en varias filas; la barra de menús, los menús y el pie no se salen de la pantalla; botones de 40 px en pantallas táctiles
+
 ## [0.2.0] - 2026-12-10
 
 Primera versión con SemVer (la anterior, `2027-A.0`, pasa a ser la 0.1.0).

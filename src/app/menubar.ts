@@ -59,12 +59,21 @@ export function buildMenubar(bar: HTMLElement, menus: Menu[]) {
     if (open !== i) close();
     refresh(i);
     panels[i]!.hidden = false;
+    fitInViewport(panels[i]!);
     tops[i]!.setAttribute('aria-expanded', 'true');
     open = i;
     setRoving(i);
     const list = enabledEntries(i);
     if (focus === 'first') list[0]?.focus();
     else if (focus === 'last') list[list.length - 1]?.focus();
+  }
+
+  /** En una pantalla angosta el menú se corre a la izquierda para no salirse del viewport. */
+  function fitInViewport(panel: HTMLElement) {
+    panel.style.left = '';
+    const r = panel.getBoundingClientRect();
+    const sobra = r.right - (document.documentElement.clientWidth - 4);
+    if (sobra > 0) panel.style.left = `${-Math.min(sobra, r.left - 4)}px`;
   }
 
   /** Un solo botón de la barra es alcanzable con Tab. */

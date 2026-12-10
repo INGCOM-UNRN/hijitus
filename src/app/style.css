@@ -52,6 +52,8 @@ body {
   font-family: system-ui, sans-serif;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Una sola columna que no crece con el contenido: nada empuja la página más allá del viewport. */
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
 }
 /* Filas fijas: lo que Blockly y otros agregan al body no abre filas nuevas ni empuja la vista. */
@@ -106,6 +108,9 @@ body > footer {
 .menubar {
   display: flex;
   align-items: stretch;
+  /* En una pantalla angosta los menús pasan a otra fila en vez de salirse. */
+  flex-wrap: wrap;
+  min-width: 0;
 }
 .menu-wrap {
   position: relative;
@@ -184,6 +189,8 @@ body > footer {
   padding: 0.25rem 0.6rem;
   border-top: 1px solid var(--border);
   flex-wrap: wrap;
+  /* Las reglas de abajo dependen del ancho de la barra, no del de la ventana. */
+  container: barra / inline-size;
 }
 .toolbar .spacer {
   flex: 1;
@@ -197,6 +204,10 @@ body > footer {
   gap: 0.2rem;
   padding-right: 0.6rem;
   border-right: 1px solid var(--border);
+  /* Si un grupo no entra en una fila, sus botones también fluyen. */
+  flex-wrap: wrap;
+  min-width: 0;
+  row-gap: 0.25rem;
 }
 .toolbar button,
 .toolbar .tb-btn {
@@ -456,6 +467,68 @@ main {
 .toolbar .mode {
   font-size: 0.8rem;
   color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- pantallas chicas */
+
+/*
+ * Cuando la barra no entra en una fila con las etiquetas (~950 px con Probar
+ * casos), los botones quedan solo con el ícono. La etiqueta sigue para los
+ * lectores de pantalla (como .sr-only) y el `title` es el tooltip.
+ */
+@container barra (max-width: 60rem) {
+  .toolbar .lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .tb-group {
+    padding-right: 0.4rem;
+  }
+}
+@container barra (max-width: 30rem) {
+  /* Muy angosta: sin separadores, que en varias filas quedan sueltos. */
+  .tb-group {
+    border-right: none;
+    padding-right: 0;
+  }
+  .toolbar {
+    gap: 0.4rem;
+  }
+}
+/* En pantallas táctiles, blancos de al menos 40 px. */
+@media (pointer: coarse) {
+  .toolbar button,
+  .toolbar .tb-btn,
+  .menu-top {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    justify-content: center;
+  }
+}
+@media (max-width: 36rem) {
+  .brand {
+    display: none;
+  }
+  .logo-carrera {
+    height: 2.6rem;
+    padding: 0.15rem 0.3rem;
+  }
+  .menurow {
+    padding: 0 0.3rem;
+    gap: 0.2rem;
+  }
+  .menu-top {
+    padding: 0.25rem 0.45rem;
+  }
 }
 body.session #text .cm-editor {
   background: var(--session);
@@ -764,7 +837,9 @@ footer {
   font-size: 0.85rem;
   color: var(--muted);
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.5rem;
+  min-width: 0;
 }
 footer .version {
   margin-left: auto;
