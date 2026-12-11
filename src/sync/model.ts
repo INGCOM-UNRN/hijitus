@@ -45,7 +45,8 @@ export type Expr =
    */
   | { kind: 'fstring'; prefix: string; quote: string; parts: FPart[] }
   /** Expresión fuera del subconjunto: texto fuente literal (SPEC §1.3). */
-  | { kind: 'opaque'; text: string };
+  /** `why`: por qué no tiene bloque (M05), para el tooltip. */
+  | { kind: 'opaque'; text: string; why?: string };
 
 export type FPart = { text: string } | { field: Expr };
 
@@ -118,7 +119,7 @@ export type StmtBody =
    * salvo las marcadas en `verbatim` (contenido de strings multilínea), que se
    * reemiten tal cual.
    */
-  | { kind: 'opaque'; lines: string[]; verbatim: boolean[] }
+  | { kind: 'opaque'; lines: string[]; verbatim: boolean[]; why?: string }
   /**
    * Borrador (SPEC §2.5): código que existe en el lienzo pero no se ejecuta.
    * En el texto es un tramo de líneas `# [borrador] <código>`; `lines` es el

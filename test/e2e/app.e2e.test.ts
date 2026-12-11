@@ -408,6 +408,28 @@ describe('IDE en el navegador', () => {
     expect(await blockTypes()).toContain('py_assign');
   });
 
+  it('el tooltip de un opaco dice por qué no tiene bloque (M05)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'class Punto:\n    pass\n\ndoble = lambda x: 2 * x\n' } });
+    });
+    await settle();
+    const tips = () =>
+      page.evaluate(() => {
+        const { ws, Blockly } = (window as any).__hijitus;
+        const tip = (type: string) => Blockly.Tooltip.getTooltipOfObject(ws.getAllBlocks(true).find((b: any) => b.type === type)) as string;
+        return { stmt: tip('py_opaque_stmt'), expr: tip('py_opaque_expr') };
+      });
+    let t = await tips();
+    expect(t.stmt).toMatch(/^Sin bloque: `class` no tiene bloque\./);
+    expect(t.expr).toMatch(/^Sin bloque: `lambda` no tiene bloque\./);
+    // Otro motivo con el mismo bloque: el tooltip se actualiza.
+    await setText('lambda x: 2 * x', '{2 * x for x in xs}');
+    await settle();
+    t = await tips();
+    expect(t.expr).toMatch(/^Sin bloque: los conjuntos por comprensión no tienen bloque\./);
+  });
+
   it('Formatear aplica ruff format a pedido y se puede deshacer (§2.2)', async () => {
     const messy = "x=[1,2 ,3]\ndef f( a ):\n  return a*2\nprint( f(x [0]) )\n";
     await page.evaluate((t) => {

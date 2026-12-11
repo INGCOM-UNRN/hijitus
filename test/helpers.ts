@@ -55,5 +55,6 @@ export async function blocksOf(src: string): Promise<Module> {
 
 /** Estructura del modelo sin IDs ni rangos (contrato 2 de SPEC §1.2). */
 export function structure(m: Module): unknown {
-  return JSON.parse(JSON.stringify(m, (k, v) => (k === 'id' || k === 'range' ? undefined : v)));
+  // `why` (el motivo de un opaco, M05) es derivado: no es parte de la estructura.
+  return JSON.parse(JSON.stringify(m, (k, v) => (k === 'id' || k === 'range' || k === 'why' ? undefined : v)));
 }

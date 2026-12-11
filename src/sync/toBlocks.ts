@@ -23,6 +23,7 @@ import type {
 } from './model.js';
 import { CALL_KWARGS, childBodies, isCode } from './model.js';
 import { extraSyntaxIssues, type SyntaxIssue } from './lint.js';
+import { genericReason, snippet } from './opacity.js';
 
 export const HOLE = '___';
 
@@ -150,7 +151,12 @@ const COMPOUND = new Set([
   'match_statement',
 ]);
 
-class Unsupported extends Error {}
+/** Lo que no entra en el subconjunto de bloques; `why` es el motivo para el alumno (M05). */
+class Unsupported extends Error {
+  constructor(readonly why?: string) {
+    super(why ?? 'fuera del subconjunto');
+  }
+}
 
 /**
  * ¿Hay un salto de línea lógico (profundidad 0, fuera de strings y
@@ -183,8 +189,8 @@ export function hasBareNewline(t: string): boolean {
   return false;
 }
 
-function fail(): never {
-  throw new Unsupported();
+function fail(why?: string): never {
+  throw new Unsupported(why);
 }
 
 class Converter {
@@ -272,13 +278,15 @@ class Converter {
         tree.delete(); // los árboles viven en la memoria del WASM
       }
     } else {
-      body = [{ kind: 'opaque', lines, verbatim: lines.map(() => false), id: this.newId() }];
+      body = [{ kind: 'opaque', lines, verbatim: lines.map(() => false), id: this.newId(), why: 'borrador sin interpretar' }];
     }
     stripRanges(body);
     // Un borrador directamente adentro de otro (`# [borrador] # [borrador] …`)
     // no tiene forma en el lienzo: serían bloques deshabilitados seguidos, que
     // se leen como uno solo. Va entero como un opaco, como un borrador que no parsea.
-    if (body.some((s) => s.kind === 'draft')) body = [{ kind: 'opaque', lines, verbatim: lines.map(() => false), id: this.newId() }];
+    if (body.some((s) => s.kind === 'draft')) {
+      body = [{ kind: 'opaque', lines, verbatim: lines.map(() => false), id: this.newId(), why: 'un borrador adentro de otro no tiene bloque' }];
+    }
     const only = body[0];
     if (
       atModule &&
@@ -352,7 +360,7 @@ class Converter {
       } catch (e) {
         if (!(e instanceof Unsupported)) throw e;
         this.inner = [];
-        body = this.opaqueStmt(n);
+        body = this.opaqueStmt(n, e.why ?? genericReason(n));
       }
       const s: Stmt = { ...body, id: this.newId(), range };
       if (this.inner.length) s.inner = this.inner;
@@ -363,10 +371,10 @@ class Converter {
   }
 
   private stmtBody(n: Node): StmtBody {
-    if (n.isError || n.hasError) fail();
+    if (n.isError || n.hasError) fail('tiene un error de sintaxis');
     if (!COMPOUND.has(n.type) && hasBareNewline(n.text)) {
       this.divergences.push(rangeOf(n));
-      fail();
+      fail('al leerla se pega con la línea siguiente: poné la tupla entre paréntesis');
     }
     switch (n.type) {
       case 'expression_statement':
@@ -376,7 +384,7 @@ class Converter {
       case 'try_statement':
         return this.tryStmt(n);
       case 'while_statement': {
-        if (n.childForFieldName('alternative')) fail();
+        if (n.childForFieldName('alternative')) fail('`while` con `else` no tiene bloque');
         const test = this.expr(field(n, 'condition'));
         const { body, header } = this.clauseBody(n, 'body');
         return withHeader({ kind: 'while', test, body }, header);
@@ -388,7 +396,7 @@ class Converter {
       case 'return_statement': {
         const v = this.named(n);
         if (v.length === 0) return { kind: 'return', value: null };
-        if (v.length > 1) fail();
+        if (v.length > 1) fail('este `return` no tiene bloque');
         return { kind: 'return', value: this.tupleOrExpr(v[0]!) };
       }
       case 'break_statement':
@@ -399,22 +407,24 @@ class Converter {
         return { kind: 'pass' };
       case 'import_statement': {
         const names = this.named(n);
-        if (names.length !== 1 || names[0]!.type !== 'dotted_name' || !MODULES.has(names[0]!.text)) fail();
+        if (names.length !== 1 || names[0]!.type !== 'dotted_name' || !MODULES.has(names[0]!.text)) {
+          fail(`solo \`import ${[...MODULES].join('`, `')}\` tienen bloque, de a un módulo`);
+        }
         return { kind: 'import', module: names[0]!.text as AllowedModule };
       }
       default:
-        fail();
+        fail(genericReason(n));
     }
   }
 
   private exprStatement(n: Node): StmtBody {
     const kids = this.named(n);
-    if (kids.length !== 1) fail();
+    if (kids.length !== 1) fail(genericReason(n));
     const k = kids[0]!;
     if (k.type === 'assignment') return this.assignment(k);
     if (k.type === 'augmented_assignment') {
       const op = field(k, 'operator').type;
-      if (!AUG_OPS.has(op)) fail();
+      if (!AUG_OPS.has(op)) fail(`el operador \`${op}\` no tiene bloque`);
       this.named(k);
       return {
         kind: 'aug_assign',
@@ -423,20 +433,21 @@ class Converter {
         value: this.expr(field(k, 'right')),
       };
     }
-    if (NON_EXPR.has(k.type)) fail();
+    if (NON_EXPR.has(k.type)) fail(genericReason(k));
     return { kind: 'expr', value: this.expr(k) };
   }
 
   private assignment(n: Node): StmtBody {
-    if (n.childForFieldName('type')) fail();
+    if (n.childForFieldName('type')) fail('las anotaciones de tipo (`x: int`) no tienen bloque');
     this.named(n);
     const left = field(n, 'left');
     const right = n.childForFieldName('right');
-    if (!right || right.type === 'assignment' || right.type === 'augmented_assignment') fail();
+    if (!right) fail('una anotación sin valor no tiene bloque');
+    if (right.type === 'assignment' || right.type === 'augmented_assignment') fail('la asignación encadenada (`a = b = …`) no tiene bloque');
     let targets: Target[];
     if (left.type === 'pattern_list' || left.type === 'tuple_pattern') {
       const names = this.named(left);
-      if (names.length < 2 || names.some((x) => x.type !== 'identifier')) fail();
+      if (names.length < 2 || names.some((x) => x.type !== 'identifier')) fail('solo tienen bloque los destinos que son nombres (`a, b = …`)');
       targets = names.map((x) => ({ kind: 'name', name: x.text }));
     } else {
       targets = [this.target(left)];
@@ -450,7 +461,8 @@ class Converter {
       const e = this.subscript(n);
       if (e.kind === 'subscript') return e;
     }
-    fail();
+    if (n.type === 'attribute') fail(`asignar a un atributo (\`${snippet(n)} = …\`) no tiene bloque`);
+    fail(`asignar a \`${snippet(n)}\` no tiene bloque`);
   }
 
   private ifStmt(n: Node): StmtBody {
@@ -515,13 +527,13 @@ class Converter {
     const bodyEnd = field(n, 'body').endIndex;
     for (const c of n.children) {
       if (c.type === 'except_clause' || c.type === 'else_clause' || c.type === 'finally_clause') idx++;
-      else if (c.type === 'except_group_clause') fail();
+      else if (c.type === 'except_group_clause') fail('`except*` no tiene bloque');
       else if (c.type === 'comment' && c.startIndex > bodyEnd) (strays.get(idx) ?? strays.set(idx, []).get(idx)!).push(c);
     }
     for (const c of n.children) {
       if (c.type === 'except_clause') {
         // `except*` (grupos de excepciones) es un except_clause con un token '*': opaco.
-        if (c.children.some((x) => x.type === '*')) fail();
+        if (c.children.some((x) => x.type === '*')) fail('`except*` no tiene bloque');
         const block = c.namedChildren.find((x) => x.type === 'block') ?? fail();
         const value = c.childForFieldName('value');
         let type: Expr | null = null;
@@ -534,7 +546,10 @@ class Converter {
           type = this.expr(parts[0]!);
           name = id.text;
         } else if (value) {
-          type = value.type === 'tuple' ? { kind: 'opaque', text: value.text } : this.expr(value);
+          type =
+            value.type === 'tuple'
+              ? { kind: 'opaque', text: value.text, why: 'varias excepciones en un `except` no tienen bloque' }
+              : this.expr(value);
         }
         const r = this.clauseBody(c, block);
         const h: Handler = { type, name, body: r.body };
@@ -554,7 +569,7 @@ class Converter {
         bodies.push(r.body);
       }
     }
-    if (!handlers.length && !finalbody) fail();
+    if (!handlers.length && !finalbody) fail('un `try` sin `except` ni `finally` no tiene bloque');
     bodies.forEach((b, i) => {
       const extra = strays.get(i);
       if (extra) b.push(...this.body([], [], extra));
@@ -567,28 +582,31 @@ class Converter {
   }
 
   private forStmt(n: Node): StmtBody {
-    if (n.childForFieldName('alternative')) fail();
-    if (n.children.some((c) => c.type === 'async')) fail();
+    if (n.childForFieldName('alternative')) fail('`for` con `else` no tiene bloque');
+    if (n.children.some((c) => c.type === 'async')) fail('`async for` no tiene bloque');
     const left = field(n, 'left');
     let targets: string[];
     if (left.type === 'identifier') targets = [left.text];
     else if (left.type === 'pattern_list') {
       const names = this.named(left);
-      if (names.length < 2 || names.some((x) => x.type !== 'identifier')) fail();
+      if (names.length < 2 || names.some((x) => x.type !== 'identifier')) fail('solo tienen bloque las variables del `for` que son nombres');
       targets = names.map((x) => x.text);
-    } else fail();
+    } else fail('solo tienen bloque las variables del `for` que son nombres');
     const right = field(n, 'right');
-    if (NON_EXPR.has(right.type)) fail();
+    if (NON_EXPR.has(right.type)) fail('recorrer una tupla sin paréntesis (`for x in a, b`) no tiene bloque');
     const iter = this.expr(right);
     const { body, header } = this.clauseBody(n, 'body');
     return withHeader({ kind: 'for', targets, iter, body }, header);
   }
 
   private defStmt(n: Node): StmtBody {
-    if (n.children.some((c) => c.type === 'async')) fail();
-    if (n.childForFieldName('return_type') || n.childForFieldName('type_parameters')) fail();
+    if (n.children.some((c) => c.type === 'async')) fail('`async def` no tiene bloque');
+    if (n.childForFieldName('return_type')) fail('las anotaciones de tipo (`-> int`) no tienen bloque');
+    if (n.childForFieldName('type_parameters')) fail('los parámetros de tipo (`def f[T]`) no tienen bloque');
     const params = this.named(field(n, 'parameters'));
-    if (params.some((p) => p.type !== 'identifier' && p.type !== 'default_parameter')) fail();
+    if (params.some((p) => p.type !== 'identifier' && p.type !== 'default_parameter')) {
+      fail('solo tienen bloque los parámetros simples y con valor por defecto (sin `*args`, `**kwargs` ni tipos)');
+    }
     const names = params.map((p) => (p.type === 'identifier' ? p.text : field(p, 'name').text));
     const defaults = params.map((p) => {
       if (p.type !== 'default_parameter') return null;
@@ -639,7 +657,7 @@ class Converter {
     return header === undefined ? { body } : { body, header };
   }
 
-  private opaqueStmt(n: Node): StmtBody {
+  private opaqueStmt(n: Node, why: string): StmtBody {
     const lineStart = this.text.lastIndexOf('\n', n.startIndex - 1) + 1;
     const lead = this.text.slice(lineStart, n.startIndex);
     const base = /^[ \t]*$/.test(lead) ? lead : (/^[ \t]*/.exec(lead)?.[0] ?? '');
@@ -663,7 +681,7 @@ class Converter {
         verbatim.push(false);
       }
     });
-    return { kind: 'opaque', lines, verbatim };
+    return { kind: 'opaque', lines, verbatim, why };
   }
 
   // ---------- Expresiones ----------
@@ -680,7 +698,7 @@ class Converter {
 
   /** Expresión; si no entra en el subconjunto, la envuelve como opaca. */
   expr(n: Node): Expr {
-    if (NON_EXPR.has(n.type)) fail();
+    if (NON_EXPR.has(n.type)) fail(genericReason(n));
     const mark = this.inner.length;
     try {
       return this.exprKnown(n);
@@ -688,7 +706,7 @@ class Converter {
       if (!(e instanceof Unsupported)) throw e;
       this.inner.length = mark;
       if (n.hasError || n.isMissing) this.errors.push(rangeOf(n));
-      return { kind: 'opaque', text: n.text };
+      return { kind: 'opaque', text: n.text, why: e.why ?? genericReason(n) };
     }
   }
 
@@ -708,7 +726,7 @@ class Converter {
         return { kind: 'number', raw: n.text };
       case 'string': {
         const start = n.children[0];
-        if (!start || /[tT]/.test(start.text)) fail();
+        if (!start || /[tT]/.test(start.text)) fail('los template strings (`t"…"`) no tienen bloque');
         if (/[fF]/.test(start.text)) return this.fstring(n);
         return { kind: 'string', raw: n.text };
       }
@@ -722,18 +740,18 @@ class Converter {
         return n.text === HOLE ? { kind: 'hole' } : { kind: 'name', name: n.text };
       case 'parenthesized_expression': {
         const k = this.named(n);
-        if (k.length !== 1) fail();
+        if (k.length !== 1) fail(genericReason(n));
         return this.expr(k[0]!);
       }
       case 'binary_operator': {
         const op = field(n, 'operator').type;
-        if (!BIN_OPS.has(op)) fail();
+        if (!BIN_OPS.has(op)) fail(`el operador \`${op}\` no tiene bloque`);
         this.named(n);
         return { kind: 'binop', op: op as BinOp, left: this.expr(field(n, 'left')), right: this.expr(field(n, 'right')) };
       }
       case 'unary_operator': {
         const op = field(n, 'operator').type;
-        if (op !== '-' && op !== '+') fail();
+        if (op !== '-' && op !== '+') fail(`el operador \`${op}\` no tiene bloque`);
         this.named(n);
         return { kind: 'unary', op, operand: this.expr(field(n, 'argument')) };
       }
@@ -748,7 +766,8 @@ class Converter {
         const operands = this.named(n);
         const ops = n.childrenForFieldName('operators').map((o) => o.text.replace(/\s+/g, ' '));
         if (operands.length < 2 || ops.length !== operands.length - 1) fail();
-        if (ops.some((o) => !CMP_OPS.has(o))) fail();
+        const otro = ops.find((o) => !CMP_OPS.has(o));
+        if (otro !== undefined) fail(`el operador \`${otro}\` no tiene bloque`);
         return {
           kind: 'compare',
           left: this.expr(operands[0]!),
@@ -766,7 +785,9 @@ class Converter {
       case 'attribute': {
         this.named(n);
         const obj = field(n, 'object');
-        if (obj.type !== 'identifier' || !MODULES.has(obj.text)) fail();
+        if (obj.type !== 'identifier' || !MODULES.has(obj.text)) {
+          fail(`el atributo \`.${field(n, 'attribute').text}\` no tiene bloque (solo los de \`${[...MODULES].join('`, `')}\`)`);
+        }
         return { kind: 'attribute', module: obj.text as AllowedModule, attr: field(n, 'attribute').text };
       }
       case 'subscript':
@@ -775,14 +796,14 @@ class Converter {
         return { kind: 'list', items: this.named(n).map((x) => this.expr(x)) };
       case 'dictionary': {
         const entries = this.named(n).map((p) => {
-          if (p.type !== 'pair') fail();
+          if (p.type !== 'pair') fail('`**` adentro de un diccionario no tiene bloque');
           this.named(p);
           return { key: this.expr(field(p, 'key')), value: this.expr(field(p, 'value')) };
         });
         return { kind: 'dict', entries };
       }
       default:
-        fail();
+        fail(genericReason(n));
     }
   }
 
@@ -802,14 +823,14 @@ class Converter {
       } else if (c.type === 'interpolation') {
         // Solo `{expresión}`: nada de formato (`:.2f`), conversión (`!r`) ni `=`.
         const inner = c.children.filter((x) => x.type !== '{' && x.type !== '}');
-        if (inner.length !== 1) fail();
+        if (inner.length !== 1) fail('este f-string no tiene bloque: los campos van sin formato (`:.2f`), conversión (`!r`) ni `=`');
         const e = inner[0]!;
         if (e.type === 'identifier' || e.type === 'subscript') parts.push({ field: this.expr(e) });
         else if (e.type === 'attribute') {
           // `math.pi` es un bloque; otro `a.b` va como opaco dentro del campo.
           parts.push({ field: this.expr(e) });
-        } else fail();
-      } else fail();
+        } else fail('este f-string no tiene bloque: los campos solo pueden ser un nombre, un subíndice o un atributo');
+      } else fail(genericReason(n));
     }
     return { kind: 'fstring', prefix: m[1]!, quote: m[2]!, parts };
   }
@@ -829,7 +850,7 @@ class Converter {
     this.named(n);
     const fn = field(n, 'function');
     const argList = field(n, 'arguments');
-    if (argList.type !== 'argument_list') fail();
+    if (argList.type !== 'argument_list') fail('las expresiones generadoras no tienen bloque');
     const args: Expr[] = [];
     const kwargs: Kwarg[] = [];
     let callee: string | null = null;
@@ -843,17 +864,18 @@ class Converter {
         const object = this.expr(obj);
         for (const a of this.named(argList)) args.push(this.expr(a));
         return { kind: 'method', object, method: attr as ListDictMethod, args };
-      } else fail();
-    } else fail();
+      } else fail(`el método \`.${attr}()\` no tiene bloque (solo \`${[...METHODS].join('`, `')}\`)`);
+    } else fail(`llamar a \`${snippet(fn)}\` no tiene bloque: solo funciones por su nombre`);
     for (const a of this.named(argList)) {
       if (a.type === 'keyword_argument') {
         const name = field(a, 'name').text;
         // Uno repetido es un error de CPython, y en el bloque serían dos entradas iguales.
-        if (!CALL_KWARGS.get(callee)?.includes(name) || kwargs.some((k) => k.name === name)) fail();
+        if (kwargs.some((k) => k.name === name)) fail(`el argumento \`${name}=\` está repetido`);
+        if (!CALL_KWARGS.get(callee)?.includes(name)) fail(`el argumento \`${name}=\` no tiene bloque en \`${callee}()\``);
         this.named(a);
         kwargs.push({ name, value: this.expr(field(a, 'value')) });
       } else {
-        if (kwargs.length) fail();
+        if (kwargs.length) fail('un argumento sin nombre después de uno con nombre no tiene bloque');
         args.push(this.expr(a));
       }
     }
@@ -863,7 +885,7 @@ class Converter {
   private subscript(n: Node): Expr {
     this.named(n);
     const subs = n.childrenForFieldName('subscript').filter((c) => c.type !== 'comment');
-    if (subs.length !== 1) fail();
+    if (subs.length !== 1) fail('el subíndice con varias partes (`a[i, j]`) no tiene bloque');
     const value = this.expr(field(n, 'value'));
     const s = subs[0]!;
     if (s.type !== 'slice') return { kind: 'subscript', value, index: this.expr(s) };
@@ -875,9 +897,9 @@ class Converter {
       else if (c.type === 'comment') this.inner.push(c.text.trimEnd());
       else if (colons === 0) lower = this.expr(c);
       else if (colons === 1) upper = this.expr(c);
-      else fail();
+      else fail('el slice con paso (`a[::2]`) no tiene bloque');
     }
-    if (colons !== 1) fail();
+    if (colons !== 1) fail('el slice con paso (`a[::2]`) no tiene bloque');
     return { kind: 'slice', value, lower, upper };
   }
 }

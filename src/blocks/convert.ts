@@ -135,7 +135,7 @@ function exprState(e: Expr, id: string): BState | undefined {
       };
     }
     case 'opaque':
-      return { type: 'py_opaque_expr', id, fields: { TEXT: e.text } };
+      return { type: 'py_opaque_expr', id, fields: { TEXT: e.text }, ...(e.why ? { extraState: { why: e.why } } : {}) };
     default: {
       // Exhaustividad: un tipo de expresión nuevo tiene que tener su bloque.
       const never: never = e;
@@ -383,7 +383,7 @@ export function stmtState(s: Stmt): BState {
     case 'opaque':
       st.type = 'py_opaque_stmt';
       fields.TEXT = s.lines.join('\n');
-      extra = { verbatim: s.verbatim };
+      extra = { verbatim: s.verbatim, ...(s.why ? { why: s.why } : {}) };
       break;
   }
   if (!st.type) throw new Error(`Sentencia sin bloque: ${s.kind}`);
@@ -560,8 +560,10 @@ export function stateExpr(b: BState | undefined): Expr {
         parts: kinds.map((k, i) => (k === 't' ? { text: String(f[`T${i}`] ?? '') } : { field: at(`F${i}`) })),
       };
     }
-    case 'py_opaque_expr':
-      return { kind: 'opaque', text: String(f.TEXT) };
+    case 'py_opaque_expr': {
+      const why = b.extraState?.why;
+      return typeof why === 'string' ? { kind: 'opaque', text: String(f.TEXT), why } : { kind: 'opaque', text: String(f.TEXT) };
+    }
     default:
       // Un bloque de sentencia no puede estar en un hueco de valor.
       return { kind: 'opaque', text: '___' };
@@ -723,6 +725,7 @@ export function stateStmt(b: BState): Stmt {
       const verbatim =
         v && v.length === lines.length ? v : interior(lines.join('\n')).map((on, i) => on && lines[i]!.trim() !== '');
       s = { kind: 'opaque', id, lines, verbatim: lines.map((_, i) => verbatim[i] ?? false) };
+      if (typeof x.why === 'string') s.why = x.why;
       break;
     }
     default:

@@ -95,7 +95,9 @@ falta).
   - cada opaco del corpus tiene un motivo no vacío;
   - el tooltip o un ícono del bloque lo muestra, en español;
   - una prueba e2e verifica el motivo de dos casos.
-- **Estado:** pendiente
+- **Estado:** hecha. Cada `fail()` de `toBlocks.ts` da su motivo; lo que no tiene bloque por tipo de
+  nodo sale de `src/sync/opacity.ts`. Pruebas: `test/opacos.test.ts` y «el tooltip de un opaco dice
+  por qué…» en `app.e2e.test.ts`.
 
 #### M06 · Destello del bloque que cambió
 - **Prioridad / esfuerzo:** media · S · **Ola:** 3 · **Depende de:** —

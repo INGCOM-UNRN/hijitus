@@ -95,7 +95,7 @@ interface ShapedBlock extends Blockly.BlockSvg {
 interface Spec {
   kind: 'stmt' | 'expr';
   colour: number | string;
-  tooltip?: string;
+  tooltip?: string | ((b: ShapedBlock) => string);
   /** Estado inicial (bloque recién sacado de la caja de herramientas). */
   init?: St;
   /** Agrega inputs y campos según `b.st`. */
@@ -106,6 +106,12 @@ interface Spec {
 
 const dd = (opts: readonly string[]) => new Blockly.FieldDropdown(opts.map((o) => [o, o] as [string, string]));
 const txt = (v: string) => new Blockly.FieldTextInput(v);
+
+/** Tooltip de un opaco: el motivo (M05), si lo trae, y qué hace el bloque. */
+function opaqueTip(base: string, b: ShapedBlock): string {
+  const why = b.st.why;
+  return typeof why === 'string' ? `Sin bloque: ${why}.\n${base}` : base;
+}
 
 function define(type: string, spec: Spec) {
   Blockly.Blocks[type] = {
@@ -118,7 +124,9 @@ function define(type: string, spec: Spec) {
       }
       this.setColour(spec.colour);
       this.setInputsInline(true);
-      if (spec.tooltip) this.setTooltip(spec.tooltip);
+      const tip = spec.tooltip;
+      if (typeof tip === 'function') this.setTooltip(() => tip(this));
+      else if (tip) this.setTooltip(tip);
       this.rebuild();
     },
     saveExtraState(this: ShapedBlock) {
@@ -395,7 +403,7 @@ export function defineBlocks() {
   define('py_opaque_stmt', {
     kind: 'stmt',
     colour: HUE.opaque,
-    tooltip: 'Código fuera del subconjunto de bloques: se conserva tal cual (editable como texto).',
+    tooltip: (b) => opaqueTip('Código fuera del subconjunto de bloques: se conserva tal cual (editable como texto).', b),
     build: (b) => void b.appendDummyInput().appendField(new FieldCode('') as unknown as Blockly.Field, 'TEXT'),
   });
 
@@ -629,7 +637,7 @@ export function defineBlocks() {
   define('py_opaque_expr', {
     kind: 'expr',
     colour: HUE.opaque,
-    tooltip: 'Expresión fuera del subconjunto de bloques: se conserva tal cual.',
+    tooltip: (b) => opaqueTip('Expresión fuera del subconjunto de bloques: se conserva tal cual.', b),
     build: (b) => void b.appendDummyInput().appendField(new FieldCode('') as unknown as Blockly.Field, 'TEXT'),
   });
 }

@@ -9,6 +9,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 ### Agregado
 
 - **ui**: pantallas chicas: la barra de herramientas pasa a solo íconos cuando no entra con las etiquetas y fluye en varias filas; la barra de menús, los menús y el pie no se salen de la pantalla; botones de 40 px en pantallas táctiles
+- **bloques**: el tooltip de un bloque opaco dice por qué ese código no tiene bloque («`lambda` no tiene bloque»)
 
 ### Corregido
 
