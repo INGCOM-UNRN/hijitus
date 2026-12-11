@@ -13,6 +13,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 ### Corregido
 
 - **bloques**: deshabilitar un `def` entre dos borradores ya no los funde en uno al editar otro bloque
+- **bloques**: deshabilitar una sentencia con un string de varias líneas ya no deja una línea sin el prefijo de borrador (el archivo quedaba con un error de sintaxis)
 - **bloques**: intercambiar dos sentencias idénticas, o deshacer una copia, ya no deja líneas del texto apuntando al bloque equivocado (breakpoints y resaltado del depurador)
 
 ## [0.2.0] - 2026-12-10

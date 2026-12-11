@@ -16,7 +16,7 @@ El redibujo es incremental (`src/blocks/render.ts`): editar una línea de un pro
 - `npm test`: suite unitaria (Vitest, entorno Node). Requiere `python3` en el PATH, porque los tests usan CPython como juez de equivalencia.
 - `npx vitest run test/sync.test.ts`: un archivo. Con `-t "<nombre>"` corre un test individual.
 - `npm run test:e2e`: pruebas en Chrome sin interfaz (`playwright-core` con `/usr/bin/google-chrome`, o `CHROME_PATH`). Levantan el servidor de Vite y manejan la página a través de `window.__hijitus`, que solo existe en desarrollo. Con `E2E_SCREENSHOT=<ruta.png>` guardan una captura.
-- `test/e2e/sincronizacion.e2e.test.ts`: ediciones aleatorias desde los bloques y desde el texto sobre el corpus, con sus invariantes después de cada una. `E2E_SYNC_SEED` (por defecto fija), `E2E_SYNC_OPS`, `E2E_SYNC_ALL=1` (todo el corpus sintético) y `E2E_SYNC_FILE=<parte del nombre>`. Usa los ganchos `reprint` (impresión sin cachés) e `history`. Un fallo nuevo se fija como caso determinista en su bloque de regresiones.
+- `test/e2e/sincronizacion.e2e.test.ts`: ediciones aleatorias desde los bloques y desde el texto sobre el corpus, con sus invariantes después de cada una. `E2E_SYNC_SEED` (por defecto fija), `E2E_SYNC_OPS`, `E2E_SYNC_ALL=1` (todo el corpus sintético; por defecto va uno de cada 40), `E2E_SYNC_FILE=<parte del nombre>` y `E2E_SYNC_LOG=<archivo>` (una línea de progreso por programa, para seguir una corrida larga con `tail -f`). Para cortar una corrida, no uses `pkill -f` con el nombre del archivo: también mata al shell que lo lanzó. Usa los ganchos `reprint` (impresión sin cachés) e `history`. Un fallo nuevo se fija como caso determinista en su bloque de regresiones.
 - `npm run coverage`: cobertura de las pruebas unitarias (`coverage/index.html`). Solo mide lo que corre en Node; la UI y el runtime se cubren con e2e.
 - `BROWSER=firefox npm run test:e2e` (o `webkit`): la suite e2e en otro navegador (`test/e2e/browser.ts`). WebKit necesita dependencias de Ubuntu, así que en esta máquina (Fedora) solo corre en CI.
 - `node tools/bench.mjs --cpu 4 --mbps 10 [--profile] [--cpuprofile]`: el benchmark de §6.1 (ver `docs/rendimiento.md`). `--profile` muestra las fases de cada sincronización.
@@ -36,6 +36,8 @@ Los nombres siguen el contrato de SPEC §1.2:
   - En el texto son líneas `# [borrador] <código>` consecutivas, en la misma columna. `B` las agrupa y sub-parsea el código con el `SnippetParser` que recibe `toBlocks`.
   - En Blockly son bloques deshabilitados. A nivel de módulo, una expresión que no es una llamada se dibuja como un bloque de valor suelto.
   - Los IDs internos se derivan del ID del borrador (`deriveDraftIds`), también los de un borrador anidado en otro.
+  - Cada línea física de un borrador lleva su prefijo, también las de adentro de un string multilínea (`draftCanon`).
+  - Un borrador directamente adentro de otro (`# [borrador] # [borrador] …`) va entero como un opaco: en el lienzo serían bloques deshabilitados seguidos, que se leen como uno solo.
   - En el lienzo, el primer bloque de cada borrador lleva `data`: ahí `stateBody` corta el tramo de bloques deshabilitados, así dos borradores contiguos de una misma pila siguen siendo dos.
   - Dos borradores contiguos se separan con una línea en blanco (`draftSeparator`); si no, se fundirían en un solo tramo.
   - Desvío consciente de la spec: un bloque de valor suelto nuevo se ubica en el texto según su posición vertical, como las pilas, en vez de ir siempre al final. Así su posición en el texto coincide con la del lienzo.

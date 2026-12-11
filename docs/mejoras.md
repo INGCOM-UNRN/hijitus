@@ -23,8 +23,8 @@ del lienzo (`workspaceModel`, la caché de pilas, `IncrementalRenderer`, `reconc
 edición, el historial) solo tenía pruebas puntuales.
 
 La prueba nueva `test/e2e/sincronizacion.e2e.test.ts` aplica ediciones aleatorias desde los bloques y
-desde el texto, y verifica los invariantes después de cada una. Encontró **cuatro bugs** en la primera
-hora:
+desde el texto, y verifica los invariantes después de cada una. Con seis semillas encontró **siete
+bugs**, todos corregidos:
 
 1. Deshabilitar un `def` entre dos borradores los fundía en uno (`stateBody`).
 2. Un borrador anidado en otro no derivaba los IDs de su contenido (`deriveDraftIds`).
@@ -32,6 +32,10 @@ hora:
    respecto del lienzo (`adoptBlockIds`).
 4. La reconciliación le puede pasar a un cuerpo de texto idéntico los IDs de otro, y el redibujo
    reutilizaba el subárbol viejo (claves de `render.ts`).
+5. Deshabilitar una sentencia con un string de varias líneas dejaba una línea sin el prefijo
+   `# [borrador]`, y el archivo quedaba con un error de sintaxis (`draftCanon`).
+6. Un borrador directamente adentro de otro no tenía forma en el lienzo (`toBlocks` lo deja opaco).
+7. Un programa de solo líneas en blanco se reimprimía vacío (`printModule`).
 
 Los bugs 3 y 4 cruzan líneas y bloques: un breakpoint o el resaltado del depurador caían en el bloque
 equivocado.

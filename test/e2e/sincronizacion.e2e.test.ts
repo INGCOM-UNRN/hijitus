@@ -17,19 +17,28 @@
  * Al final, deshacer todo vuelve al programa original y rehacer, al final.
  *
  * Reproducible: E2E_SYNC_SEED fija la semilla, E2E_SYNC_OPS las operaciones
- * por programa y E2E_SYNC_ALL=1 suma todo el corpus sintético. Un fallo
- * informa el programa, la semilla y las operaciones hasta ahí.
+ * por programa y E2E_SYNC_ALL=1 suma todo el corpus sintético (por defecto va
+ * uno de cada 40, para que la corrida de CI dure poco). Un fallo informa el
+ * programa, la semilla y las operaciones hasta ahí.
+ *
+ * Progreso: con E2E_SYNC_LOG=<archivo> se agrega una línea por programa
+ * (número, nombre, operaciones y tiempo), para ver con `tail -f` dónde está
+ * una corrida larga y en qué programa se trabó.
  */
 import { launchBrowser } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Browser, type Page } from 'playwright-core';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer, type ViteDevServer } from 'vite';
 
 // Semilla fija por defecto, como property.test.ts: CI reproducible. Para explorar, otra semilla.
 const SEED = Number(process.env.E2E_SYNC_SEED ?? 20261210);
 const OPS = Number(process.env.E2E_SYNC_OPS ?? 6);
+const LOG = process.env.E2E_SYNC_LOG;
+const progress = (line: string) => {
+  if (LOG) appendFileSync(LOG, `${new Date().toISOString().slice(11, 19)} ${line}\n`);
+};
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -242,7 +251,7 @@ const files = [
   ...readdirSync('test/corpus/sintetico')
     .filter((f) => f.endsWith('.py'))
     .sort()
-    .filter((_, i) => process.env.E2E_SYNC_ALL === '1' || i % 15 === 0)
+    .filter((_, i) => process.env.E2E_SYNC_ALL === '1' || i % 40 === 0)
     .map((f) => `sintetico/${f}`),
 ].filter((f) => !process.env.E2E_SYNC_FILE || f.includes(process.env.E2E_SYNC_FILE));
 
@@ -320,7 +329,9 @@ describe(`sincronización con ediciones aleatorias (semilla ${SEED}, ${OPS} por 
     'cada paso deja texto válido, bloques iguales al texto, la impresión sin cachés igual, y los IDs estables',
     async () => {
       let probados = 0;
+      progress(`semilla ${SEED}: ${files.length} programas, ${OPS} operaciones cada uno`);
       for (const [n, f] of files.entries()) {
+        const t0 = Date.now();
         const src = readFileSync(`test/corpus/${f}`, 'utf8');
         if (!compiles(src)) continue;
         await setDoc(src);
@@ -393,10 +404,13 @@ describe(`sincronización con ediciones aleatorias (semilla ${SEED}, ${OPS} por 
         const redone = await observe();
         expect(redone.text, `${where()}\n(después de rehacer)`).toBe(final);
         expect(redone.snap.blocks, where()).toBe(redone.snap.text);
+        progress(`[${n + 1}/${files.length}] ${f}: ${applied} cambios, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
       }
+      progress(`semilla ${SEED}: terminó, ${probados} programas probados`);
       expect(probados).toBeGreaterThan(20);
       expect(pageErrors).toEqual([]);
     },
-    1_200_000,
+    // Con E2E_SYNC_ALL=1 son unos 350 programas.
+    process.env.E2E_SYNC_ALL === '1' ? 3_600_000 : 600_000,
   );
 });

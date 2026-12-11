@@ -159,7 +159,9 @@ interface DraftData {
 }
 
 function draftCanon(stmts: Stmt[]): string[] {
-  return stmts.flatMap((s) => genStmtLines(s, '', { noLeadingBlank: true }));
+  // Una "línea" generada puede tener saltos adentro (un string multilínea):
+  // cada línea física lleva su propio prefijo de borrador (§2.5).
+  return stmts.flatMap((s) => genStmtLines(s, '', { noLeadingBlank: true })).flatMap((l) => l.split('\n'));
 }
 
 /**

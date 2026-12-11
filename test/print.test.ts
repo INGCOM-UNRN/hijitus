@@ -57,6 +57,14 @@ describe('impresión reutilizando el texto fuente (SPEC §2.2)', () => {
     }
   });
 
+  it('un texto vacío o de solo líneas en blanco se reimprime igual', async () => {
+    for (const src of ['', '\n', '\n\n', '   \n\t\n']) {
+      const m = await blocksOf(src);
+      expect(m.body).toEqual([]);
+      expect(printModule(m, src, indexParsed(m))).toBe(src);
+    }
+  });
+
   it('cambiar solo el nombre de una variable llega al texto', async () => {
     const src = 'total = 0\nprint(total)\n';
     const parsed = await blocksOf(src);

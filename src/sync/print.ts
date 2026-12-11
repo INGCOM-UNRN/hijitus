@@ -278,7 +278,8 @@ class Printer {
 
   finish(mod: Module): string {
     const last = mod.body[mod.body.length - 1];
-    if (!last) return '';
+    // Sin sentencias, un texto de solo espacios y líneas en blanco queda igual.
+    if (!last) return /^\s*$/.test(this.src) ? this.src : '';
     if (last.range && this.clean(last) && /^\s*$/.test(this.src.slice(last.range.to))) {
       return this.out + this.src.slice(last.range.to);
     }

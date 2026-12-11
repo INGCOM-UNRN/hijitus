@@ -275,6 +275,10 @@ class Converter {
       body = [{ kind: 'opaque', lines, verbatim: lines.map(() => false), id: this.newId() }];
     }
     stripRanges(body);
+    // Un borrador directamente adentro de otro (`# [borrador] # [borrador] …`)
+    // no tiene forma en el lienzo: serían bloques deshabilitados seguidos, que
+    // se leen como uno solo. Va entero como un opaco, como un borrador que no parsea.
+    if (body.some((s) => s.kind === 'draft')) body = [{ kind: 'opaque', lines, verbatim: lines.map(() => false), id: this.newId() }];
     const only = body[0];
     if (
       atModule &&

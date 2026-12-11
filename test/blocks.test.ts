@@ -53,6 +53,37 @@ describe('modelo ⇄ JSON de Blockly', () => {
     expect(ids(back.body)).toEqual(ids(m.body));
   });
 
+  it('deshabilitar una sentencia con un string multilínea prefija cada línea (§2.5)', async () => {
+    const src = 'def f():\n    x = 1\n    for d in "ab":\n        t = \"\"\"no\nconvertible\"\"\"\n        print(t)\n    return x\n';
+    const m = await blocksOf(src);
+    const [def] = JSON.parse(JSON.stringify(moduleStacks(m).map((s) => s.state)));
+    // El for es la segunda sentencia del cuerpo del def.
+    def.inputs.DO.block.next.block.disabledReasons = ['MANUALLY_DISABLED'];
+    const back: Module = { body: stackBody(def) };
+    const idx = indexParsed(m);
+    const out = printModule(attachRanges(back, idx), src, idx);
+    expect(out).toBe(
+      'def f():\n    x = 1\n    # [borrador] for d in "ab":\n    # [borrador]     t = \"\"\"no\n    # [borrador] convertible\"\"\"\n    # [borrador]     print(t)\n    return x\n',
+    );
+    // Y vuelve a leerse como el mismo borrador.
+    expect(structure(await blocksOf(out))).toEqual(structure(back));
+  });
+
+  it('un borrador directamente adentro de otro va como opaco y vuelve igual', async () => {
+    for (const src of [
+      '# [borrador] while x:\n# [borrador]     # [borrador] y = 1\nprint(1)\n',
+      '# [borrador] x = 1\n# [borrador] # [borrador] y = 2\nprint(1)\n',
+    ]) {
+      const m = await blocksOf(src);
+      expect(m.body[0]).toMatchObject({ kind: 'draft', body: [{ kind: 'opaque' }] });
+      const json = JSON.parse(JSON.stringify(moduleStacks(m).map((s) => s.state)));
+      const back: Module = { body: json.flatMap(stackBody) };
+      expect(structure(back), src).toEqual(structure(m));
+      const idx = indexParsed(m);
+      expect(printModule(attachRanges(back, idx), src, idx)).toBe(src);
+    }
+  });
+
   it('un bloque que se deshabilita junto a un borrador se suma a ese borrador', async () => {
     const src = 'x = 1\n# [borrador] a = 1\nb = 2\n';
     const m = await blocksOf(src);
