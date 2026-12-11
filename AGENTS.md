@@ -125,6 +125,7 @@ Desvío consciente de la spec: los comentarios internos de una expresión multil
 ## Forma de trabajo
 
 - Hacé commits semánticos sin coautoría. El tipo importa: de él sale la próxima versión (abajo).
+- Las mejoras planificadas están en `docs/mejoras.md`: una ficha por mejora (M01–M50) con su ola, dependencias y criterio de terminado. Para implementar una, seguí «Cómo se trabaja con este plan» de ese archivo: el estado de la ficha se actualiza en el mismo commit y el ID va en el cuerpo (`Mejora: M09`).
 
 ## Versiones y lanzamientos (SemVer)
 
