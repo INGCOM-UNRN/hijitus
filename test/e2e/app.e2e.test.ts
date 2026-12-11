@@ -40,7 +40,8 @@ beforeAll(async () => {
     // Ruido esperado: la detección de entorno de Pyodide (isClassicWorker) prueba
     // importScripts("data:text/javascript,"); en el iframe aislado la CSP lo
     // bloquea (Pyodide sigue con import()) y Firefox lo informa en la consola.
-    if (m.text().includes('data:text/javascript,') && m.text().includes('Content-Security-Policy')) return;
+    // WebKit lo escribe «Content Security Policy», sin guiones.
+    if (m.text().includes('data:text/javascript,') && /Content[- ]Security[- ]Policy/.test(m.text())) return;
     consoleErrors.push(m.text());
   });
   page.on('pageerror', (e) => consoleErrors.push(String(e)));

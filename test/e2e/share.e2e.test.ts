@@ -40,7 +40,12 @@ beforeAll(async () => {
   otherBase = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
   browser = await launchBrowser();
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
-  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('pageerror', (e) => {
+    // La consigna sin CORS falla a propósito: WebKit además informa el bloqueo
+    // como error de la página (la app lo atrapa y lo explica en la terminal).
+    if (String(e).includes('sin-cors.md') && String(e).includes('access control checks')) return;
+    errors.push(String(e));
+  });
   await page.goto(base);
   await ready();
 }, 120_000);
