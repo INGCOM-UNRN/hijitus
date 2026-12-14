@@ -512,7 +512,13 @@ falta).
   - se puede recorrer, editar, mover y borrar bloques sin mouse, y el texto se sincroniza;
   - axe pasa;
   - una e2e hace una edición completa solo con teclado.
-- **Estado:** pendiente
+- **Estado:** hecha. Blockly 13 trae la navegación en el núcleo (sin el plugin) y no choca con F5,
+  F10 ni F11; mover, eliminar, editar, insertar desde la caja, copiar, deshacer y el menú ya
+  sincronizaban. Faltaba: las ~160 etiquetas, avisos y atajos que `msg/es` no traduce
+  (`src/blocks/msg-es.ts`, con `test/msg-es.test.ts` contra la próxima versión), Ctrl+Alt+B para pasar
+  del texto al bloque de la línea y de vuelta (también en Ver), y los atajos del lienzo en Ayuda.
+  Prueba: `test/e2e/teclado.e2e.test.ts` (edición completa, foco después de un redibujo, etiquetas en
+  español y axe sobre el lienzo), en Chrome y Firefox.
 
 #### M44 · Tablets
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** M11

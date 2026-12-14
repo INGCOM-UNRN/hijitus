@@ -11,6 +11,7 @@
  */
 import * as Blockly from 'blockly/core';
 import * as Es from 'blockly/msg/es';
+import { MSG_ES } from '../blocks/msg-es.js';
 import { EditorView, basicSetup } from 'codemirror';
 import { python } from './pylang';
 import { hasReserved, RESERVED_MESSAGE, reservedHoles } from './reserved';
@@ -328,6 +329,8 @@ const view = new EditorView({
 // ------------------------------------------------------------------ Blockly
 
 Blockly.setLocale(Es as unknown as Record<string, string>);
+// Lo que `msg/es` todavía no traduce: navegación por teclado y lector de pantalla (M43).
+Object.assign(Blockly.Msg, MSG_ES);
 defineBlocks();
 setInteriorFn(stringInteriorLines);
 
@@ -566,6 +569,13 @@ function report(ms: number, divergences: number) {
 const positions = new Map<string, { x: number; y: number }>();
 
 const renderer = new IncrementalRenderer(ws);
+
+/** Bloque con el foco del teclado en el lienzo (no el marcado desde el texto), o null. */
+function focusedBlockId(): string | null {
+  if (!byId('blocks').contains(document.activeElement)) return null;
+  const n = Blockly.getFocusManager().getFocusedNode();
+  return n instanceof Blockly.BlockSvg ? n.id : null;
+}
 
 function render() {
   rendering = true;
@@ -878,14 +888,42 @@ function selectTextOf(blockId: string | null) {
   selecting = false;
 }
 
-function selectBlockAt(pos: number) {
-  if (selecting) return;
+/** Bloque de la sentencia más interna que contiene `pos`. */
+function blockAt(pos: number): Blockly.BlockSvg | null {
   let best: Stmt | null = null;
   for (const stmt of allStmts(model.body)) {
     if (stmt.range && stmt.range.from <= pos && pos <= stmt.range.to) best = stmt;
   }
-  const b = best && (ws.getBlockById(best.id) as Blockly.BlockSvg | null);
+  return best && (ws.getBlockById(best.id) as Blockly.BlockSvg | null);
+}
+
+function selectBlockAt(pos: number) {
+  if (selecting) return;
+  const b = blockAt(pos);
   if (b) showSelected(b);
+}
+
+/**
+ * Ctrl+Alt+B (M43): del texto al bloque de la línea del cursor, y del bloque
+ * con el foco a su sentencia en el texto. Sin mouse, es la forma de pasar de
+ * una vista a la otra sin recorrer los paneles con Tab.
+ */
+function toggleTextBlocks() {
+  const id = focusedBlockId();
+  if (byId('blocks').contains(document.activeElement)) {
+    const s = id ? parsed.get(stmtIdOf(id)) : undefined;
+    view.focus();
+    if (s?.range) view.dispatch({ selection: { anchor: s.range.from }, scrollIntoView: true });
+    return;
+  }
+  dock.show('bloques');
+  flushReparse();
+  const b = blockAt(view.state.selection.main.head);
+  const fm = Blockly.getFocusManager();
+  if (b && !b.isDisposed()) {
+    showSelected(null);
+    fm.focusNode(b);
+  } else fm.focusTree(ws);
 }
 
 function showSelected(b: Blockly.BlockSvg | null) {
@@ -2289,6 +2327,16 @@ const SHORTCUTS: [string, string][] = [
   ['F2 / Supr (en una pestaña)', 'Renombrar / eliminar el archivo'],
   ['Shift+Alt+F', 'Formatear'],
   ['Ctrl+`', 'Ir a la terminal'],
+  ['Ctrl+Alt+B', 'Pasar del texto al bloque de la línea, y del bloque a su línea'],
+  ['Flechas (en los bloques)', 'Recorrer los bloques y sus partes'],
+  ['Enter (en los bloques)', 'Editar el campo, o confirmar'],
+  ['M, flechas, Enter', 'Mover el bloque (Esc cancela); Shift+M mueve la pila'],
+  ['Supr', 'Eliminar el bloque'],
+  ['D / Ctrl+C / Ctrl+V', 'Duplicar / copiar / pegar el bloque'],
+  ['Shift+F10 o Ctrl+Enter', 'Menú del bloque'],
+  ['T / W', 'Ir a la caja de herramientas / al lienzo'],
+  ['N / B', 'Pila siguiente / anterior'],
+  ['I / Shift+I', 'Anunciar el bloque / con detalle (lector de pantalla)'],
   ['↑ / ↓ (en la terminal)', 'Líneas anteriores'],
   ['Ctrl+C (en la terminal)', 'Descartar la entrada a medio escribir'],
   ['Ctrl+L (en la terminal)', 'Limpiar la terminal'],
@@ -2346,6 +2394,7 @@ const menus: Menu[] = [
       { label: 'Restablecer los paneles', action: () => dock.reset() },
       'sep',
       { label: 'Ir a la terminal', shortcut: 'Ctrl+`', action: () => r.focusRepl() },
+      { label: 'Alternar texto y bloques', shortcut: 'Ctrl+Alt+B', action: () => toggleTextBlocks() },
       { label: 'Limpiar la terminal', shortcut: 'Ctrl+L', action: () => r.clearConsole() },
     ],
   },
@@ -2416,6 +2465,9 @@ window.addEventListener('keydown', (e) => {
   } else if (e.ctrlKey && e.altKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
     e.preventDefault();
     void activate(neighbor(workspace, workspace.activo, e.key === 'PageDown' ? 1 : -1).clave);
+  } else if (e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyB') {
+    e.preventDefault();
+    toggleTextBlocks();
   } else if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) {
     e.preventDefault();
     r.focusRepl();
