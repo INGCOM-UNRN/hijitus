@@ -525,7 +525,11 @@ falta).
 - **Qué:** arrastre, zoom con dos dedos y menú contextual con pulsación larga en el lienzo.
 - **Hecho cuando:** una e2e con emulación táctil (Chrome y WebKit) mueve un bloque y abre su menú, y se
   probó en un iPad real.
-- **Estado:** pendiente
+- **Estado:** en curso. Blockly 13 ya maneja el arrastre, el zoom con dos dedos y el menú con pulsación
+  larga; se agregó lo de Safari en iPad (sin selección ni menú del sistema al mantener apretado, sin
+  zoom de la página con doble toque) y `test/e2e/tactil.e2e.test.ts` (arrastre, menú y zoom), que pasa
+  en Chrome con toques reales y en Firefox. Falta: verlo pasar en WebKit (solo corre en CI, M11) y
+  probarlo en un iPad real.
 
 #### M45 · `prefers-reduced-motion`
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 1 · **Depende de:** —

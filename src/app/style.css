@@ -506,6 +506,24 @@ main {
     gap: 0.4rem;
   }
 }
+/*
+ * Tablets (M44). Blockly maneja el arrastre, el zoom con dos dedos y el menú
+ * con pulsación larga; en Safari de iPad, además, la pulsación larga
+ * seleccionaría texto o abriría el menú del sistema, y el doble toque haría
+ * zoom en toda la página.
+ */
+#blocks {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button,
+[role='tab'],
+[role='menuitem'],
+.dock-tab {
+  touch-action: manipulation;
+}
+
 /* En pantallas táctiles, blancos de al menos 40 px. */
 @media (pointer: coarse) {
   .toolbar button,
