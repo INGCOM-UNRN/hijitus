@@ -32,6 +32,7 @@ import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLi
 import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { requestPersistence, storageStatus, Storage } from './storage.js';
 import { eraseAll } from './datos.js';
+import { SyncState, type TextoResultado } from './sync/state.js';
 import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import { MODE_C_HINT, Runner, type RunState } from './run.js';
@@ -221,8 +222,8 @@ const opaqueBindings = (s: Stmt & { kind: 'opaque' }) => {
   }
 };
 let scopes: ScopeInfo = analyzeScopes({ body: [] });
-/** Las cargas del workspace hechas por la sincronización no se re-sincronizan. */
-let rendering = false;
+/** Estado de la sincronización (M18, `sync/state.ts`): en desarrollo, una transición inválida es una excepción. */
+const sync = new SyncState(import.meta.env.DEV);
 let lastEditAt = 0;
 /** La próxima sincronización texto → bloques viene de una edición del alumno: lo que cambió destella (M06). */
 let flashPending = false;
@@ -281,10 +282,12 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
     lastEditAt = performance.now();
     flashPending = true;
     clearTimeout(textTimer);
-    if (u.state.doc.lines > LIVE_SYNC_MAX_LINES) {
+    const big = u.state.doc.lines > LIVE_SYNC_MAX_LINES;
+    sync.textoEditado(big);
+    if (big) {
       // Programa grande: los bloques quedan desactualizados hasta sincronizar a mano.
       textTimer = undefined;
-      markBlocksStale(true);
+      showStale(true);
     } else {
       textTimer = setTimeout(syncTextToBlocks, DEBOUNCE_MS);
     }
@@ -397,7 +400,7 @@ new ResizeObserver(() => {
 let textMarked: Blockly.BlockSvg | null = null;
 
 ws.addChangeListener((e: Blockly.Events.Abstract) => {
-  if (rendering) return;
+  if (sync.aplicando) return;
   if (e.type === Blockly.Events.BLOCK_MOVE) scheduleLayoutSave();
   if (e.type === Blockly.Events.SELECTED) {
     const id = (e as Blockly.Events.Selected).newElementId ?? null;
@@ -407,40 +410,34 @@ ws.addChangeListener((e: Blockly.Events.Abstract) => {
     return;
   }
   if (e.isUiEvent) return;
-  if (!blocksScheduled) firstEventAt = performance.now();
+  if (sync.bloques === 'al-dia') firstEventAt = performance.now();
   markDirty(e);
   scheduleBlocksToText();
 });
 /** Cuándo llegó el primer evento del lote (para el perfil). */
 let firstEventAt = 0;
 onShapeChange((b) => {
-  if (rendering) return;
+  if (sync.aplicando) return;
   markTopDirty(b);
   scheduleBlocksToText();
 });
 
-/**
- * Pilas tocadas desde la última sincronización (o 'all'). Un cambio de campo
- * ensucia solo su pila; crear, borrar o mover bloques ensucia todo (§6.1:
- * bloques → texto no re-serializa ni compara las pilas intactas).
+/*
+ * Pilas tocadas desde la última sincronización: `sync.pilas`. Un cambio de
+ * campo ensucia solo su pila; crear, borrar o mover bloques ensucia todo
+ * (§6.1: bloques → texto no re-serializa ni compara las pilas intactas).
  */
-let dirtyTops: Set<string> | 'all' = 'all';
 /** Sentencias de cada pila (por ID de su primer bloque), de la última lectura. */
 const stackCache = new Map<string, Stmt[]>();
 
 function markTopDirty(b: Blockly.Block | null) {
-  if (dirtyTops === 'all') return;
-  const top = b?.getRootBlock();
-  if (top) dirtyTops.add(top.id);
-  else dirtyTops = 'all';
+  sync.pilas.marcar(b?.getRootBlock()?.id ?? null);
 }
 
 function markDirty(e: Blockly.Events.Abstract) {
   if (e.type === Blockly.Events.BLOCK_CHANGE) markTopDirty(ws.getBlockById((e as Blockly.Events.BlockChange).blockId ?? ''));
-  else dirtyTops = 'all';
+  else sync.pilas.todas();
 }
-
-let blocksScheduled = false;
 
 /**
  * Blockly entrega sus eventos en lote; la sincronización corre en una
@@ -449,21 +446,17 @@ let blocksScheduled = false;
  * con un temporizador.
  */
 function scheduleBlocksToText() {
-  if (blocksScheduled) return;
-  blocksScheduled = true;
-  queueMicrotask(() => {
-    blocksScheduled = false;
-    syncBlocksToText();
-  });
+  if (sync.bloquesCambiaron()) queueMicrotask(() => syncBlocksToText());
 }
 
 // ------------------------------------------------------------------ texto → bloques
 
 const manualSync = document.getElementById('manual-sync') as HTMLButtonElement;
-let blocksStale = false;
+/** El aviso de «programa grande» está a la vista (UI; el estado es `sync.texto === 'grande'`). */
+let staleShown = false;
 
-function markBlocksStale(on: boolean) {
-  blocksStale = on;
+function showStale(on: boolean) {
+  staleShown = on;
   manualSync.hidden = !on;
   document.getElementById('blocks')!.classList.toggle('sync-error', on);
   ws.setIsReadOnly(on);
@@ -479,7 +472,6 @@ function markBlocksStale(on: boolean) {
 
 manualSync.addEventListener('click', () => {
   lastEditAt = 0;
-  markBlocksStale(false);
   syncTextToBlocks();
 });
 
@@ -499,7 +491,18 @@ function lap<T>(where: Record<string, number>, name: string, f: () => T): T {
 function syncTextToBlocks() {
   flushReparse();
   textTimer = undefined;
-  if (blocksStale) markBlocksStale(false);
+  if (staleShown) showStale(false);
+  sync.textoEmpieza();
+  let r: TextoResultado = 'al-dia';
+  try {
+    r = textToBlocks();
+  } finally {
+    sync.textoTermina(r);
+  }
+}
+
+/** Una sincronización texto → bloques; devuelve cómo terminó. */
+function textToBlocks(): TextoResultado {
   const text = view.state.doc.toString();
   const t0 = performance.now();
   const P: Record<string, number> = (profile.text = {});
@@ -510,7 +513,7 @@ function syncTextToBlocks() {
     const wait = ERROR_WINDOW_MS - (performance.now() - lastEditAt);
     if (wait > 0) {
       textTimer = setTimeout(syncTextToBlocks, wait);
-      return;
+      return 'espera';
     }
     // Error persistente: se conserva el árbol previo, atenuado y de solo lectura.
     document.getElementById('blocks')!.classList.add('sync-error');
@@ -526,7 +529,7 @@ function syncTextToBlocks() {
         cls: 'error',
       },
     ]);
-    return;
+    return 'error';
   }
   document.getElementById('blocks')!.classList.remove('sync-error');
   ws.setIsReadOnly(false);
@@ -547,6 +550,7 @@ function syncTextToBlocks() {
   marksShown = r.divergences.length > 0;
   report(performance.now() - t0, r.divergences.length);
   scheduleLayoutSave();
+  return 'al-dia';
 }
 
 function report(ms: number, divergences: number) {
@@ -578,13 +582,11 @@ function focusedBlockId(): string | null {
 }
 
 function render() {
-  rendering = true;
   // Los bloques se redibujan desde el texto: el caché de pilas ya no vale.
-  dirtyTops = 'all';
+  sync.pilas.todas();
   stackCache.clear();
   for (const b of ws.getTopBlocks(false)) positions.set(b.id, b.getRelativeToSurfaceXY());
-  Blockly.Events.disable();
-  try {
+  withoutSync(() => {
     const P = profile.text;
     const stacks = lap(P, 'render.blocks', () => renderer.render(model, view.state.doc.toString()));
     lap(P, 'render.layout', () =>
@@ -595,10 +597,7 @@ function render() {
     );
     lap(P, 'render.warnings', () => applyWarnings());
     lap(P, 'render.breakpoints', () => refreshBreakpointMarks());
-  } finally {
-    Blockly.Events.enable();
-    rendering = false;
-  }
+  });
   scheduleCacheWarmup();
 }
 
@@ -612,7 +611,7 @@ function scheduleCacheWarmup() {
   const idle = (window as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
   const run = () => {
     warmupHandle = undefined;
-    if (dirtyTops === 'all' && !ws.isDragging()) workspaceModel();
+    if (sync.pilas.todasSucias && !ws.isDragging()) workspaceModel();
   };
   if (warmupHandle !== undefined) return;
   warmupHandle = idle ? idle(run, { timeout: 1000 }) : window.setTimeout(run, 200);
@@ -652,34 +651,39 @@ function workspaceModel(): Module {
   const body: Stmt[] = [];
   trusted = new Set();
   for (const b of tops) {
-    const cached = dirtyTops !== 'all' && !dirtyTops.has(b.id) ? stackCache.get(b.id) : undefined;
+    const cached = sync.pilas.limpia(b.id) ? stackCache.get(b.id) : undefined;
     if (cached) {
       body.push(...cached);
       for (const stmt of allStmts(cached)) trusted.add(stmt.id);
       continue;
     }
     // Un bloque de valor suelto es un borrador (SPEC §2.5): se muestra deshabilitado.
-    if (!b.previousConnection && b.isEnabled()) {
-      const was = rendering;
-      rendering = true;
-      b.setDisabledReason(true, MANUALLY_DISABLED);
-      rendering = was;
-    }
+    if (!b.previousConnection && b.isEnabled()) sync.aplicar(() => b.setDisabledReason(true, MANUALLY_DISABLED));
     const st = Blockly.serialization.blocks.save(b, { addCoordinates: false, saveIds: true }) as unknown as BState;
     const stmts = stackBody(st);
     stackCache.set(b.id, stmts);
     body.push(...stmts);
   }
-  dirtyTops = new Set();
+  sync.pilas.leidas();
   return { body };
 }
 
 function syncBlocksToText(override?: Module) {
+  sync.bloquesEmpieza();
+  try {
+    blocksToText(override);
+  } finally {
+    if (sync.bloques === 'imprimiendo') sync.bloquesTermina();
+  }
+}
+
+function blocksToText(override?: Module) {
   const tFlush = performance.now();
-  const flushed = pendingReparse !== null;
+  const flushed = sync.reparseoPendiente;
   flushReparse();
   const flushMs = performance.now() - tFlush;
   if (ws.isDragging()) {
+    sync.bloquesArrastrando();
     clearTimeout(blocksTimer);
     blocksTimer = setTimeout(() => syncBlocksToText(override), 50);
     return;
@@ -703,7 +707,7 @@ function syncBlocksToText(override?: Module) {
   // navegador pinte la transacción (§6.1); si antes llega otra sincronización,
   // la completa primero (flushReparse), así nunca se imprime con rangos viejos.
   const trustedNow = override ? new Set<string>() : trusted;
-  pendingReparse = () => reparseAfterBlocks(next, wsModel, trustedNow, t0);
+  sync.diferirReparseo(() => reparseAfterBlocks(next, wsModel, trustedNow, t0));
   requestAnimationFrame(() => setTimeout(flushReparse, 0));
 }
 
@@ -722,13 +726,9 @@ function adoptBlockIds(wsModel: Module, text: string) {
   withoutSync(applyWarnings);
 }
 
-/** Re-parseo pendiente después de una edición en los bloques. */
-let pendingReparse: (() => void) | null = null;
-
+/** Completa el re-parseo pendiente después de una edición en los bloques. */
 function flushReparse() {
-  const f = pendingReparse;
-  pendingReparse = null;
-  f?.();
+  sync.completarReparseo();
 }
 
 function reparseAfterBlocks(next: string, wsModel: Module, trustedNow: Set<string>, t0: number) {
@@ -773,16 +773,16 @@ function strip(m: Module): unknown {
 
 // ------------------------------------------------------------------ variables y alcance (SPEC §1.5)
 
+/** Cambia el lienzo desde la sincronización: sin eventos de Blockly ni sincronización inversa. */
 function withoutSync(f: () => void) {
-  const was = rendering;
-  rendering = true;
-  Blockly.Events.disable();
-  try {
-    f();
-  } finally {
-    Blockly.Events.enable();
-    rendering = was;
-  }
+  sync.aplicar(() => {
+    Blockly.Events.disable();
+    try {
+      f();
+    } finally {
+      Blockly.Events.enable();
+    }
+  });
 }
 
 /** La sentencia conocida (del último parseo) más cercana que contiene a `b`. */
@@ -821,7 +821,7 @@ setNameServices({
     const to = window.prompt(`Nuevo nombre para «${from}» (solo en su ámbito):`, from)?.trim();
     if (!to || to === from || !/^[A-Za-z_\u00C0-\uFFFF][\w\u00C0-\uFFFF]*$/.test(to)) return;
     flushReparse();
-    dirtyTops = 'all'; // renameInScope modifica el modelo: nada de pilas en caché
+    sync.pilas.todas(); // renameInScope modifica el modelo: nada de pilas en caché
     const wsModel = attachRanges(workspaceModel(), parsed);
     const info = analyzeScopes(wsModel, opaqueBindings);
     const at = knownStmt(b);
@@ -1107,13 +1107,8 @@ function onRunState(s: RunState) {
 /** El modelo al día con el texto: si hay una sincronización pendiente, se hace ya. */
 function currentModel(): Module {
   flushReparse();
-  if (blocksStale && parser) {
-    markBlocksStale(false);
-    syncTextToBlocks();
-  }
-  if (textTimer !== undefined && parser) {
+  if (sync.textoAtrasado && parser) {
     clearTimeout(textTimer);
-    textTimer = undefined;
     syncTextToBlocks();
   }
   return model;
@@ -2507,16 +2502,15 @@ function resetSync() {
   clearTimeout(textTimer);
   textTimer = undefined;
   clearTimeout(blocksTimer);
-  pendingReparse = null;
+  sync.reiniciar();
   model = { body: [] };
   parsed = new Map();
   stackCache.clear();
-  dirtyTops = 'all';
   positions.clear();
   marksShown = false;
   showSelected(null);
   bpMarked = new Set();
-  if (blocksStale) markBlocksStale(false);
+  if (staleShown) showStale(false);
 }
 
 /** Muestra en el editor el archivo activo de `workspace` (lo carga de IndexedDB si hace falta). */
@@ -3128,7 +3122,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     /** Workspace leído como modelo vs. modelo del último parseo (sin rangos). */
     snapshot: () => {
       flushReparse();
-      dirtyTops = 'all';
+      sync.pilas.todas();
       return { blocks: JSON.stringify(strip(workspaceModel())), text: JSON.stringify(strip(model)) };
     },
     /**
@@ -3137,7 +3131,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
      */
     reprint: () => {
       flushReparse();
-      dirtyTops = 'all';
+      sync.pilas.todas();
       return printModule(attachRanges(workspaceModel(), parsed), view.state.doc.toString(), parsed);
     },
     history: { undo: () => undo(view), redo: () => redo(view), depth: () => [undoDepth(view.state), redoDepth(view.state)] },
@@ -3147,7 +3141,8 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     isExternal: () => external,
     setTheme: (t: Theme) => applyTheme(t),
     setBreakpoint: (line: number, on = true) => setBreakpoint(view, line, on),
-    blocksStale: () => blocksStale,
+    blocksStale: () => sync.texto === 'grande',
+    syncState: () => ({ texto: sync.texto, bloques: sync.bloques, reparseo: sync.reparseoPendiente }),
     profile: () => JSON.parse(JSON.stringify(profile)),
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,

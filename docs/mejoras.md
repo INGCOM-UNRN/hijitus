@@ -265,7 +265,12 @@ falta).
   - una transición inválida tira una excepción en desarrollo;
   - hay pruebas unitarias de cada transición;
   - la prueba generativa (M01 o la e2e) pasa.
-- **Estado:** pendiente
+- **Estado:** hecha. `src/app/sync/state.ts` (`SyncState`) reemplaza `rendering`, `pendingReparse`,
+  `dirtyTops`, `blocksStale` y `blocksScheduled` por varias máquinas chicas (texto → bloques, bloques →
+  texto, re-parseo diferido, cambios al lienzo y pilas sucias). En desarrollo una transición inválida
+  tira `InvalidTransition`; `test/syncstate.test.ts` prueba cada evento desde cada estado y la suite
+  e2e completa (con la generativa) pasa. Se hizo antes de M17: el estado ya vive en `src/app/sync/`, y
+  el `SyncController` de M17 lo va a usar.
 
 #### M19 · Carga diferida de módulos
 - **Prioridad / esfuerzo:** media · M · **Ola:** 2 · **Depende de:** M17
