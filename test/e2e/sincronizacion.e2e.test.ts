@@ -13,7 +13,7 @@
  *  3. imprimir el workspace desde cero, sin cachés, da el texto actual;
  *  4. las operaciones que no crean ni borran sentencias conservan los IDs (un
  *     campo puede sumar uno: el comentario interno de una expresión multilínea
- *     se reemite en su propia línea, desvío documentado en AGENTS.md).
+ *     se reemite en su propia línea, desvío documentado en docs/arquitectura/sincronizacion.md).
  * Al final, deshacer todo vuelve al programa original y rehacer, al final.
  *
  * Reproducible: E2E_SYNC_SEED fija la semilla, E2E_SYNC_OPS las operaciones

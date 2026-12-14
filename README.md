@@ -143,4 +143,4 @@ La suite verifica las cuatro propiedades del contrato de round-trip (SPEC §1.2)
 | `test/` | Tests unitarios, el corpus de round-trip y, en `test/e2e/`, las pruebas en navegador. |
 | `bugs/` | Reportes de bugs de dependencias, como una divergencia de tree-sitter-python con CPython. |
 
-[`AGENTS.md`](AGENTS.md) detalla la arquitectura, las invariantes que no se rompen y las convenciones de trabajo.
+[`AGENTS.md`](AGENTS.md) tiene los comandos, las invariantes que no se rompen y las convenciones de trabajo, y enlaza el detalle de cada área en [`docs/arquitectura/`](docs/arquitectura/).

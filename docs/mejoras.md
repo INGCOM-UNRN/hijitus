@@ -16,7 +16,8 @@ mejoras de calidad de vida: fricciones del uso diario, casi todas chicas y sin d
    - la ficha pasa a `hecha`, con el hash del commit;
    - las pruebas del criterio están en la suite y pasan en CI;
    - CHANGELOG `[Sin publicar]` si el cambio se ve (regla de AGENTS.md);
-   - AGENTS.md si cambia un comando, una invariante o una trampa.
+   - AGENTS.md si cambia un comando o una invariante, y su documento de `docs/arquitectura/` si cambia
+     cómo funciona un área o aparece una trampa.
 5. **Commits:** semánticos, sin coautoría, con el ID en el cuerpo (`Mejora: M09`). El tipo sigue las
    reglas de versiones de AGENTS.md: `feat` para lo que agrega algo al alumno o al docente; `test`,
    `ci`, `refactor`, `docs` y `chore` para lo demás.
@@ -292,7 +293,10 @@ falta).
   - el estado coincide con lo implementado;
   - ninguna sección de AGENTS.md pasa de 40 líneas;
   - todo lo que se movió está enlazado.
-- **Estado:** pendiente
+- **Estado:** hecha. El estado dice lo implementado (0.2.0, F0–F3 y v2). La sección «Estructura del
+  núcleo» (102 líneas) pasó a `docs/arquitectura/` (sincronización, interfaz, ejecución, proyectos,
+  bancos y pruebas), y AGENTS.md la reemplaza por el «Mapa del código», que enlaza cada documento. La
+  sección más larga tiene 25 líneas.
 
 #### M21 · Despliegue de vista previa por PR
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 2 · **Depende de:** —
