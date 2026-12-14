@@ -1,7 +1,7 @@
 /**
  * Piezas de CodeMirror para la ejecución y la depuración (SPEC §4.2, §4.4).
  */
-import { EditorState, RangeSet, StateEffect, StateField, type Extension } from '@codemirror/state';
+import { EditorState, RangeSet, StateEffect, StateField, type ChangeSet, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, gutter, type DecorationSet } from '@codemirror/view';
 import type { Range } from '../sync/model.js';
 
@@ -10,6 +10,9 @@ import type { Range } from '../sync/model.js';
 const toggleBreakpoint = StateEffect.define<{ pos: number; on: boolean }>({
   map: (v, mapping) => ({ pos: mapping.mapPos(v.pos), on: v.on }),
 });
+
+/** Reemplaza todos los breakpoints: posiciones de inicio de línea en el documento nuevo. */
+const resetBreakpoints = StateEffect.define<number[]>();
 
 const marker = new (class extends GutterMarker {
   override toDOM() {
@@ -27,6 +30,7 @@ const breakpoints = StateField.define<RangeSet<GutterMarker>>({
   update(set, tr) {
     set = set.map(tr.changes);
     for (const e of tr.effects) {
+      if (e.is(resetBreakpoints)) set = RangeSet.of([...new Set(e.value)].sort((a, b) => a - b).map((p) => marker.range(p)));
       if (!e.is(toggleBreakpoint)) continue;
       set = e.value.on
         ? set.update({ add: [marker.range(e.value.pos)] })
@@ -62,7 +66,27 @@ export const breakpointGutter: Extension = [
 
 /** ¿La transacción agrega o quita breakpoints? */
 export function changesBreakpoints(tr: { effects: readonly StateEffect<unknown>[] }): boolean {
-  return tr.effects.some((e) => e.is(toggleBreakpoint));
+  return tr.effects.some((e) => e.is(toggleBreakpoint) || e.is(resetBreakpoints));
+}
+
+/**
+ * Efecto que deja los breakpoints en las líneas `lines` del documento que
+ * resulta de `changes`: para los comandos que mueven sentencias (M52), donde
+ * la línea se reemplaza en vez de desplazarse.
+ */
+export function relocateBreakpoints(state: EditorState, changes: ChangeSet, lineMap: ReadonlyMap<number, number>): StateEffect<number[]> | null {
+  const old = breakpointLines(state);
+  if (!old.length) return null;
+  const doc = changes.apply(state.doc);
+  const regions: [number, number][] = [];
+  changes.iterChangedRanges((fromA, toA) => void regions.push([fromA, toA]));
+  const lines = old.map((l) => {
+    const start = state.doc.line(l).from;
+    const mapped = lineMap.get(l);
+    if (mapped !== undefined && regions.some(([a, b]) => start >= a && start <= b)) return doc.line(mapped).from;
+    return doc.lineAt(changes.mapPos(start, -1)).from;
+  });
+  return resetBreakpoints.of(lines);
 }
 
 /** Líneas (1-based) con breakpoint. */

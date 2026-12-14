@@ -22,6 +22,11 @@ export interface ScopeInfo {
   parent: Map<string, string>;
   /** Sentencias de una función que asignan un nombre que también es global (§1.5). */
   shadowing: Map<string, string[]>;
+  /**
+   * Primera sentencia que liga cada nombre en cada ámbito, en orden de texto
+   * (M57, ir a la definición). Los parámetros apuntan a su `def`.
+   */
+  firstBinding: Map<string, Map<string, string>>;
 }
 
 /** Nombres que asigna el código de un bloque opaco. */
@@ -54,16 +59,27 @@ function bindings(s: Stmt, opaque?: OpaqueBindings): string[] {
 }
 
 export function analyzeScopes(m: Module, opaque?: OpaqueBindings): ScopeInfo {
-  const info: ScopeInfo = { scopeOf: new Map(), names: new Map([[MODULE_SCOPE, new Set()]]), parent: new Map(), shadowing: new Map() };
+  const info: ScopeInfo = {
+    scopeOf: new Map(),
+    names: new Map([[MODULE_SCOPE, new Set()]]),
+    parent: new Map(),
+    shadowing: new Map(),
+    firstBinding: new Map([[MODULE_SCOPE, new Map()]]),
+  };
   const bindingSites: { scope: string; stmt: Stmt; names: string[] }[] = [];
   const visit = (body: Stmt[], scope: string) => {
     for (const s of body) {
       info.scopeOf.set(s.id, scope);
       const bound = bindings(s, opaque);
-      for (const n of bound) info.names.get(scope)!.add(n);
+      const first = info.firstBinding.get(scope)!;
+      for (const n of bound) {
+        info.names.get(scope)!.add(n);
+        if (!first.has(n)) first.set(n, s.id);
+      }
       if (bound.length) bindingSites.push({ scope, stmt: s, names: bound });
       if (s.kind === 'def') {
         info.names.set(s.id, new Set(s.params));
+        info.firstBinding.set(s.id, new Map(s.params.map((p) => [p, s.id])));
         info.parent.set(s.id, scope);
         visit(s.body, s.id);
       } else {
@@ -98,6 +114,15 @@ export function bindingScope(info: ScopeInfo, stmtId: string, name: string): str
     if (scope === MODULE_SCOPE) break;
   }
   return null;
+}
+
+/**
+ * Sentencia que define `name` visto desde `stmtId` (M57): la primera que lo
+ * liga en el ámbito más interno que lo asigna, o el `def` si es un parámetro.
+ */
+export function definitionSite(info: ScopeInfo, stmtId: string, name: string): string | null {
+  const scope = bindingScope(info, stmtId, name);
+  return scope === null ? null : (info.firstBinding.get(scope)?.get(name) ?? null);
 }
 
 // ------------------------------------------------------------------ renombrar

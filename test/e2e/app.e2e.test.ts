@@ -308,15 +308,20 @@ describe('IDE en el navegador', () => {
     expect(info.warn).toEqual([0, 1]);
 
     // Renombrar `total` dentro de la función no toca la global.
-    page.once('dialog', (d) => d.accept('resultado'));
     await page.evaluate(() => {
       const ws = (window as any).__hijitus.ws;
       const b = ws.getAllBlocks(true).find((x: any) => x.type === 'py_name' && x.getFieldValue('NAME') === 'total' && x.getRootBlock().type === 'py_def');
       const opt = b.customContextMenu ? (() => { const o: any[] = []; b.customContextMenu(o); return o; })() : [];
       opt.find((o: any) => o.text.startsWith('Renombrar')).callback();
     });
+    await page.locator('#ask-field').fill('resultado');
+    await page.keyboard.press('Enter');
     await settle(150);
     expect(await text()).toBe('total = 0\n\n\ndef f(n):\n    resultado = n\n    return resultado\n\n\nprint(f(total))\n');
+    // Los bloques también cambian (antes quedaban con el nombre viejo).
+    await settle();
+    const snap = await page.evaluate(() => (window as any).__hijitus.snapshot());
+    expect(snap.blocks).toBe(snap.text);
     expect(consoleErrors).toEqual([]);
   });
 

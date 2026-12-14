@@ -16,9 +16,19 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 - **bloques**: listas por comprensión (`[x * 2 for x in xs if x]`), cualquier método (`s.lower()`, `lista.remove(x)`, `t.forward(10)`) y f-strings con cualquier expresión en sus campos (`f"{len(xs)} notas"`) tienen bloque propio
 - **bloques**: al editar el texto, el bloque que cambió destella un instante (con `prefers-reduced-motion`, una marca fija sin animación)
 - **bloques**: el tooltip de un bloque opaco dice por qué ese código no tiene bloque («`lambda` no tiene bloque»)
+- **editor**: Ctrl+Shift+/ (o Ctrl+Alt+D) convierte las sentencias seleccionadas en borrador y las vuelve a código, también desde Editar › Convertir en borrador o volver; el bloque conserva su lugar en el lienzo
+- **editor**: Alt+↑/↓ en la cabecera de un `if`, `for`, `while`, `def` o `try` mueve la sentencia con su cuerpo (re-sangrada si sale de un bloque) y Alt+Shift+↓ la duplica; los breakpoints la acompañan
+- **editor**: Tab y Shift+Tab saltan al hueco `___` siguiente o anterior, en el texto y en el lienzo
+- **editor**: el código pegado en una línea vacía queda al nivel de esa línea y con la sangría del archivo, aunque venga con tabs
+- **editor**: guías de sangría en los dos temas; si el archivo mezcla tabulaciones y espacios, la barra de estado lo avisa y ofrece convertir todo a la sangría del archivo con un clic
+- **editor**: plegar una función (o un `if`, `for`…) en el texto colapsa su bloque, y colapsar el bloque la pliega en el texto
+- **editor**: F12 o Ctrl+clic sobre un nombre lleva a su definición en su ámbito (la variable local antes que la global), en el texto y en los bloques; F12 también funciona sobre un bloque de variable
+- **editor**: con el cursor sobre una variable se resaltan sus apariciones en el mismo ámbito, en el texto y en los bloques, y no las del mismo nombre en otra función
+- **editor**: F2 sobre una variable la renombra en su ámbito, como el menú del bloque; si el nombre nuevo ya existe, pide confirmación
 
 ### Corregido
 
+- **bloques**: renombrar una variable desde el menú del bloque ahora también actualiza los bloques (antes cambiaba solo el texto), y usa el diálogo de la aplicación en lugar del del navegador
 - **ejecución**: en Safari, un archivo externo corre sin entrada interactiva ni paso a paso, porque el navegador no aísla su iframe; el aviso ya no dice que recargar la página lo arregla, sino que se puede usar Ejecutar › Ejecutar sin aislar
 - **bloques**: deshabilitar un `def` entre dos borradores ya no los funde en uno al editar otro bloque
 - **bloques**: deshabilitar una sentencia con un string de varias líneas ya no deja una línea sin el prefijo de borrador (el archivo quedaba con un error de sintaxis)

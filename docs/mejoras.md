@@ -628,7 +628,11 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - un `if` con su cuerpo va y vuelve igual, incluido un string de varias líneas;
   - el bloque queda deshabilitado y, al volver, habilitado con el mismo ID;
   - es un solo paso de deshacer; lo prueban una unitaria y una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `toggleDraft` en `src/app/textcmds.ts` (y `toggleDraftLines` si el texto no parsea);
+  el prefijo de las líneas de un string sale del texto y no de `draftCanon`. Ctrl+Shift+/ se toma por la
+  tecla física (`e.code`); en los teclados en español `/` es Shift+7 y el atajo es Ctrl+Alt+D. El ID se
+  conserva porque `reconcile` empareja un borrador de una sentencia con esa sentencia (`pairOutsideGaps`).
+  Pruebas: `test/textcmds.test.ts`, `test/sync.test.ts` y `test/e2e/editor.e2e.test.ts`.
 
 #### M52 · Mover una sentencia entera
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
@@ -639,7 +643,9 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - mover un `for` por encima de un `def` deja el programa válido y el `for` entero;
   - los breakpoints y el ID del bloque se conservan;
   - lo prueba una e2e que compara con el lienzo (`snapshot`).
-- **Estado:** pendiente
+- **Estado:** hecha. `moveStmt` en `textcmds.ts`; en el borde de un cuerpo sale del padre y re-sangra.
+  `relocateBreakpoints` (`debugui.ts`) lleva los breakpoints con la sentencia, y `reconcile` conserva
+  los IDs de las dos sentencias intercambiadas. Con un error de sintaxis rige el movimiento por línea.
 
 #### M53 · Duplicar una sentencia entera
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M52
@@ -648,7 +654,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 - **Dónde:** `textcmds.ts`, `main.ts`.
 - **Hecho cuando:** duplicar un `while` deja dos bloques iguales con IDs distintos, en un solo paso de
   deshacer (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `duplicateStmt` en `textcmds.ts`; e2e en `editor.e2e.test.ts`.
 
 #### M54 · Saltar entre huecos con Tab
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
@@ -659,7 +665,10 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - sin huecos, Tab sigue sangrando como hoy;
   - un `___` dentro de un string o un comentario no cuenta;
   - lo prueba una e2e en las dos vistas.
-- **Estado:** pendiente
+- **Estado:** hecha, con un cambio: hoy Tab no sangra en el editor (no está `indentWithTab`, para que
+  Tab saque el foco del editor), así que sin huecos Tab sigue haciendo eso. Con huecos, Tab queda en el
+  editor y se sale con Ctrl+Alt+B (al lienzo), como dice Ayuda › Atajos de teclado. En el lienzo es un atajo de
+  `Blockly.ShortcutRegistry` sobre entradas vacías y nombres `___` (`canvasHoles` en `main.ts`).
 
 #### M55 · Guías de sangría y aviso de tabs y espacios mezclados
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
@@ -671,7 +680,10 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - las guías se ven en los dos temas con contraste suficiente (a11y.e2e);
   - la conversión es un solo paso de deshacer y deja el programa con el mismo AST (juez CPython);
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `indentGuides`, `refreshIndentWarn` y `convertIndent` en `main.ts`; `mixedIndent` y
+  `normalizeIndent` en `textcmds.ts` (juez CPython en `test/textcmds.test.ts`). El aviso también aparece
+  con un `TabError`, que es cuando más sirve. Las guías no son texto: axe no las audita, y el color es
+  tenue a propósito.
 
 #### M56 · Plegado sincronizado con el lienzo
 - **Prioridad / esfuerzo:** baja · M · **Ola:** 6 · **Depende de:** —
@@ -682,7 +694,9 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - plegar y desplegar en cualquiera de las dos vistas se refleja en la otra;
   - editar otra parte del texto no despliega nada;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `applyFoldsToBlocks` y `foldFromBlock` en `main.ts`, para toda sentencia compuesta (no solo
+  `def`). `render.ts` no cambió: el colapsado se vuelve a aplicar desde los plegados del texto después de
+  cada redibujo.
 
 #### M57 · Ir a la definición
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
@@ -693,7 +707,9 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - un nombre local de una función va a su asignación local, no a la global del mismo nombre;
   - un nombre sin definición muestra un aviso en la barra de estado;
   - lo prueban una unitaria de `scope.ts` y una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `firstBinding` y `definitionSite` en `scope.ts`; `src/app/names.ts` (puro) resuelve el
+  nombre del cursor, con las comprensiones y las lambdas, y `goToDefinition` en `main.ts`. Pruebas:
+  `test/scope.test.ts`, `test/names.test.ts` y `editor.e2e`.
 
 #### M58 · Apariciones por ámbito
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
@@ -702,7 +718,8 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 - **Dónde:** `scope.ts` (lista de rangos de un nombre en un ámbito), `main.ts`, `style.css`.
 - **Hecho cuando:** con `x` local en dos funciones, el cursor en una no resalta la otra (unitaria y
   e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `occurrences` en `names.ts` y el plugin `scopedNames` en `main.ts`. Se resalta solo con el
+  texto sincronizado (no fuerza la sincronización con cada movimiento del cursor, por §6.1).
 
 #### M59 · Renombrar con F2 desde el texto
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** M58
@@ -713,7 +730,9 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - renombra en su ámbito y respeta las comprensiones y las funciones anidadas;
   - un nombre que choca con otro visible pide confirmación;
   - es un solo paso de deshacer (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. F2 en el editor usa `renameVariable`, que ahora comparte con el menú del bloque (diálogo
+  propio en lugar de `window.prompt`, y confirmación si el nombre choca). Se encontró y corrigió que
+  renombrar no redibujaba los bloques. Una variable de comprensión o de lambda se renombra en el texto.
 
 #### M60 · Pegar re-sangrando
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
@@ -723,7 +742,8 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - pegar un bloque sangrado con tabs dentro de un `for` con 4 espacios da un programa válido;
   - las líneas de adentro de un string multilínea no se tocan;
   - lo prueban unitarias y una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `reindentPaste` en `textcmds.ts` y `pasteReindented` en `main.ts`: actúa solo al pegar
+  en una línea vacía (o con solo sangría) fuera de strings y comentarios.
 
 ### Calidad de vida: bloques
 

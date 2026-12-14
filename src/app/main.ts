@@ -14,10 +14,11 @@ import * as Es from 'blockly/msg/es';
 import { MSG_ES } from '../blocks/msg-es.js';
 import { EditorView, basicSetup } from 'codemirror';
 import { python } from './pylang';
-import { hasReserved, RESERVED_MESSAGE, reservedHoles } from './reserved';
-import { Annotation, Compartment, EditorState, StateEffect, StateField, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
+import { HOLE, hasReserved, holesIn, RESERVED_MESSAGE, reservedHoles } from './reserved';
+import { Annotation, Compartment, EditorState, Prec, StateEffect, StateField, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
-import { Decoration, type DecorationSet } from '@codemirror/view';
+import { Decoration, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { foldable, foldedRanges, foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
@@ -26,7 +27,7 @@ import { defineBlocks, onShapeChange, setBreakpointServices, setNameServices, to
 import { MANUALLY_DISABLED, moduleRuns, setInteriorFn, stackBody, type BState, type RunKind } from '../blocks/convert.js';
 import { IncrementalRenderer } from '../blocks/render.js';
 import type { Module, Range, Stmt } from '../sync/model.js';
-import { allStmts } from '../sync/model.js';
+import { allStmts, childBodies } from '../sync/model.js';
 import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile, stmtKey } from '../sync/reconcile.js';
@@ -34,7 +35,10 @@ import { requestPersistence, storageStatus, Storage } from './storage.js';
 import { eraseAll } from './datos.js';
 import { SyncState, type TextoResultado } from './sync/state.js';
 import { formatPython } from './format.js';
-import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
+import { breakpointGutter, breakpointLines, changesBreakpoints, relocateBreakpoints, runMarks, setBreakpoint } from './debugui.js';
+import { duplicateStmt, indentForBlankLine, mixedIndent, moveStmt, normalizeIndent, reindentPaste, toggleDraft, toggleDraftLines, type Edit } from './textcmds.js';
+import { indentUnit } from '../sync/generate.js';
+import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { renderMarkdown, safeHref, splitFrontMatter } from './markdown.js';
@@ -293,6 +297,8 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
     }
   }
   if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
+  if (u.transactions.some((tr) => !tr.annotation(foldFromBlocks) && tr.effects.some((e) => e.is(foldEffect) || e.is(unfoldEffect))))
+    applyFoldsToBlocks();
   if (u.transactions.some(changesBreakpoints)) {
     queueMicrotask(refreshBreakpointMarks);
     onBreakpointsChange?.();
@@ -309,9 +315,348 @@ let theme: Theme =
 document.documentElement.dataset.theme = theme;
 const editorTheme = new Compartment();
 
+// ------------------------------------------------------------------ comandos por sentencia (M51–M54, M60)
+
+/** El modelo, si sus rangos valen para el texto actual (sin errores de sintaxis). */
+function modelForText(): Module | null {
+  if (!parser) return null;
+  const m = currentModel();
+  return sync.texto === 'al-dia' ? m : null;
+}
+
+/** Aplica un comando de `textcmds.ts` en un solo paso de deshacer, con los breakpoints detrás de sus líneas. */
+function applyTextEdit(e: Edit, userEvent: string) {
+  const changes = view.state.changes(e.changes);
+  const bp = relocateBreakpoints(view.state, changes, new Map(e.lineMap));
+  view.dispatch({ changes, selection: { anchor: e.anchor, head: e.head }, effects: bp ? [bp] : [], scrollIntoView: true, userEvent });
+}
+
+/** Ctrl+Shift+/ o Ctrl+Alt+D (M51): las sentencias seleccionadas pasan a borrador, o vuelven. */
+function draftCommand(): boolean {
+  const { from, to } = view.state.selection.main;
+  const text = view.state.doc.toString();
+  const m = modelForText();
+  applyTextEdit((m && toggleDraft(text, m, from, to)) ?? toggleDraftLines(text, from, to), 'input.draft');
+  return true;
+}
+
+/** Alt+↑/↓ (M52) y Alt+Shift+↓ (M53) en la cabecera de una sentencia compuesta; si no, rige lo de siempre (por línea). */
+const stmtCommand =
+  (f: (text: string, m: Module, pos: number) => Edit | null, userEvent: string) =>
+  (v: EditorView): boolean => {
+    const sel = v.state.selection.main;
+    if (!sel.empty || v.state.selection.ranges.length > 1) return false;
+    const m = modelForText();
+    const e = m && f(v.state.doc.toString(), m, sel.head);
+    if (!e) return false;
+    if (e.changes.length) applyTextEdit(e, userEvent);
+    return true;
+  };
+
+/** Tab / Shift+Tab (M54): el hueco `___` siguiente o anterior. Sin huecos, Tab hace lo de siempre. */
+const holeCommand =
+  (dir: 1 | -1) =>
+  (v: EditorView): boolean => {
+    const holes = holesIn(v.state, 0, v.state.doc.length);
+    if (!holes.length) return false;
+    const sel = v.state.selection.main;
+    const onHole = holes.includes(sel.from) && sel.to === sel.from + HOLE.length;
+    const next =
+      dir === 1
+        ? (holes.find((h) => (onHole ? h > sel.from : h >= sel.head)) ?? holes[0]!)
+        : ([...holes].reverse().find((h) => (onHole ? h < sel.from : h + HOLE.length <= sel.head)) ?? holes[holes.length - 1]!);
+    v.dispatch({ selection: { anchor: next, head: next + HOLE.length }, scrollIntoView: true });
+    return true;
+  };
+
+/**
+ * Pegar re-sangrando (M60): en una línea vacía (o solo con sangría), lo pegado
+ * queda al nivel de esa línea y en la unidad del archivo. En la mitad de una
+ * línea, o adentro de un string o un comentario, se pega tal cual.
+ */
+function pasteReindented(event: ClipboardEvent, v: EditorView): boolean {
+  const data = event.clipboardData?.getData('text/plain');
+  if (!data || v.state.selection.ranges.length > 1) return false;
+  const sel = v.state.selection.main;
+  const line = v.state.doc.lineAt(sel.from);
+  const before = v.state.sliceDoc(line.from, sel.from);
+  const after = v.state.sliceDoc(sel.to, v.state.doc.lineAt(sel.to).to);
+  if (before.trim() || after.trim()) return false;
+  if (!data.includes('\n') && !/^[ \t]/.test(data)) return false;
+  const node = syntaxTree(v.state).resolveInner(sel.from, -1);
+  if (/String|Comment/.test(node.name)) return false;
+  const text = v.state.doc.toString();
+  const unit = indentUnit(text);
+  const target = before || indentForBlankLine(text, line.number, unit);
+  const out = reindentPaste(data, target, unit);
+  v.dispatch({ changes: { from: line.from, to: sel.to, insert: out }, selection: { anchor: line.from + out.length }, scrollIntoView: true, userEvent: 'input.paste' });
+  event.preventDefault();
+  return true;
+}
+
+// ------------------------------------------------------------------ sangría (M55)
+
+/** Unidad de sangría del archivo, mirando el principio (ahí casi siempre está el primer bloque). */
+function fileIndentUnit(state: EditorState): string {
+  const doc = state.doc;
+  return indentUnit(doc.sliceString(0, doc.line(Math.min(doc.lines, 300)).to));
+}
+
+const guideMark = Decoration.mark({ class: 'cm-indent-guides' });
+
+/** Guías de sangría: la sangría de cada línea visible lleva rayas cada unidad (el ancho va en `--indent-cols`). */
+const indentGuides = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    cols = '';
+    constructor(v: EditorView) {
+      this.decorations = this.build(v);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view);
+    }
+    build(v: EditorView): DecorationSet {
+      const unit = fileIndentUnit(v.state);
+      this.cols = String(unit === '\t' ? v.state.tabSize : unit.replace(/\t/g, ' '.repeat(v.state.tabSize)).length);
+      const marks = [];
+      for (const { from, to } of v.visibleRanges) {
+        for (let pos = from; pos <= to; ) {
+          const line = v.state.doc.lineAt(pos);
+          const n = /^[ \t]*/.exec(line.text)![0].length;
+          // Solo si hay código después: una línea en blanco no lleva guías.
+          if (n > 0 && n < line.length) marks.push(guideMark.range(line.from, line.from + n));
+          pos = line.to + 1;
+        }
+      }
+      return Decoration.set(marks);
+    }
+  },
+  {
+    decorations: (p) => p.decorations,
+    // Por el facet: CodeMirror reescribe los atributos del contenido y borraría un estilo puesto a mano.
+    provide: (plugin) => EditorView.contentAttributes.of((v) => ({ style: `--indent-cols: ${v.plugin(plugin)?.cols || 4}` })),
+  },
+);
+
+const indentWarn = byId('indent-warn');
+const indentWarnButton = indentWarn.querySelector('button')!;
+
+/** Muestra u oculta el aviso de tabs y espacios mezclados (después de cada sincronización texto → bloques). */
+function refreshIndentWarn() {
+  const text = view.state.doc.toString();
+  const mixed = text.includes('\t') && mixedIndent(text);
+  indentWarn.hidden = !mixed;
+  if (!mixed) return;
+  const unit = fileIndentUnit(view.state);
+  indentWarnButton.textContent = unit === '\t' ? 'Convertir todo a tabulaciones' : `Convertir todo a ${unit.length} espacios`;
+}
+
+/** Lleva toda la sangría a la unidad del archivo, en un solo paso de deshacer y tocando solo la sangría. */
+function convertIndent() {
+  const doc = view.state.doc;
+  const out = normalizeIndent(doc.toString(), fileIndentUnit(view.state)).split('\n');
+  if (out.length !== doc.lines) return;
+  const changes = [];
+  for (let i = 1; i <= doc.lines; i++) {
+    const line = doc.line(i);
+    const now = out[i - 1]!;
+    if (now === line.text) continue;
+    const a = /^[ \t]*/.exec(line.text)![0].length;
+    const b = /^[ \t]*/.exec(now)![0].length;
+    // Normalmente cambia solo la sangría; si no, la línea entera.
+    if (now.slice(b) === line.text.slice(a)) changes.push({ from: line.from, to: line.from + a, insert: now.slice(0, b) });
+    else changes.push({ from: line.from, to: line.to, insert: now });
+  }
+  if (changes.length) view.dispatch({ changes, userEvent: 'input.indent' });
+  view.focus();
+}
+indentWarnButton.addEventListener('click', convertIndent);
+
+// ------------------------------------------------------------------ nombres por ámbito (M57–M59)
+
+/** Contexto de nombres del texto, si el modelo está al día (`force`: sincroniza antes, para un comando). */
+function nameContext(force: boolean): NameContext | null {
+  if (force ? !modelForText() : sync.texto !== 'al-dia' || sync.textoAtrasado || sync.reparseoPendiente) return null;
+  return { text: view.state.doc.toString(), tree: syntaxTree(view.state), stmts: allStmts(model.body), info: scopes };
+}
+
+function warnStatus(text: string) {
+  status([{ text, cls: 'warn' }]);
+}
+
+/** F12 o Ctrl+clic (M57): a la definición del nombre en `pos`, en el texto y en el lienzo. */
+function goToDefinition(pos: number, fromCanvas = false): boolean {
+  const c = nameContext(true);
+  if (!c) {
+    warnStatus('Para ir a la definición, el programa no tiene que tener errores de sintaxis.');
+    return true;
+  }
+  const r = nameAt(c, pos);
+  if (!r) return false;
+  const d = definitionOf(c, r);
+  if (!d) {
+    warnStatus(`«${r.name}» no está definido en este programa${BUILTIN_NAMES.has(r.name) ? ': es parte de Python' : ''}.`);
+    return true;
+  }
+  view.dispatch({ selection: { anchor: d.at.from, head: d.at.to }, scrollIntoView: true });
+  const b = ws.getBlockById(d.stmt) as Blockly.BlockSvg | null;
+  if (b) {
+    ws.centerOnBlock(b.id, true);
+    if (fromCanvas) Blockly.getFocusManager().focusNode(b);
+  }
+  if (!fromCanvas) view.focus();
+  return true;
+}
+
+const BUILTIN_NAMES = new Set(
+  'print input int float str bool len range list dict set tuple abs min max sum round sorted reversed enumerate zip open type isinstance map filter any all chr ord divmod pow'.split(
+    ' ',
+  ),
+);
+
+/** F2 en el texto (M59): renombrar la variable del cursor en su ámbito. */
+function renameAtCursor(): boolean {
+  const c = nameContext(true);
+  const r = c && nameAt(c, view.state.selection.main.head);
+  if (!c || !r) return false;
+  const key = scopeKey(c, r);
+  if (key === null || key === FREE) {
+    warnStatus(`«${r.name}» no está definido en este programa: no hay nada que renombrar.`);
+    return true;
+  }
+  if (key.includes('@')) {
+    // Variable de una comprensión o una lambda: el modelo no la ve, se renombra en el texto.
+    const occ = occurrences(c, r);
+    void askText(`Renombrar «${r.name}»`, 'Nombre nuevo (solo en su ámbito):', r.name, badIdentifier).then((to) => {
+      if (!to || to === r.name || view.state.doc.toString() !== c.text) return;
+      view.dispatch({ changes: occ.map((o) => ({ from: o.from, to: o.to, insert: to })), userEvent: 'input.rename' });
+      view.focus();
+    });
+    return true;
+  }
+  void renameVariable(stmtAt(c.stmts, r.from)?.id ?? null, r.name).then(() => view.focus());
+  return true;
+}
+
+/** Refresca el resaltado de apariciones (después de una sincronización). */
+const refreshNames = StateEffect.define<null>();
+const occurrenceMark = Decoration.mark({ class: 'cm-name-occurrence' });
+/** Campos de nombres de los bloques (`NAME`, `CALLEE`, `T0`, `P0`, `N0`…). */
+const NAME_FIELD = /^(NAME|CALLEE|[TPN]\d+)$/;
+let markedFields: Blockly.Field[] = [];
+
+/** Marca en el lienzo los campos con el nombre `name` de las sentencias `stmtIds`. */
+function markBlockNames(name: string | null, stmtIds: Set<string>) {
+  for (const f of markedFields) f.getSvgRoot()?.classList.remove('hijitus-name-occurrence');
+  markedFields = [];
+  if (!name) return;
+  for (const id of stmtIds) {
+    const b = ws.getBlockById(id);
+    if (!b) continue;
+    // Solo los bloques de esa sentencia (sus expresiones), no los de su cuerpo.
+    for (const d of b.getDescendants(false)) {
+      if (stmtIdOf(d.id) !== id) continue;
+      for (const input of d.inputList)
+        for (const f of input.fieldRow)
+          if (f.name && NAME_FIELD.test(f.name) && f.getValue() === name) {
+            f.getSvgRoot()?.classList.add('hijitus-name-occurrence');
+            markedFields.push(f);
+          }
+    }
+  }
+}
+
+/**
+ * Apariciones del nombre del cursor en su ámbito (M58), en el texto y en los
+ * bloques. Reemplaza, para las variables, a `highlightSelectionMatches`, que
+ * marca el mismo texto en cualquier función.
+ */
+const scopedNames = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet = Decoration.none;
+    active = false;
+    update(u: ViewUpdate) {
+      if (u.docChanged) {
+        this.set(Decoration.none, false);
+        markBlockNames(null, new Set());
+        return;
+      }
+      if (u.selectionSet || u.transactions.some((tr) => tr.effects.some((e) => e.is(refreshNames)))) this.compute(u.view);
+    }
+    set(d: DecorationSet, active: boolean) {
+      this.decorations = d;
+      this.active = active;
+    }
+    compute(v: EditorView) {
+      const sel = v.state.selection;
+      const c = sel.ranges.length === 1 ? nameContext(false) : null;
+      const r = c && nameAt(c, sel.main.head);
+      // Con una selección, solo si es exactamente el nombre (un doble clic).
+      if (!c || !r || (!sel.main.empty && (sel.main.from !== r.from || sel.main.to !== r.to))) {
+        this.set(Decoration.none, false);
+        markBlockNames(null, new Set());
+        return;
+      }
+      const occ = occurrences(c, r);
+      this.set(Decoration.set(occ.map((o) => occurrenceMark.range(o.from, o.to))), !sel.main.empty);
+      const ids = new Set<string>();
+      for (const o of occ) {
+        const s = stmtAt(c.stmts, o.from);
+        if (s) ids.add(s.id);
+      }
+      markBlockNames(r.name, ids);
+    }
+  },
+  {
+    decorations: (p) => p.decorations,
+    // Con un nombre seleccionado, el resaltado de `highlightSelectionMatches` no se muestra.
+    provide: (plugin) => EditorView.editorAttributes.of((v) => (v.plugin(plugin)?.active ? { class: 'cm-scoped-names' } : null)),
+  },
+);
+
+const textCommands: Extension = [
+  Prec.highest(
+    keymap.of([
+      { key: 'Alt-ArrowUp', run: stmtCommand((t, m, p) => moveStmt(t, m, p, -1), 'move.line') },
+      { key: 'Alt-ArrowDown', run: stmtCommand((t, m, p) => moveStmt(t, m, p, 1), 'move.line') },
+      { key: 'Shift-Alt-ArrowDown', run: stmtCommand(duplicateStmt, 'input.copyline') },
+      { key: 'Tab', run: holeCommand(1) },
+      { key: 'Shift-Tab', run: holeCommand(-1) },
+      { key: 'F12', run: (v) => goToDefinition(v.state.selection.main.head) },
+      { key: 'F2', run: renameAtCursor },
+    ]),
+  ),
+  Prec.highest(
+    EditorView.domEventHandlers({
+      keydown(e) {
+        // Ctrl+Shift+/ por la tecla física (antes que el keymap, que lo tomaría como Ctrl+/,
+        // comentar). En los teclados en español `/` es Shift+7: ahí Ctrl+Shift+7 sigue siendo
+        // comentar, y el borrador es Ctrl+Alt+D (sin AltGr).
+        const slash = (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'Slash';
+        const altD = e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyD';
+        if (!slash && !altD) return false;
+        e.preventDefault();
+        return draftCommand();
+      },
+      paste: pasteReindented,
+      mousedown(e, v) {
+        // Ctrl+clic (Cmd+clic) sobre un nombre: a su definición (M57). En otro lado, el cursor múltiple de siempre.
+        if (e.button !== 0 || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
+        const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+        if (pos === null || !goToDefinition(pos)) return false;
+        e.preventDefault();
+        return true;
+      },
+    }),
+  ),
+];
+
 /** Extensiones del editor: cada archivo tiene su `EditorState`, con las mismas. */
 function editorExtensions(): Extension[] {
   return [
+    textCommands,
+    indentGuides,
+    scopedNames,
     breakpointGutter,
     basicSetup,
     python(),
@@ -402,6 +747,12 @@ let textMarked: Blockly.BlockSvg | null = null;
 ws.addChangeListener((e: Blockly.Events.Abstract) => {
   if (sync.aplicando) return;
   if (e.type === Blockly.Events.BLOCK_MOVE) scheduleLayoutSave();
+  if (e.type === Blockly.Events.BLOCK_CHANGE && (e as Blockly.Events.BlockChange).element === 'collapsed') {
+    // Colapsar no cambia el código: no hay nada que sincronizar hacia el texto, salvo el plegado.
+    const c = e as Blockly.Events.BlockChange;
+    if (c.blockId) foldFromBlock(c.blockId, !!c.newValue);
+    return;
+  }
   if (e.type === Blockly.Events.SELECTED) {
     const id = (e as Blockly.Events.Selected).newElementId ?? null;
     // Una selección hecha en el lienzo (mouse o teclado) reemplaza la marcada desde el texto.
@@ -499,6 +850,8 @@ function syncTextToBlocks() {
   } finally {
     sync.textoTermina(r);
   }
+  refreshIndentWarn();
+  queueMicrotask(() => view.dispatch({ effects: refreshNames.of(null) }));
 }
 
 /** Una sincronización texto → bloques; devuelve cómo terminó. */
@@ -538,6 +891,8 @@ function textToBlocks(): TextoResultado {
   parsed = lap(P, 'indexParsed', () => indexParsed(model));
   scopes = lap(P, 'scopes', () => analyzeScopes(model, opaqueBindings));
   lap(P, 'render', () => render());
+  // Lo que el redibujo recreó vuelve a estar colapsado si su sentencia sigue plegada.
+  if (collapsedIds.size || foldedRanges(view.state).size) applyFoldsToBlocks(true);
   if (flashPending) {
     flashPending = false;
     // Si no se reutilizó nada, es un programa nuevo (un enlace, otro archivo): no destella todo.
@@ -707,7 +1062,7 @@ function blocksToText(override?: Module) {
   // navegador pinte la transacción (§6.1); si antes llega otra sincronización,
   // la completa primero (flushReparse), así nunca se imprime con rangos viejos.
   const trustedNow = override ? new Set<string>() : trusted;
-  sync.diferirReparseo(() => reparseAfterBlocks(next, wsModel, trustedNow, t0));
+  sync.diferirReparseo(() => reparseAfterBlocks(next, wsModel, trustedNow, t0, !!override));
   requestAnimationFrame(() => setTimeout(flushReparse, 0));
 }
 
@@ -731,12 +1086,13 @@ function flushReparse() {
   sync.completarReparseo();
 }
 
-function reparseAfterBlocks(next: string, wsModel: Module, trustedNow: Set<string>, t0: number) {
+/** `changedModel`: `wsModel` no es el del lienzo sino uno modificado (renombrar), así que el lienzo se redibuja. */
+function reparseAfterBlocks(next: string, wsModel: Module, trustedNow: Set<string>, t0: number, changedModel = false) {
   const P = profile.blocks;
   const tree = lap(P, 'parse', () => parser.parseIncremental(next));
   const r = lap(P, 'B', () => toBlocks(tree, next, newId, snippet, stmtCache));
   lap(P, 'reconcile', () => reconcile(wsModel, r.module));
-  const sameShape = lap(P, 'sameShape', () => sameShapeAs(r.module, wsModel, trustedNow));
+  const sameShape = !changedModel && lap(P, 'sameShape', () => sameShapeAs(r.module, wsModel, trustedNow));
   model = r.module;
   parsed = lap(P, 'indexParsed', () => indexParsed(model));
   scopes = lap(P, 'scopes', () => analyzeScopes(model, opaqueBindings));
@@ -774,6 +1130,84 @@ function strip(m: Module): unknown {
 // ------------------------------------------------------------------ variables y alcance (SPEC §1.5)
 
 /** Cambia el lienzo desde la sincronización: sin eventos de Blockly ni sincronización inversa. */
+// ------------------------------------------------------------------ plegado ⇄ colapsado (M56)
+
+/** Un plegado hecho desde el lienzo: el oyente del texto no lo devuelve. */
+const foldFromBlocks = Annotation.define<boolean>();
+/** Bloques colapsados por un plegado del texto (o que plegaron el texto al colapsarse). */
+let collapsedIds = new Set<string>();
+
+/** Líneas de la cabecera de una sentencia compuesta: de la primera (con sus decoradores) a la anterior a su cuerpo. */
+function headerLines(s: Stmt): [number, number] | null {
+  const first = childBodies(s)[0]?.[0];
+  if (!s.range || !first?.range) return null;
+  const doc = view.state.doc;
+  const a = doc.lineAt(s.range.from).number;
+  const b = doc.lineAt(first.range.from).number - 1;
+  return b >= a ? [a, b] : null;
+}
+
+/** El rango que CodeMirror plegaría para la sentencia `s` (el de su cabecera). */
+function foldRangeOf(s: Stmt): { from: number; to: number } | null {
+  const h = headerLines(s);
+  if (!h) return null;
+  for (let n = h[0]; n <= h[1]; n++) {
+    const line = view.state.doc.line(n);
+    const r = foldable(view.state, line.from, line.to);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** Colapsa en el lienzo las sentencias plegadas en el texto, y expande las que se desplegaron. */
+function applyFoldsToBlocks(afterRender = false) {
+  // Con el texto adelantado al modelo, lo hace el próximo redibujo.
+  if (!afterRender && (sync.texto !== 'al-dia' || sync.textoAtrasado)) return;
+  const want = new Set<string>();
+  const folded = foldedRanges(view.state);
+  if (folded.size || collapsedIds.size) {
+    const byLine = new Map<number, Stmt>();
+    if (folded.size)
+      for (const s of allStmts(model.body)) {
+        const h = headerLines(s);
+        // En preorden, la sentencia más interna pisa a la que la contiene.
+        if (h) for (let n = h[0]; n <= h[1]; n++) byLine.set(n, s);
+      }
+    folded.between(0, view.state.doc.length, (from) => {
+      const s = byLine.get(view.state.doc.lineAt(from).number);
+      if (s) want.add(s.id);
+    });
+  }
+  withoutSync(() => {
+    for (const id of new Set([...collapsedIds, ...want])) {
+      const b = ws.getBlockById(id);
+      if (b && b.isCollapsed() !== want.has(id)) b.setCollapsed(want.has(id));
+    }
+  });
+  collapsedIds = want;
+}
+
+/** Colapsar o expandir un bloque pliega o despliega su sentencia en el texto. */
+function foldFromBlock(id: string, on: boolean) {
+  if (!modelForText()) return;
+  const s = parsed.get(stmtIdOf(id));
+  // Solo los bloques de sentencias (no los de expresiones, `<id>~…`).
+  if (!s || s.id !== id) return;
+  const r = foldRangeOf(s);
+  if (!r) return;
+  const effects: StateEffect<unknown>[] = [];
+  let already = false;
+  foldedRanges(view.state).between(r.from, r.from, (from, to) => {
+    if (from !== r.from) return;
+    already = true;
+    if (!on) effects.push(unfoldEffect.of({ from, to }));
+  });
+  if (on && !already) effects.push(foldEffect.of(r));
+  if (on) collapsedIds.add(id);
+  else collapsedIds.delete(id);
+  if (effects.length) view.dispatch({ effects, annotations: foldFromBlocks.of(true) });
+}
+
 function withoutSync(f: () => void) {
   sync.aplicar(() => {
     Blockly.Events.disable();
@@ -818,18 +1252,33 @@ setNameServices({
     return id ? visibleNames(scopes, id) : [...(scopes.names.get(MODULE_SCOPE) ?? [])].sort();
   },
   rename(b, from) {
-    const to = window.prompt(`Nuevo nombre para «${from}» (solo en su ámbito):`, from)?.trim();
-    if (!to || to === from || !/^[A-Za-z_\u00C0-\uFFFF][\w\u00C0-\uFFFF]*$/.test(to)) return;
-    flushReparse();
-    sync.pilas.todas(); // renameInScope modifica el modelo: nada de pilas en caché
-    const wsModel = attachRanges(workspaceModel(), parsed);
-    const info = analyzeScopes(wsModel, opaqueBindings);
-    const at = knownStmt(b);
-    const scope = (at && bindingScope(info, at, from)) ?? MODULE_SCOPE;
-    renameInScope(wsModel, info, scope, from, to);
-    syncBlocksToText(wsModel);
+    void renameVariable(knownStmt(b), from);
   },
 });
+
+/**
+ * Renombrar `from` en su ámbito visto desde la sentencia `at` (§1.5), desde el
+ * menú de un bloque o con F2 en el texto (M59). Pide el nombre nuevo y, si
+ * choca con otro nombre visible, confirmación. Un solo paso de deshacer.
+ */
+async function renameVariable(at: string | null, from: string): Promise<boolean> {
+  const to = await askText(`Renombrar «${from}»`, 'Nombre nuevo (solo en su ámbito):', from, (v) => badIdentifier(v));
+  if (!to || to === from) return false;
+  const visible = at ? visibleNames(scopes, at) : [...(scopes.names.get(MODULE_SCOPE) ?? [])];
+  if (visible.includes(to)) {
+    const p = document.createElement('p');
+    p.textContent = `Ya hay un «${to}» visible desde acá. Si seguís, las dos variables pasan a ser la misma y el programa puede cambiar lo que hace.`;
+    if (!(await ask(`«${to}» ya existe`, [p], 'Renombrar igual'))) return false;
+  }
+  flushReparse();
+  sync.pilas.todas(); // renameInScope modifica el modelo: nada de pilas en caché
+  const wsModel = attachRanges(workspaceModel(), parsed);
+  const info = analyzeScopes(wsModel, opaqueBindings);
+  const scope = (at && bindingScope(info, at, from)) ?? MODULE_SCOPE;
+  renameInScope(wsModel, info, scope, from, to);
+  syncBlocksToText(wsModel);
+  return true;
+}
 
 // ------------------------------------------------------------------ breakpoints desde los bloques (SPEC §4.4)
 
@@ -881,8 +1330,13 @@ function stmtIdOf(blockId: string): string {
 
 function selectTextOf(blockId: string | null) {
   if (!blockId || selecting) return;
+  // Con el texto adelantado al modelo (una edición o un deshacer todavía sin
+  // sincronizar), los rangos son de otro texto y pueden quedar afuera. No se
+  // sincroniza acá: esto corre dentro de un evento de Blockly, y redibujar en
+  // medio de una operación del lienzo lo deja inconsistente.
+  if (sync.textoAtrasado || sync.reparseoPendiente) return;
   const s = parsed.get(stmtIdOf(blockId));
-  if (!s?.range) return;
+  if (!s?.range || s.range.to > view.state.doc.length) return;
   selecting = true;
   view.dispatch({ selection: { anchor: s.range.from, head: s.range.to }, scrollIntoView: true });
   selecting = false;
@@ -925,6 +1379,104 @@ function toggleTextBlocks() {
     fm.focusNode(b);
   } else fm.focusTree(ws);
 }
+
+/**
+ * Huecos del lienzo (M54): entradas de valor vacías y nombres `___` de los
+ * bloques habilitados, en orden de lectura. Son los que el texto emite como `___`.
+ */
+function canvasHoles(): { node: Blockly.IFocusableNode; block: number }[] {
+  const out: { node: Blockly.IFocusableNode; block: number }[] = [];
+  let k = 0;
+  for (const top of ws.getTopBlocks(true)) {
+    for (const b of top.getDescendants(true)) {
+      k++;
+      if (!b.isEnabled() || b.getInheritedDisabled() || b.isInsertionMarker()) continue;
+      for (const input of b.inputList) {
+        // Solo los campos de nombres (`NAME`, `T0`…): un string que dice "___" no es un hueco.
+        for (const f of input.fieldRow) if (f.getValue() === HOLE && /^(NAME|T\d+)$/.test(f.name ?? '')) out.push({ node: f, block: k });
+        if (input.type === Blockly.inputs.inputTypes.VALUE && input.connection && !input.connection.targetBlock())
+          out.push({ node: input.connection as Blockly.RenderedConnection, block: k });
+      }
+    }
+  }
+  return out;
+}
+
+/** Orden de lectura del bloque que tiene el foco (el dueño, si es un campo o una conexión). */
+function focusedOrder(node: Blockly.IFocusableNode | null): number {
+  const owner =
+    node instanceof Blockly.BlockSvg
+      ? node
+      : node instanceof Blockly.Field || node instanceof Blockly.RenderedConnection
+        ? (node.getSourceBlock() as Blockly.BlockSvg | null)
+        : null;
+  if (!owner) return 0;
+  let k = 0;
+  for (const top of ws.getTopBlocks(true)) for (const b of top.getDescendants(true)) if ((k++, b === owner)) return k;
+  return 0;
+}
+
+// Tab / Shift+Tab en el lienzo (M54): el hueco siguiente o anterior. Sin huecos, Tab sale del lienzo, como siempre.
+for (const back of [false, true]) {
+  const { TAB, SHIFT } = Blockly.utils.KeyCodes;
+  Blockly.ShortcutRegistry.registry.register({
+    name: back ? 'hijitus-hueco-anterior' : 'hijitus-hueco-siguiente',
+    preconditionFn: (w) => !w.isReadOnly() && !w.isFlyout,
+    callback: (_w, e) => {
+      const holes = canvasHoles();
+      if (!holes.length) return false;
+      const fm = Blockly.getFocusManager();
+      const cur = fm.getFocusedNode();
+      // Por el elemento: el nodo con el foco no siempre es el mismo objeto que `input.connection`.
+      const curEl = cur?.getFocusableElement();
+      const i = curEl ? holes.findIndex((h) => h.node.getFocusableElement() === curEl) : -1;
+      let next;
+      if (i >= 0) next = holes[(i + (back ? -1 : 1) + holes.length) % holes.length]!;
+      else {
+        const at = focusedOrder(cur);
+        next = back ? ([...holes].reverse().find((h) => h.block <= at) ?? holes[holes.length - 1]!) : (holes.find((h) => h.block >= at) ?? holes[0]!);
+      }
+      e.preventDefault();
+      fm.focusNode(next.node);
+      // Blockly trae el bloque al frente en el cuadro siguiente moviendo su SVG, y el
+      // elemento movido pierde el foco: con Tab apretado seguido, el foco se iba a <body>.
+      const el = next.node.getFocusableElement();
+      // Este cuadro se pide después que el de Blockly, así que corre después.
+      requestAnimationFrame(() => {
+        if (document.activeElement !== el && el.isConnected && fm.getFocusedNode() === next.node) el.focus();
+      });
+      return true;
+    },
+    keyCodes: [back ? Blockly.ShortcutRegistry.registry.createSerializedKey(TAB, [SHIFT]) : TAB],
+  });
+}
+
+// F12 en el lienzo (M57): sobre un campo con un nombre (o un bloque de variable), a su definición.
+Blockly.ShortcutRegistry.registry.register({
+  name: 'hijitus-definicion',
+  preconditionFn: (w) => !w.isFlyout,
+  callback: () => {
+    const n = Blockly.getFocusManager().getFocusedNode();
+    let field: Blockly.Field | null = n instanceof Blockly.Field ? n : null;
+    if (n instanceof Blockly.BlockSvg && n.type === 'py_name') field = n.getField('NAME');
+    if (!field?.name || !NAME_FIELD.test(field.name)) return false;
+    const name = String(field.getValue());
+    const s = parsed.get(stmtIdOf(field.getSourceBlock()!.id));
+    if (!s?.range || sync.texto !== 'al-dia') return false;
+    // La aparición de ese nombre en el texto de la sentencia.
+    let pos = -1;
+    syntaxTree(view.state).iterate({
+      from: s.range.from,
+      to: s.range.to,
+      enter: (x) => {
+        if (pos < 0 && x.name === 'VariableName' && view.state.sliceDoc(x.from, x.to) === name) pos = x.from;
+        return pos < 0;
+      },
+    });
+    return pos >= 0 && goToDefinition(pos, true);
+  },
+  keyCodes: [Blockly.utils.KeyCodes.F12],
+});
 
 function showSelected(b: Blockly.BlockSvg | null) {
   if (textMarked === b) return;
@@ -2321,6 +2873,12 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl+Alt+RePág / AvPág', 'Archivo anterior / siguiente'],
   ['F2 / Supr (en una pestaña)', 'Renombrar / eliminar el archivo'],
   ['Shift+Alt+F', 'Formatear'],
+  ['Ctrl+Shift+/ o Ctrl+Alt+D', 'Convertir las sentencias seleccionadas en borrador, o volver a código'],
+  ['Alt+↑ / Alt+↓', 'Mover la línea; en la cabecera de un if, for, while, def o try, la sentencia entera'],
+  ['Alt+Shift+↓', 'Duplicar la línea; en una cabecera, la sentencia entera'],
+  ['F12 o Ctrl+clic', 'Ir a la definición del nombre (en el texto y en los bloques)'],
+  ['F2', 'En el texto, renombrar la variable del cursor en su ámbito'],
+  ['Tab / Shift+Tab', 'Ir al hueco ___ siguiente / anterior (en el texto y en los bloques). Con huecos, Tab no sale del editor: Ctrl+Alt+B pasa al lienzo'],
   ['Ctrl+`', 'Ir a la terminal'],
   ['Ctrl+Alt+B', 'Pasar del texto al bloque de la línea, y del bloque a su línea'],
   ['Flechas (en los bloques)', 'Recorrer los bloques y sus partes'],
@@ -2374,6 +2932,15 @@ const menus: Menu[] = [
       { label: 'Rehacer', shortcut: 'Ctrl+Y', ...viaButton(redoButton) },
       'sep',
       { label: 'Formatear', shortcut: 'Shift+Alt+F', ...viaButton(formatButton) },
+      'sep',
+      {
+        label: 'Convertir en borrador o volver',
+        shortcut: 'Ctrl+Shift+/',
+        action: () => {
+          view.focus();
+          draftCommand();
+        },
+      },
     ],
   },
   {
@@ -3141,6 +3708,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     isExternal: () => external,
     setTheme: (t: Theme) => applyTheme(t),
     setBreakpoint: (line: number, on = true) => setBreakpoint(view, line, on),
+    breakpoints: () => breakpointLines(view.state),
     blocksStale: () => sync.texto === 'grande',
     syncState: () => ({ texto: sync.texto, bloques: sync.bloques, reparseo: sync.reparseoPendiente }),
     profile: () => JSON.parse(JSON.stringify(profile)),

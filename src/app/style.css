@@ -15,6 +15,8 @@
   --badge-border: #f0d58a;
   --breakpoint: #d32f2f;
   --destello: #f9a825;
+  --indent-guide: rgba(29, 36, 48, 0.16);
+  --name-occurrence: rgba(249, 168, 37, 0.28);
   --go: #1a7f37;
   --step: #1a5aa8;
 }
@@ -27,6 +29,8 @@
   --muted: #a9b2bf;
   --border: #343b46;
   --error: #ff8a80;
+  --indent-guide: rgba(230, 233, 238, 0.16);
+  --name-occurrence: rgba(249, 168, 37, 0.22);
   --warn: #ffcc80;
   --panel: #1d2127;
   --button: #262b33;
@@ -871,6 +875,25 @@ footer .error {
 footer .warn {
   color: var(--warn);
 }
+/* Guías de sangría (M55): una raya cada `--indent-cols` columnas en la sangría de cada línea. */
+.cm-indent-guides {
+  background-image: linear-gradient(to right, var(--indent-guide) 1px, transparent 1px);
+  background-size: calc(var(--indent-cols, 4) * 1ch) 100%;
+  background-repeat: repeat-x;
+}
+#indent-warn[hidden] {
+  display: none;
+}
+#indent-warn button {
+  font: inherit;
+  padding: 0 0.6rem;
+  margin-left: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
 .cm-sync-error {
   background: rgba(179, 38, 30, 0.12);
 }
@@ -878,6 +901,23 @@ footer .warn {
   background: rgba(138, 90, 0, 0.12);
 }
 /* `___` escrito a mano (§2.5). */
+/* Apariciones del nombre del cursor en su ámbito (M58), en el texto y en los bloques. */
+.cm-name-occurrence {
+  background: var(--name-occurrence);
+  border-radius: 2px;
+}
+.cm-scoped-names .cm-selectionMatch {
+  background: none;
+}
+.hijitus-name-occurrence > rect,
+.hijitus-name-occurrence > .blocklyFieldRect {
+  stroke: var(--destello);
+  stroke-width: 2px;
+}
+.hijitus-name-occurrence > text,
+.hijitus-name-occurrence .blocklyText {
+  text-decoration: underline;
+}
 .cm-reserved {
   text-decoration: underline wavy var(--warn);
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generate } from '../src/sync/generate.js';
 import type { Module, Stmt } from '../src/sync/model.js';
 import { walkStmts } from '../src/sync/model.js';
-import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames } from '../src/sync/scope.js';
+import { analyzeScopes, bindingScope, definitionSite, MODULE_SCOPE, renameInScope, treeBindings, visibleNames } from '../src/sync/scope.js';
 import { blocksOf, getParser } from './helpers.js';
 
 const find = (m: Module, pred: (s: Stmt) => boolean) => [...walkStmts(m.body)].map((x) => x.stmt).find(pred)!;
@@ -53,6 +53,30 @@ describe('modelo de variables y alcance (SPEC §1.5)', () => {
     expect(visibleNames(info, first.id)).not.toContain('valores');
     expect(bindingScope(info, ret.id, 'total')).toBe(find(m, (s) => s.kind === 'def' && s.name === 'suma').id);
     expect(bindingScope(info, ret.id, 'extra')).toBe(MODULE_SCOPE);
+  });
+
+  it('ir a la definición: la primera asignación del ámbito más interno, o el def de un parámetro (M57)', async () => {
+    const m = await blocksOf(SRC);
+    const info = analyzeScopes(m, await opaqueBindings());
+    const suma = find(m, (s) => s.kind === 'def' && s.name === 'suma');
+    const localTotal = find(m, (s) => s.kind === 'assign' && info.scopeOf.get(s.id) === suma.id);
+    const ret = find(m, (s) => s.kind === 'return' && s.value?.kind === 'binop');
+    const aug = find(m, (s) => s.kind === 'aug_assign');
+    const last = m.body[m.body.length - 1]!;
+    // Un nombre local va a su asignación local, no a la global del mismo nombre.
+    expect(definitionSite(info, aug.id, 'total')).toBe(localTotal.id);
+    expect(definitionSite(info, ret.id, 'total')).toBe(localTotal.id);
+    expect(definitionSite(info, m.body[0]!.id, 'total')).toBe(m.body[0]!.id);
+    // Un parámetro va al def; una función, a su def; el nombre de una excepción, a su try.
+    expect(definitionSite(info, aug.id, 'valores')).toBe(suma.id);
+    expect(definitionSite(info, last.id, 'suma')).toBe(suma.id);
+    const tryStmt = find(m, (s) => s.kind === 'try');
+    expect(definitionSite(info, ret.id, 'e')).toBe(tryStmt.id);
+    // Adentro del try, la asignación (y no el try entero).
+    expect(definitionSite(info, ret.id, 'extra')).toBe(find(m, (s) => s.kind === 'assign' && s.targets[0]?.kind === 'name' && s.targets[0].name === 'extra').id);
+    // Sin definición en el programa.
+    expect(definitionSite(info, last.id, 'print')).toBeNull();
+    expect(definitionSite(info, last.id, 'valores')).toBeNull();
   });
 
   it('avisa cuando una función asigna un nombre que también es global', async () => {

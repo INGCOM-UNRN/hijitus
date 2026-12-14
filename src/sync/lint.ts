@@ -19,7 +19,7 @@ export interface SyntaxIssue {
   message: string;
 }
 
-interface LogicalLine {
+export interface LogicalLine {
   /** Índice del primer carácter de la línea física donde empieza. */
   start: number;
   /** Fin de la primera línea física (para el rango del error). */
@@ -27,10 +27,12 @@ interface LogicalLine {
   indent: string;
   /** ¿Termina en `:` fuera de paréntesis, strings y comentarios? */
   opensBlock: boolean;
+  /** Índice del salto de línea que la termina (o el largo del texto). */
+  end: number;
 }
 
 /** Líneas lógicas no vacías (ni solo comentario), como las ve el tokenizador. */
-function logicalLines(text: string): LogicalLine[] {
+export function logicalLines(text: string): LogicalLine[] {
   const out: LogicalLine[] = [];
   let i = 0;
   const n = text.length;
@@ -83,14 +85,14 @@ function logicalLines(text: string): LogicalLine[] {
       if (ch !== ' ' && ch !== '\t' && ch !== '\r') last = ch;
     }
     if (firstLineEnd < 0) firstLineEnd = Math.min(i, n);
-    out.push({ start: lineStart, firstLineEnd, indent, opensBlock: last === ':' && depth === 0 });
+    out.push({ start: lineStart, firstLineEnd, indent, opensBlock: last === ':' && depth === 0, end: Math.min(i, n) });
     i++;
   }
   return out;
 }
 
 /** Columna con tabs a múltiplos de `size`, como el tokenizador de CPython. */
-function col(indent: string, size: number): number {
+export function col(indent: string, size: number): number {
   let c = 0;
   for (const ch of indent) c = ch === '\t' ? (Math.floor(c / size) + 1) * size : c + 1;
   return c;
