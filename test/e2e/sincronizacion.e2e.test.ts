@@ -267,6 +267,22 @@ describe('regresiones encontradas por las ediciones aleatorias', () => {
     return o;
   };
 
+  it('intercambiar dos sentencias de un cuerpo conserva los dos bloques y no cuelga el lienzo', async () => {
+    // Con los IDs conservados (M52), la cola vieja de la segunda contiene a la
+    // primera: el redibujo cerraba un ciclo y Blockly quedaba en un bucle.
+    await setDoc('if True:\n    if 1:\n        pass\n    while 0:\n        pass\nprint(2)\n');
+    await settle(600);
+    const ids = async () => (await observe()).ids;
+    const before = await ids();
+    await setDoc('if True:\n    while 0:\n        pass\n    if 1:\n        pass\nprint(2)\n');
+    await settle(450);
+    await snapshotOk();
+    expect([...(await ids())].sort()).toEqual([...before].sort());
+    await page.evaluate(() => (window as any).__hijitus.history.undo());
+    await settle(450);
+    await snapshotOk();
+  });
+
   it('duplicar un for, cambiar la copia y deshacer: el cuerpo del original queda con los IDs del modelo', async () => {
     const src = 'for _ in range(5):\n    print(1)\n    print(2)\nprint("fin")\n';
     await setDoc(src);

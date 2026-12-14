@@ -168,6 +168,10 @@ export class IncrementalRenderer {
       const cur = blocks[i]!;
       if (prev.getNextBlock() === cur) continue;
       prev.getNextBlock()?.unplug(false);
+      // Dos hermanas intercambiadas (sus IDs se conservan, M52): `prev` cuelga de
+      // la cola vieja de `cur`, que `unplug(false)` se llevaría con `cur`, y el
+      // enganche cerraría un ciclo. Esa cola se corta antes.
+      if (hangsFrom(prev, cur)) cur.getNextBlock()?.unplug(false);
       if (cur.getParent()) cur.unplug(false);
       prev.nextConnection!.connect(cur.previousConnection!);
     }
@@ -296,4 +300,10 @@ export class IncrementalRenderer {
     this.touched.add(b);
     return b;
   }
+}
+
+/** ¿`b` está debajo de `top` (en su cola o en sus cuerpos)? */
+function hangsFrom(b: Blockly.Block, top: Blockly.Block): boolean {
+  for (let x = b.getParent(); x; x = x.getParent()) if (x === top) return true;
+  return false;
 }

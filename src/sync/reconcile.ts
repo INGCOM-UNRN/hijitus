@@ -10,10 +10,13 @@
  *    idénticas se desambiguan por orden relativo (la LCS lo hace sola).
  * 3. En cada hueco entre pares emparejados, las sentencias restantes del mismo
  *    tipo se emparejan en orden: es el caso "edité esta sentencia".
+ * 4. Lo que quedó sin par se empareja fuera de su hueco (`pairOutsideGaps`):
+ *    misma clave exacta en otro lugar (una sentencia movida, M52) y un
+ *    borrador con la sentencia que contiene (convertir en borrador y volver, M51).
  */
 import { genHeader } from './generate.js';
 import type { Module, Stmt } from './model.js';
-import { allStmts, deriveDraftIds } from './model.js';
+import { allStmts, childBodies, deriveDraftIds } from './model.js';
 
 /** FNV-1a de 32 bits; suficiente para claves de comparación. */
 function hash(s: string): string {
@@ -105,6 +108,7 @@ export function reconcile(prev: Module, next: Module): Set<string> {
     pj = j + 1;
   }
   fillGap(a.length, b.length);
+  pairOutsideGaps(prev, next, a, b, ka, kb, assigned, dirty);
   const changed = new Set<string>();
   b.forEach((s, j) => {
     const i = assigned.get(j);
@@ -113,4 +117,86 @@ export function reconcile(prev: Module, next: Module): Set<string> {
   });
   for (const s of b) if (s.kind === 'draft') deriveDraftIds(s);
   return changed;
+}
+
+/** Clave de la primera sentencia de un borrador (lo que era antes de ser borrador). */
+function draftHead(s: Stmt): string | null {
+  return s.kind === 'draft' && s.value === null && s.body[0] ? stmtKey(s.body[0]) : null;
+}
+
+/**
+ * Empareja lo que quedó libre después de los huecos:
+ * - la misma clave en otro lugar: una sentencia movida conserva su ID (y con
+ *   él sus breakpoints y su lugar en el lienzo), aunque la LCS haya elegido
+ *   la otra mitad del intercambio;
+ * - un borrador con la sentencia que tenía adentro, en los dos sentidos: el
+ *   bloque deshabilitado es el mismo que estaba habilitado.
+ */
+function pairOutsideGaps(
+  prev: Module,
+  next: Module,
+  a: Stmt[],
+  b: Stmt[],
+  ka: string[],
+  kb: string[],
+  assigned: Map<number, number>,
+  dirty: Set<number>,
+) {
+  const used = new Set(assigned.values());
+  const pa = parents(prev);
+  const pb = parents(next);
+  const isAncestor = (par: number[], anc: number, x: number) => {
+    for (let p = par[x]!; p >= 0; p = par[p]!) if (p === anc) return true;
+    return false;
+  };
+  // Fuera de orden, un par puede invertir el anidamiento (el `if` de adentro
+  // con el ID del de afuera) y el lienzo colgaría un bloque de su propio
+  // descendiente: esos pares no se hacen.
+  const keepsNesting = (j: number, i: number) => {
+    for (let p = pb[j]!; p >= 0; p = pb[p]!) {
+      const q = assigned.get(p);
+      if (q !== undefined && (q === i || isAncestor(pa, i, q))) return false;
+    }
+    for (const [jj, ii] of assigned) if (isAncestor(pb, j, jj) && (ii === i || isAncestor(pa, ii, i))) return false;
+    return true;
+  };
+  const free = new Map<string, number[]>();
+  a.forEach((_, i) => {
+    if (used.has(i)) return;
+    const k = ka[i]!;
+    (free.get(k) ?? free.set(k, []).get(k)!).push(i);
+  });
+  const take = (j: number, i: number) => {
+    assigned.set(j, i);
+    used.add(i);
+    dirty.add(j);
+  };
+  b.forEach((_, j) => {
+    if (assigned.has(j)) return;
+    const i = free.get(kb[j]!)?.find((x) => !used.has(x) && keepsNesting(j, x));
+    if (i !== undefined) take(j, i);
+  });
+  b.forEach((s, j) => {
+    if (assigned.has(j)) return;
+    const head = draftHead(s);
+    const i = a.findIndex(
+      (x, k) => !used.has(k) && (head !== null ? x.kind !== 'draft' && ka[k] === head : draftHead(x) === kb[j]) && keepsNesting(j, k),
+    );
+    if (i >= 0) take(j, i);
+  });
+}
+
+/** Índice del padre de cada sentencia de `flatten(m)` (-1 en el nivel de arriba), en el mismo orden. */
+function parents(m: Module): number[] {
+  const out: number[] = [];
+  const visit = (body: Stmt[], parent: number) => {
+    for (const s of body) {
+      const k = out.length;
+      out.push(parent);
+      if (s.kind === 'if' || s.kind === 'try' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def')
+        for (const c of childBodies(s)) visit(c, k);
+    }
+  };
+  visit(m.body, -1);
+  return out;
 }

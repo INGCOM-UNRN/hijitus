@@ -91,6 +91,48 @@ describe('reconciliación con IDs estables (SPEC §2.4)', () => {
     expect(b.body.map((s) => s.id)).toEqual([a.body[0]!.id, a.body[1]!.id]);
   });
 
+  it('intercambiar dos sentencias conserva los IDs de las dos, aunque la LCS elija una (M52)', async () => {
+    const a = await parse('def f():\n    return 1\n\nfor i in range(3):\n    print(i)\n    print(i * 2)\n', 'a');
+    const b = await parse('for i in range(3):\n    print(i)\n    print(i * 2)\n\ndef f():\n    return 1\n', 'b');
+    reconcile(a, b);
+    const ids = (m: Module) => new Map(stmts(m).map((s) => [s.kind + ':' + JSON.stringify(s).slice(0, 60).replace(/"id":"[^"]*"/, ''), s.id]));
+    expect(ids(b)).toEqual(ids(a));
+    expect(stmts(b).some((s) => s.id.startsWith('b'))).toBe(false);
+  });
+
+  it('una sentencia que pasa a borrador conserva su ID, y al volver también (M51)', async () => {
+    const p = await getParser();
+    const parseD = (src: string, prefix: string) => toBlocks(p.parse(src), src, defaultIdGen(prefix), (c) => p.parse(c)).module;
+    const a = parseD('x = 1\nif x:\n    print(x)\ny = 2\n', 'a');
+    const b = parseD('x = 1\n# [borrador] if x:\n# [borrador]     print(x)\ny = 2\n', 'b');
+    reconcile(a, b);
+    const ifId = a.body[1]!.id;
+    const d = b.body[1]!;
+    expect(d.kind).toBe('draft');
+    expect(d.id).toBe(ifId);
+    if (d.kind !== 'draft') throw new Error();
+    expect(d.body[0]!.id).toBe(ifId); // el bloque deshabilitado es el mismo
+    const c = parseD('x = 1\nif x:\n    print(x)\ny = 2\n', 'c');
+    reconcile(b, c);
+    expect(c.body[1]!.id).toBe(ifId);
+    expect(c.body.map((s) => s.id)).toEqual(a.body.map((s) => s.id));
+  });
+
+  it('emparejar fuera de los huecos nunca invierte el anidamiento (el lienzo colgaría un bloque de sí mismo)', async () => {
+    const p = await getParser();
+    const parseD = (src: string, prefix: string) => toBlocks(p.parse(src), src, defaultIdGen(prefix), (c) => p.parse(c)).module;
+    const a = parseD('if a:\n    if b:\n        x = 1\n', 'a');
+    const b = parseD('if b:\n    if a:\n        x = 1\n', 'b');
+    reconcile(a, b);
+    const outerA = a.body[0]!;
+    const innerA = outerA.kind === 'if' ? outerA.clauses[0]!.body[0]! : null;
+    const outerB = b.body[0]!;
+    const innerB = outerB.kind === 'if' ? outerB.clauses[0]!.body[0]! : null;
+    // Si el de afuera de antes queda adentro, el de adentro de antes no puede quedar afuera.
+    expect(innerB!.id === outerA.id && outerB.id === innerA!.id).toBe(false);
+    expect(new Set([outerB.id, innerB!.id]).size).toBe(2);
+  });
+
   it('mover una sentencia dentro de un bloque conserva su ID', async () => {
     const a = await parse('if c:\n    pass\nprint(9)\n', 'a');
     const b = await parse('if c:\n    pass\n    print(9)\n', 'b');
