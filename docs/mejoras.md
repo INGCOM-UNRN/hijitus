@@ -1,8 +1,9 @@
 # Mejoras: plan de implementación
 
-Las 50 mejoras propuestas en diciembre de 2026, sobre la versión 0.2.0, en el formato en que se
+Las mejoras propuestas en diciembre de 2026, sobre la versión 0.2.0, en el formato en que se
 implementan: una ficha por mejora, con un criterio de terminado que se puede verificar. Este archivo es
-la fuente de verdad del estado de cada una. El diagnóstico del que salen está en el anexo A.
+la fuente de verdad del estado de cada una. M01–M50 salen del diagnóstico del anexo A; M51–M100 son
+mejoras de calidad de vida: fricciones del uso diario, casi todas chicas y sin dependencias.
 
 ## Cómo se trabaja con este plan
 
@@ -10,7 +11,7 @@ la fuente de verdad del estado de cada una. El diagnóstico del que salen está 
    ola, primero las de prioridad alta.
 2. **Marcarla** `en curso` en su ficha, en el mismo commit que empieza el trabajo o en uno aparte.
 3. **Implementar** hasta cumplir el «Hecho cuando» completo. Si en el camino aparece algo que la ficha
-   no prevé, se anota en la ficha. Si es grande, se agrega como ficha nueva al final (M51, M52…).
+   no prevé, se anota en la ficha. Si es grande, se agrega como ficha nueva al final (M101, M102…).
 4. **Cerrar** en el commit que termina el trabajo:
    - la ficha pasa a `hecha`, con el hash del commit;
    - las pruebas del criterio están en la suite y pasan en CI;
@@ -35,6 +36,7 @@ falta).
 | 3. Producto | Lo que más pide el aula | M22, M43, M29, M30, M33, M32, M37, M35, M06, M04, M05, M24, M25, M26, M34, M44, M31 |
 | 4. Docente y banco | Herramientas para autores y correctores | M38, M39, M40, M41, M42 |
 | 5. Largo plazo | Alto costo o valor más acotado | M07, M08, M23, M27, M28, M36 |
+| 6. Calidad de vida | Fricciones del uso diario. Casi todas sin dependencias: se pueden intercalar con las otras olas | Alta: M55, M75, M77, M81, M92, M64, M98. Media: M51, M52, M54, M57, M58, M59, M61, M65, M66, M68, M70, M71, M72, M73, M74, M76, M78, M79, M82, M83, M84, M87, M91, M93, M95, M96, M97. Baja: M53, M56, M60, M62, M63, M67, M69, M80, M85, M86, M88, M89, M90, M94, M99, M100 |
 
 ## 2. Fichas
 
@@ -569,6 +571,549 @@ falta).
   Service Worker, con confirmación. Además, un texto breve de qué se guarda y dónde (Ley 25.326).
 - **Hecho cuando:** después de borrar y recargar, hijitus arranca como en la primera visita. Lo prueba
   una e2e.
+- **Estado:** pendiente
+
+### Calidad de vida: editor de texto
+
+Las ediciones de esta sección son transacciones de CodeMirror: un solo paso de deshacer y la
+sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, mover (Alt+↑/↓), copiar
+(Alt+Shift+↓), comentar (Ctrl+/), ampliar la selección (Ctrl+I) y plegar.
+
+#### M51 · Convertir en borrador y volver
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** Ctrl+Shift+/ convierte las sentencias seleccionadas en líneas `# [borrador]` y, si ya lo
+  son, las vuelve a código. Es lo mismo que deshabilitar en el lienzo, sin escribir el prefijo a mano.
+- **Dónde:** `src/app/textcmds.ts` (nuevo, puro), `main.ts` (atajo y menú Editar), `src/sync/` para el
+  prefijo de cada línea física (`draftCanon`).
+- **Hecho cuando:**
+  - un `if` con su cuerpo va y vuelve igual, incluido un string de varias líneas;
+  - el bloque queda deshabilitado y, al volver, habilitado con el mismo ID;
+  - es un solo paso de deshacer; lo prueban una unitaria y una e2e.
+- **Estado:** pendiente
+
+#### M52 · Mover una sentencia entera
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** Alt+↑/↓ sobre la cabecera de una sentencia compuesta mueve la sentencia con su cuerpo y
+  la re-sangra si cambia de nivel; dentro de una sentencia simple sigue moviendo la línea.
+- **Dónde:** `textcmds.ts`, el árbol de Lezer o el modelo (`parsed`, rangos), `main.ts`.
+- **Hecho cuando:**
+  - mover un `for` por encima de un `def` deja el programa válido y el `for` entero;
+  - los breakpoints y el ID del bloque se conservan;
+  - lo prueba una e2e que compara con el lienzo (`snapshot`).
+- **Estado:** pendiente
+
+#### M53 · Duplicar una sentencia entera
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M52
+- **Qué:** Alt+Shift+↓ sobre la cabecera de una sentencia compuesta la duplica con su cuerpo, como
+  «Duplicar» en el lienzo.
+- **Dónde:** `textcmds.ts`, `main.ts`.
+- **Hecho cuando:** duplicar un `while` deja dos bloques iguales con IDs distintos, en un solo paso de
+  deshacer (e2e).
+- **Estado:** pendiente
+
+#### M54 · Saltar entre huecos con Tab
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** si hay huecos `___` en el texto, Tab selecciona el siguiente y Shift+Tab el anterior; en el
+  lienzo, el mismo atajo lleva al próximo hueco vacío.
+- **Dónde:** `textcmds.ts` (usa el árbol de Lezer, como `reserved.ts`), `main.ts`, `src/blocks/`.
+- **Hecho cuando:**
+  - sin huecos, Tab sigue sangrando como hoy;
+  - un `___` dentro de un string o un comentario no cuenta;
+  - lo prueba una e2e en las dos vistas.
+- **Estado:** pendiente
+
+#### M55 · Guías de sangría y aviso de tabs y espacios mezclados
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** líneas verticales tenues en cada nivel de sangría. Si el archivo mezcla tabs y espacios, la
+  barra de estado lo dice y ofrece convertir todo a la unidad del archivo (`indentUnit`) con un clic.
+- **Dónde:** `main.ts` (extensión de CodeMirror), `style.css`, `src/sync/lint.ts` (ya detecta la
+  inconsistencia).
+- **Hecho cuando:**
+  - las guías se ven en los dos temas con contraste suficiente (a11y.e2e);
+  - la conversión es un solo paso de deshacer y deja el programa con el mismo AST (juez CPython);
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M56 · Plegado sincronizado con el lienzo
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 6 · **Depende de:** —
+- **Qué:** plegar un `def` en el texto colapsa su bloque, y colapsar el bloque pliega el texto.
+- **Dónde:** `main.ts` (efectos de plegado de CodeMirror y evento de colapso de Blockly),
+  `src/blocks/render.ts` (el colapsado sobrevive al redibujo, como el layout).
+- **Hecho cuando:**
+  - plegar y desplegar en cualquiera de las dos vistas se refleja en la otra;
+  - editar otra parte del texto no despliega nada;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M57 · Ir a la definición
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** F12 o Ctrl+clic sobre un nombre lleva al `def` o a la primera asignación en su ámbito, en el
+  texto y en el lienzo.
+- **Dónde:** `src/sync/scope.ts` (`bindingScope` más la sentencia que liga), `main.ts`.
+- **Hecho cuando:**
+  - un nombre local de una función va a su asignación local, no a la global del mismo nombre;
+  - un nombre sin definición muestra un aviso en la barra de estado;
+  - lo prueban una unitaria de `scope.ts` y una e2e.
+- **Estado:** pendiente
+
+#### M58 · Apariciones por ámbito
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** con el cursor sobre una variable se resaltan sus apariciones en el mismo ámbito (y en los
+  bloques), no las del mismo texto en otra función, como hace hoy `highlightSelectionMatches`.
+- **Dónde:** `scope.ts` (lista de rangos de un nombre en un ámbito), `main.ts`, `style.css`.
+- **Hecho cuando:** con `x` local en dos funciones, el cursor en una no resalta la otra (unitaria y
+  e2e).
+- **Estado:** pendiente
+
+#### M59 · Renombrar con F2 desde el texto
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** M58
+- **Qué:** F2 sobre una variable en el editor abre el diálogo de renombrar y usa `renameInScope`,
+  como el menú del bloque. Hoy F2 solo renombra archivos desde la pestaña.
+- **Dónde:** `main.ts`.
+- **Hecho cuando:**
+  - renombra en su ámbito y respeta las comprensiones y las funciones anidadas;
+  - un nombre que choca con otro visible pide confirmación;
+  - es un solo paso de deshacer (e2e).
+- **Estado:** pendiente
+
+#### M60 · Pegar re-sangrando
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** el código pegado se re-sangra al nivel de la línea del cursor y a la unidad del archivo.
+- **Dónde:** `textcmds.ts` (puro), `main.ts` (manejador de pegado).
+- **Hecho cuando:**
+  - pegar un bloque sangrado con tabs dentro de un `for` con 4 espacios da un programa válido;
+  - las líneas de adentro de un string multilínea no se tocan;
+  - lo prueban unitarias y una e2e.
+- **Estado:** pendiente
+
+### Calidad de vida: bloques
+
+Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una transacción mínima.
+
+#### M61 · Buscador en la paleta
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** un campo arriba de la caja de herramientas. Escribir `append` o `while` muestra los bloques
+  que coinciden por tipo, texto o tooltip.
+- **Dónde:** `src/blocks/defs.ts` (`toolbox`), `main.ts`, `style.css`.
+- **Hecho cuando:**
+  - buscar «lista» muestra los bloques de datos de listas;
+  - se maneja con el teclado (Enter agrega el primero al lienzo);
+  - lo prueba una e2e, también en a11y.e2e.
+- **Estado:** pendiente
+
+#### M62 · Categoría «Recientes»
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** una categoría con los últimos ocho tipos de bloque usados, guardada en `localStorage`.
+- **Dónde:** `defs.ts` (toolbox dinámico), `main.ts`.
+- **Hecho cuando:** después de usar `py_while`, aparece primero en Recientes, también tras recargar
+  (e2e).
+- **Estado:** pendiente
+
+#### M63 · Bloques preparados en la paleta
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** variantes armadas de los bloques más usados: `for x in range(___)`, `print(___)`,
+  `x = int(input("…"))`, `if __name__ == "__main__":`.
+- **Dónde:** `defs.ts` (`toolbox`).
+- **Hecho cuando:** cada variante, soltada en el lienzo, produce exactamente el texto previsto (e2e).
+- **Estado:** pendiente
+
+#### M64 · Escribir una expresión en un hueco
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** —
+- **Qué:** doble clic (o Enter) en un hueco vacío abre un editor chico. Lo que se escribe (`len(xs) - 1`)
+  se parsea y entra como bloques, sin armar cada pieza a mano.
+- **Dónde:** `src/blocks/fieldcode.ts` (el mini editor existe para los opacos), `defs.ts`, `main.ts`
+  (sub-parseo con el `SnippetParser`).
+- **Hecho cuando:**
+  - una expresión válida entra como bloques; una inválida no cambia nada y lo dice;
+  - una sentencia (`x = 1`) en un hueco de valor se rechaza con un mensaje;
+  - es un solo paso de deshacer (e2e).
+- **Estado:** pendiente
+
+#### M65 · Envolver en…
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** el menú contextual de un bloque de sentencia ofrece «Envolver en if / for / while / def /
+  try»: la sentencia y las que le siguen seleccionadas quedan en el cuerpo.
+- **Dónde:** `defs.ts` (`customContextMenu`), `main.ts`.
+- **Hecho cuando:**
+  - envolver deja la condición o el iterable como hueco `___`;
+  - es un solo paso de deshacer y los IDs de lo envuelto se conservan;
+  - lo prueba una e2e, y la operación entra en la prueba generativa (M03).
+- **Estado:** pendiente
+
+#### M66 · Desenvolver
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** «Quitar el if (conservar el cuerpo)» en el menú de las sentencias compuestas: el cuerpo
+  queda en su lugar, un nivel menos sangrado.
+- **Dónde:** `defs.ts`, `main.ts`.
+- **Hecho cuando:**
+  - funciona con `if` (sin `elif`/`else`), `for`, `while`, `with` y `try` sin manejadores;
+  - en los otros casos la opción no aparece;
+  - es un solo paso de deshacer (e2e).
+- **Estado:** pendiente
+
+#### M67 · Extraer una función
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 6 · **Depende de:** M65
+- **Qué:** sobre una sentencia y las que le siguen, «Extraer a una función…» crea un `def` con ese
+  cuerpo y deja la llamada en su lugar. Los parámetros son los nombres que se leen y se asignan
+  antes; si se asigna algo que se usa después, va en el `return`.
+- **Dónde:** `src/sync/refactor.ts` (nuevo, puro, sobre el modelo y `scope.ts`), `main.ts`.
+- **Hecho cuando:**
+  - en el corpus, extraer cualquier tramo de sentencias simples da un programa con la misma salida
+    (prueba con CPython);
+  - un tramo con `return`, `break` o `continue` se rechaza con un mensaje;
+  - es un solo paso de deshacer.
+- **Estado:** pendiente
+
+#### M68 · Esquema del programa
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** un panel nuevo del dock con las funciones (anidadas, sangradas) y el código principal. Un
+  clic lleva al texto y al bloque.
+- **Dónde:** `src/app/outline.ts` (nuevo), `dock.ts`/`docklayout.ts` (panel `esquema`), `main.ts`.
+- **Hecho cuando:**
+  - se actualiza con cada sincronización, sin redibujar si no cambió;
+  - se maneja con el teclado (patrón `tree` de ARIA);
+  - lo prueban una e2e y a11y.e2e.
+- **Estado:** pendiente
+
+#### M69 · Colapsar todo salvo la función actual
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** en Ver, «Enfocar la función actual» colapsa en el lienzo todas las pilas salvo la que
+  contiene el cursor del texto, y «Expandir todo» lo deshace.
+- **Dónde:** `main.ts`.
+- **Hecho cuando:** con tres funciones y el cursor en la segunda, solo esa queda expandida (e2e).
+- **Estado:** pendiente
+
+#### M70 · Centrar el lienzo en el bloque seleccionado
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** cuando el cursor del texto selecciona un bloque que está fuera de la vista, el lienzo se
+  desplaza para mostrarlo (sin zoom y sin animación si `prefers-reduced-motion`).
+- **Dónde:** `main.ts` (`showSelected`).
+- **Hecho cuando:**
+  - un bloque visible no mueve el lienzo;
+  - mientras se arrastra un bloque, no se desplaza;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+### Calidad de vida: ejecución y consola
+
+#### M71 · Enviar la selección a la terminal
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** Shift+Enter en el editor manda la selección (o la sentencia del cursor) a la terminal `>>>`,
+  como si se escribiera ahí.
+- **Dónde:** `main.ts`, `src/app/run.ts` (`submitRepl`).
+- **Hecho cuando:**
+  - una sentencia compuesta se manda entera, con la línea en blanco que la cierra;
+  - durante una sesión de depuración el atajo está deshabilitado y lo dice;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M72 · Historial de la terminal persistente y Ctrl+R
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** ↑/↓ ya recorren las líneas anteriores de la sesión. Este historial pasa a guardarse por
+  proyecto (con tope) y Ctrl+R busca hacia atrás, como en una terminal.
+- **Dónde:** `run.ts`, `src/app/storage.ts` o `localStorage`.
+- **Hecho cuando:**
+  - el historial sobrevive a una recarga;
+  - «Borrar todos mis datos» (M50) también lo borra;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M73 · Separador entre ejecuciones
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** cada ejecución empieza con una línea tenue («Ejecución 3 · 14:02») y una preferencia permite
+  limpiar la consola al ejecutar.
+- **Dónde:** `run.ts`, `style.css`.
+- **Hecho cuando:**
+  - el separador no entra en lo que se copia como salida (M74) ni en Probar casos;
+  - los lectores de pantalla lo anuncian como separador;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M74 · Copiar o descargar la salida
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** botones en la terminal para copiar la salida de la última ejecución y descargar toda la
+  consola como `.txt`.
+- **Dónde:** `run.ts`, `main.ts`.
+- **Hecho cuando:** lo copiado es exactamente el `stdout` y `stderr` de la ejecución, sin los
+  mensajes de la interfaz (e2e con el portapapeles).
+- **Estado:** pendiente
+
+#### M75 · Errores clicables
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** en el traceback y en el mensaje amigable, «línea 12» es un enlace que lleva a la línea y
+  selecciona su bloque.
+- **Dónde:** `run.ts` (la consola se arma con nodos, nunca con HTML), `main.ts` (`showSelected`).
+- **Hecho cuando:**
+  - funciona con Enter desde el teclado;
+  - si el texto cambió después de la ejecución, la línea se traslada con `toCurrent`;
+  - un traceback de un archivo que no es `<alumno>` no genera enlace;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M76 · Entradas guardadas y «repetir la última»
+- **Prioridad / esfuerzo:** media · M · **Ola:** 6 · **Depende de:** —
+- **Qué:** lo que el alumno escribió en los `input()` de una ejecución se puede volver a usar: «Repetir
+  con la misma entrada», y una lista de entradas con nombre por archivo para la entrada precargada.
+- **Dónde:** `run.ts`, `main.ts`, `project.ts` (`FileEntry`).
+- **Hecho cuando:**
+  - repetir da la misma salida sin escribir nada;
+  - las entradas guardadas viajan en el zip del proyecto sin romper su formato;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M77 · «Esperando entrada» bien visible
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** mientras el programa espera un `input()`, la pestaña de la terminal y la barra de estado lo
+  marcan, y el foco va al campo de entrada si estaba en el editor. Hoy un programa que espera parece
+  colgado.
+- **Dónde:** `run.ts`, `dock.ts` (marca en la pestaña), `style.css`.
+- **Hecho cuando:**
+  - la marca aparece en los modos A, B y J, y desaparece al responder;
+  - sin animación si `prefers-reduced-motion`;
+  - lo prueba una e2e por modo.
+- **Estado:** pendiente
+
+#### M78 · Watchdog con «seguir esperando»
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** cuando se cumple el límite de tiempo, en lugar de cortar, la consola pregunta «¿Sigue
+  esperando?» durante unos segundos; si nadie responde, corta como hoy.
+- **Dónde:** `src/runtime/host.ts`, `run.ts`.
+- **Hecho cuando:**
+  - «Seguir» duplica el límite para esa ejecución;
+  - en Probar casos no pregunta (sigue el tope de 5 s);
+  - lo prueba una e2e con un bucle largo.
+- **Estado:** pendiente
+
+#### M79 · Consola para salidas largas
+- **Prioridad / esfuerzo:** media · M · **Ola:** 6 · **Depende de:** —
+- **Qué:** el desplazamiento automático se pausa si el alumno sube, con un botón «Ir al final»; la
+  consola se virtualiza para no ralentizar la página con decenas de miles de líneas.
+- **Dónde:** `run.ts` (hoy fuerza `scrollTop` al final en cada lote), `style.css`.
+- **Hecho cuando:**
+  - imprimir 100.000 líneas no traba la página (medido en el benchmark de §6.1);
+  - subir durante la salida no salta al final;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M80 · Tiempo de ejecución
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** al terminar, la barra de estado dice «Terminó en 0,8 s», sin contar el tiempo esperando
+  entrada ni las pausas.
+- **Dónde:** `run.ts`, `host.ts` (los mensajes `sleep` ya marcan las esperas).
+- **Hecho cuando:** con un `time.sleep(1)` y un `input()`, el tiempo informado no los incluye (e2e).
+- **Estado:** pendiente
+
+### Calidad de vida: depurador
+
+#### M81 · Variables que cambiaron
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** en el inspector, las variables nuevas o que cambiaron de valor en el último paso se
+  resaltan (y dicen el valor anterior en su tooltip).
+- **Dónde:** `src/app/debugui.ts` (el inspector compara con la pausa anterior), `style.css`.
+- **Hecho cuando:**
+  - un cambio por aliasing (una lista modificada desde otra variable) también se marca;
+  - la marca no depende solo del color (a11y.e2e);
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M82 · F9 en las dos vistas
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** F9 pone o quita el breakpoint de la línea del cursor en el texto, o del bloque seleccionado
+  en el lienzo. Se suma a la lista de atajos.
+- **Dónde:** `main.ts`, `debugui.ts` (`setBreakpoint`).
+- **Hecho cuando:** el breakpoint puesto desde una vista se ve en la otra y detiene la ejecución (e2e).
+- **Estado:** pendiente
+
+#### M83 · Valor al pasar el mouse por el texto
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** en una pausa, pasar el mouse por un nombre del editor muestra su valor en el frame actual,
+  con el formato del inspector. Complementa a M26, que los muestra sobre los bloques.
+- **Dónde:** `debugui.ts` (`hoverTooltip` de CodeMirror), `scope.ts` (qué frame corresponde).
+- **Hecho cuando:**
+  - un nombre de otra función que no está en la pila no muestra nada;
+  - sale de los datos de la pausa, sin pedirle nada nuevo al Worker;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M84 · Pila de llamadas navegable
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** las cabeceras del inspector («En f() · línea 7») son clicables: llevan a esa línea del
+  texto y marcan el bloque de la llamada.
+- **Dónde:** `run.ts` (las cabeceras de frame), `main.ts`.
+- **Hecho cuando:**
+  - en una recursión de tres niveles, cada cabecera lleva a su llamada;
+  - con el texto editado durante la sesión, la línea se traslada (`toCurrent`);
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M85 · Ir a la línea actual
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** en una pausa, un botón (y un atajo) vuelve a mostrar la línea y el bloque donde está
+  detenido el programa, si el alumno se desplazó.
+- **Dónde:** `debugui.ts`, `main.ts`.
+- **Hecho cuando:** después de desplazar las dos vistas, el botón muestra la línea pausada en ambas
+  (e2e).
+- **Estado:** pendiente
+
+### Calidad de vida: archivos y proyectos
+
+#### M86 · Duplicar un proyecto
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** en el diálogo de proyectos, «Duplicar» copia el proyecto con sus archivos, layouts y pruebas
+  propias (Archivo › Duplicar archivo ya existe para un archivo).
+- **Dónde:** `src/app/project.ts` (puro), `storage.ts`, `main.ts`.
+- **Hecho cuando:**
+  - la copia tiene claves nuevas y no comparte nada con el original;
+  - un proyecto de guía duplicado no se marca como la guía (no cuenta para la entrega);
+  - lo prueban una unitaria y una e2e.
+- **Estado:** pendiente
+
+#### M87 · Arrastrar un `.py` o un `.zip` a la ventana
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** soltar archivos sobre la página los agrega al proyecto, como Ctrl+O. Un `.zip` de proyecto
+  se abre como proyecto nuevo.
+- **Dónde:** `main.ts`, `src/app/zip.ts` (lectura), `project.ts`.
+- **Hecho cuando:**
+  - un `.py` de afuera se marca como externo, igual que al abrirlo con el menú (§5);
+  - el zip que genera hijitus vuelve a abrirse igual;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M88 · Plantillas de archivo nuevo
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** Nuevo archivo pregunta el punto de partida: vacío, con `main()`, con `lienzo` o con `turtle`.
+- **Dónde:** `main.ts` (`newFile`), `src/app/templates.ts` (nuevo).
+- **Hecho cuando:** cada plantilla corre sin errores y se convierte en bloques sin opacos (unitaria
+  con el corpus de plantillas).
+- **Estado:** pendiente
+
+#### M89 · Buscar en todo el proyecto
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** Ctrl+Shift+F busca un texto en todos los archivos del proyecto y lista los resultados por
+  archivo; un clic abre el archivo en esa línea.
+- **Dónde:** `main.ts` (los textos están en `fileStates` o en `storage`), un panel o diálogo.
+- **Hecho cuando:** encuentra en archivos con pestaña cerrada y no bloquea la página con diez
+  archivos de mil líneas (e2e).
+- **Estado:** pendiente
+
+#### M90 · Papelera
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** un archivo o proyecto eliminado va a una papelera durante 30 días, desde donde se
+  restaura. Hoy eliminar no tiene vuelta atrás.
+- **Dónde:** `project.ts`, `storage.ts` (marca de borrado, sin cambiar de versión de IndexedDB si se
+  puede; si no, con migración), `main.ts`.
+- **Hecho cuando:**
+  - restaurar devuelve el texto, el historial y el layout;
+  - pasados 30 días se borra solo;
+  - «Borrar todos mis datos» (M50) vacía la papelera;
+  - lo prueban unitarias y una e2e.
+- **Estado:** pendiente
+
+#### M91 · Indicador de guardado en la pestaña
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** cada pestaña muestra ● mientras tiene cambios sin guardar en el navegador. Hoy solo lo
+  dice la barra de estado, y para el archivo activo.
+- **Dónde:** `main.ts` (`renderTabs`, `saveNow`), `style.css`.
+- **Hecho cuando:**
+  - el ● aparece al escribir y se va con el guardado;
+  - tiene texto accesible («sin guardar»), no solo el símbolo;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+### Calidad de vida: ejercicios y pruebas
+
+#### M92 · Diferencias con caracteres invisibles
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** cuando un caso falla, la salida esperada y la obtenida se muestran una al lado de la otra,
+  con el primer carácter distinto marcado y los espacios y saltos de línea visibles (`·`, `↵`). Es el
+  clásico «pero sale igual».
+- **Dónde:** `src/app/casosui.ts`, `src/app/casos.ts` (la comparación ya existe), `style.css`.
+- **Hecho cuando:**
+  - un espacio de más al final de una línea se ve marcado;
+  - los casos de verificación (con `huella`) siguen sin mostrar la salida;
+  - lo prueban una unitaria del cálculo de diferencias y una e2e.
+- **Estado:** pendiente
+
+#### M93 · Atajo de Probar casos y resumen en la barra
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** Ctrl+Shift+Enter corre Probar casos, y al terminar la barra de estado dice «4/5 casos»
+  (clic: pestaña Pruebas).
+- **Dónde:** `main.ts`, `casosui.ts`.
+- **Hecho cuando:** el atajo figura en el menú y en la lista de atajos, y el resumen coincide con la
+  pestaña Pruebas (e2e).
+- **Estado:** pendiente
+
+#### M94 · Copiar el ejemplo de la consigna a la entrada
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** un bloque de código de la consigna marcado como entrada (por ejemplo, ` ```entrada `) tiene
+  un botón «Usar como entrada precargada».
+- **Dónde:** `src/app/markdown.ts` (sin `innerHTML`), `main.ts`, `run.ts`; el formato se acuerda
+  primero con deckard (es interfaz pública: AGENTS.md).
+- **Hecho cuando:** el botón activa la entrada precargada con ese texto, y una consigna sin ese
+  bloque no cambia (e2e).
+- **Estado:** pendiente
+
+#### M95 · Recordar el cursor y el desplazamiento por archivo
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** al volver a un archivo (o recargar la página), el cursor, la selección y el desplazamiento
+  del texto quedan donde estaban.
+- **Dónde:** `main.ts` (`fileStates` ya conserva el estado en la sesión), `storage.ts` o
+  `localStorage` para después de recargar.
+- **Hecho cuando:** después de recargar, el cursor está en la misma línea y columna (e2e).
+- **Estado:** pendiente
+
+### Calidad de vida: general
+
+#### M96 · Paleta de comandos
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** Ctrl+Shift+P abre una lista filtrable con todas las acciones de los menús, con su atajo.
+- **Dónde:** `src/app/commands.ts` (nuevo), `menubar.ts` (se arma desde los mismos `Menu`), `main.ts`.
+- **Hecho cuando:**
+  - toda acción de los menús está, y una deshabilitada se ve deshabilitada;
+  - se maneja solo con el teclado (patrón `combobox` de ARIA, a11y.e2e);
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M97 · Atajos generados desde los menús
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** Ayuda › Atajos de teclado (hoy la lista `SHORTCUTS`, escrita a mano) se genera de los menús
+  y de los atajos del editor y la terminal, y se abre con Ctrl+?.
+- **Dónde:** `main.ts`, `menubar.ts`.
+- **Hecho cuando:** una prueba verifica que todo atajo declarado en los menús aparece en la ayuda, y
+  que la ayuda no lista atajos que no existen.
+- **Estado:** pendiente
+
+#### M98 · Tamaño de letra único y modo proyector
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** —
+- **Qué:** Ctrl+= y Ctrl+- agrandan y achican juntos el editor, los bloques (zoom de Blockly), la
+  terminal y el inspector. Ver › Modo proyector suma alto contraste y deja solo editor, bloques y
+  terminal.
+- **Dónde:** `main.ts`, `style.css` (variables de tamaño), `dock.ts` (disposición del modo).
+- **Hecho cuando:**
+  - el tamaño se recuerda y el zoom del navegador sigue funcionando aparte;
+  - el modo proyector pasa axe-core y vuelve a la disposición anterior al salir;
+  - lo prueban pantallas.e2e y a11y.e2e.
+- **Estado:** pendiente
+
+#### M99 · Preferencias en un diálogo
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M98
+- **Qué:** un diálogo reúne lo que hoy está repartido (tema, entrada precargada, límite de tiempo,
+  tamaño) y lo nuevo (sangría preferida para archivos nuevos, limpiar la consola al ejecutar), con
+  exportar e importar.
+- **Dónde:** `src/app/prefs.ts` (nuevo, puro: lectura con valores por defecto), `main.ts`.
+- **Hecho cuando:**
+  - las claves viejas de `localStorage` se migran sin perder valores;
+  - un archivo de preferencias inválido se rechaza sin tocar nada;
+  - lo prueban unitarias y una e2e.
+- **Estado:** pendiente
+
+#### M100 · Historial de mensajes de estado
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** un clic en la barra de estado muestra los últimos 20 avisos con su hora. Hoy un aviso se
+  reemplaza antes de poder leerlo.
+- **Dónde:** `main.ts` (`status`).
+- **Hecho cuando:** los avisos de error quedan en la lista aunque el siguiente los tape, y la lista
+  se lee con lector de pantalla (región `log`) (e2e).
 - **Estado:** pendiente
 
 ## Anexo A. Diagnóstico (diciembre de 2026)
