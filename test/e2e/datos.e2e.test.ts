@@ -82,4 +82,51 @@ describe('datos en el navegador', () => {
       await ctx.close();
     }
   });
+
+  it('«Borrar todos mis datos» deja hijitus como en la primera visita (M50)', async () => {
+    /** Lo que una visita deja ver de lo guardado. */
+    const snapshot = (page: Page) =>
+      page.evaluate(async () => {
+        const h = (window as any).__hijitus;
+        const p = h.project();
+        return {
+          text: h.view.state.doc.toString() as string,
+          proyecto: p.nombre as string,
+          archivos: p.archivos.map((a: any) => a.nombre) as string[],
+          local: Object.keys(localStorage).sort(),
+          tema: document.documentElement.dataset.theme ?? '',
+        };
+      });
+    // La primera visita, en un contexto limpio.
+    const fresh = await freshPage();
+    await fresh.page.waitForTimeout(1500);
+    const first = await snapshot(fresh.page);
+    await fresh.ctx.close();
+
+    const { ctx, page } = await freshPage();
+    try {
+      await setText(page, 'print("mis datos")\n');
+      await menu(page, 'Ver', 'Tema oscuro');
+      await page.waitForFunction(() => (window as any).__persistCalls === 1, null, { timeout: 10_000 });
+      await page.reload();
+      await synced(page);
+      expect((await snapshot(page)).text).toBe('print("mis datos")\n');
+
+      // Cancelar no borra nada.
+      await menu(page, 'Ayuda', 'Borrar todos mis datos…');
+      await page.click('#ask-dialog[open] #ask-cancel');
+      expect((await snapshot(page)).text).toBe('print("mis datos")\n');
+
+      // Desde la ayuda, con confirmación.
+      await menu(page, 'Ayuda', 'Tus datos en este navegador…');
+      expect(await page.locator('#help-dialog[open] #help-body').innerText()).toContain('Ley 25.326');
+      await page.click('#help-dialog[open] #erase-data');
+      await Promise.all([page.waitForEvent('load', { timeout: 30_000 }), page.click('#ask-dialog[open] #ask-ok')]);
+      await synced(page);
+      await page.waitForTimeout(1500);
+      expect(await snapshot(page)).toEqual(first);
+    } finally {
+      await ctx.close();
+    }
+  });
 });

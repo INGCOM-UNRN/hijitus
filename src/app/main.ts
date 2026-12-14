@@ -30,6 +30,7 @@ import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile, stmtKey } from '../sync/reconcile.js';
 import { requestPersistence, storageStatus, Storage } from './storage.js';
+import { eraseAll } from './datos.js';
 import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import { MODE_C_HINT, Runner, type RunState } from './run.js';
@@ -2370,6 +2371,7 @@ const menus: Menu[] = [
       { label: 'Atajos de teclado', action: () => showHelp('Atajos de teclado', SHORTCUTS) },
       { label: 'Restablecer los paneles', action: () => dock.reset() },
       { label: 'Tus datos en este navegador…', action: () => void showDataHelp() },
+      { label: 'Borrar todos mis datos…', action: () => void eraseEverything() },
       {
         label: 'Acerca de hijitus',
         action: () =>
@@ -2978,10 +2980,55 @@ async function showDataHelp() {
         ? 'Sí: el navegador no los borra para liberar espacio.'
         : 'No: si falta espacio, el navegador podría borrarlos. Descargá el proyecto (.zip) de vez en cuando.';
   const rows: [string, string][] = [
+    [
+      'Qué se guarda',
+      'Tus proyectos y sus archivos, el historial de versiones de cada archivo (hasta 50), la posición de los bloques, ' +
+        'tus pruebas, el avance en las guías y tus preferencias (tema, paneles, entrada precargada, límite de tiempo). ' +
+        'Si entregaste una guía, también el nombre y el legajo que escribiste.',
+    ],
+    [
+      'Dónde',
+      'Solo en este navegador, en este equipo (IndexedDB y localStorage). hijitus no tiene un servidor que los reciba: ' +
+        'sale de acá solo lo que vos compartís con un enlace o descargás.',
+    ],
     ['Almacenamiento persistente', persist],
     ['Espacio usado', st.usage === null ? '—' : st.quota ? `${mb(st.usage)} de ${mb(st.quota)}` : mb(st.usage)],
   ];
-  showHelp('Tus datos en este navegador', rows);
+  showHelp('Tus datos en este navegador', rows, 'Son tus datos personales (Ley 25.326): podés borrarlos cuando quieras.');
+  const erase = document.createElement('button');
+  erase.type = 'button';
+  erase.id = 'erase-data';
+  erase.textContent = 'Borrar todos mis datos…';
+  erase.addEventListener('click', () => {
+    helpDialog.close();
+    void eraseEverything();
+  });
+  document.getElementById('help-body')!.append(erase);
+}
+
+/** Borra todo lo guardado en este navegador y recarga (M50). */
+async function eraseEverything() {
+  const ok = await askConfirm(
+    'Borrar todos mis datos',
+    'Se borran de este navegador todos los proyectos, su historial y tus preferencias, y hijitus vuelve a empezar como la primera vez. ' +
+      'No se puede deshacer: si querés conservar algo, descargá antes el proyecto (.zip). Si hijitus está abierto en otras pestañas, cerralas.',
+    'Borrar todo',
+  );
+  if (!ok) return;
+  // Nada más se guarda: los temporizadores pendientes y la conexión se descartan.
+  clearTimeout(saveTimer);
+  clearTimeout(layoutTimer);
+  saveTimer = layoutTimer = undefined;
+  storage?.close();
+  storage = null;
+  status([{ text: 'Borrando tus datos…' }]);
+  try {
+    await eraseAll(undefined, () => status([{ text: 'Esperando que las otras pestañas de hijitus suelten los datos…', cls: 'error' }]));
+  } catch (e) {
+    status([{ text: `No se pudieron borrar todos los datos: ${String(e)}`, cls: 'error' }]);
+    return;
+  }
+  location.reload();
 }
 
 function askConfirm(title: string, text: string, okLabel: string): Promise<boolean> {

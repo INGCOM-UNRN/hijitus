@@ -573,7 +573,11 @@ falta).
   Service Worker, con confirmación. Además, un texto breve de qué se guarda y dónde (Ley 25.326).
 - **Hecho cuando:** después de borrar y recargar, hijitus arranca como en la primera visita. Lo prueba
   una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `eraseAll` en `src/app/datos.ts` (todas las bases del origen, la caché y el
+  registro del Service Worker, y al final `localStorage` y `sessionStorage`); Ayuda › Borrar todos mis
+  datos y el botón de Ayuda › Tus datos en este navegador, que dice qué se guarda y dónde. Pruebas:
+  `test/datos.test.ts` y `test/e2e/datos.e2e.test.ts`, que compara con una primera visita en Chrome y
+  Firefox.
 
 ### Calidad de vida: editor de texto
 
