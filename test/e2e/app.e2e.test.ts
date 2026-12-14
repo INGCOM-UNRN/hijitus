@@ -408,6 +408,43 @@ describe('IDE en el navegador', () => {
     expect(await blockTypes()).toContain('py_assign');
   });
 
+  it('comprensiones, métodos cualesquiera y f-strings con expresiones tienen bloque (M04)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({
+        changes: { from: 0, to: v.state.doc.length, insert: 'xs = [3, 1]\nys = [x * 2 for x in xs if x]\nt.forward(10)\nprint(f"{len(xs)} y {xs[0] + 1}")\n' },
+      });
+    });
+    await settle();
+    const types = await blockTypes();
+    expect(types).not.toContain('py_opaque_stmt');
+    expect(types).not.toContain('py_opaque_expr');
+    expect(types).toContain('py_listcomp');
+    // Un método fuera del menú se muestra y queda entre las opciones; elegir otro cambia el texto.
+    const opts = await page.evaluate(() => {
+      const { ws } = (window as any).__hijitus;
+      const m = ws.getAllBlocks(true).find((b: any) => b.type === 'py_method');
+      const f = m.getField('METHOD');
+      const out = { text: f.getText() as string, options: f.getOptions().map((o: any) => o[1]) as string[] };
+      f.setValue('append');
+      return out;
+    });
+    expect(opts.text).toBe('forward');
+    expect(opts.options).toContain('forward');
+    expect(opts.options).toContain('lower');
+    await settle(100);
+    expect(await text()).toContain('t.append(10)\n');
+    // Quitar el if de la comprensión desde su menú (la forma del bloque).
+    await page.evaluate(() => {
+      const { ws } = (window as any).__hijitus;
+      const lc = ws.getAllBlocks(true).find((b: any) => b.type === 'py_listcomp');
+      lc.loadExtraState({ ...lc.saveExtraState(), cond: false });
+      ws.fireChangeListener?.(new (window as any).__hijitus.Blockly.Events.BlockChange(lc, 'mutation', null, '', ''));
+    });
+    await settle(150);
+    expect(await text()).toContain('ys = [x * 2 for x in xs]\n');
+  });
+
   it('el tooltip de un opaco dice por qué no tiene bloque (M05)', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;

@@ -66,7 +66,7 @@ export class Gen {
         return { kind: 'call', callee, args, kwargs };
       }
       case 6: {
-        const method = this.pick(['append', 'pop', 'insert', 'keys', 'values', 'items'] as const);
+        const method = this.pick(['append', 'pop', 'insert', 'keys', 'values', 'items', 'lower', 'count', 'forward', 'ñandú']);
         return { kind: 'method', object: sub(), method, args: Array.from({ length: this.int(3) }, sub) };
       }
       case 7:
@@ -80,7 +80,11 @@ export class Gen {
       case 11:
         if (this.chance(0.3)) return this.fstring();
         if (this.chance(0.3)) return { kind: 'ifexp', body: sub(), test: sub(), orelse: sub() };
-        return { kind: 'opaque', text: this.pick(['[v * 2 for v in lista]', 'lambda: 0', '{1, 2}', 'f"{x!r}"']) };
+        if (this.chance(0.4)) {
+          const targets = this.chance(0.7) ? [this.name()] : [this.name(), this.name()];
+          return { kind: 'listcomp', elt: sub(), targets, iter: sub(), cond: this.chance(0.5) ? sub() : null };
+        }
+        return { kind: 'opaque', text: this.pick(['{v * 2 for v in lista}', 'lambda: 0', '{1, 2}', 'f"{x!r}"']) };
       default:
         return { kind: 'attribute', module: 'math', attr: this.pick(['pi', 'e']) };
     }
@@ -93,9 +97,12 @@ export class Gen {
       const last = parts[parts.length - 1];
       if ((!last || 'field' in last) && this.chance(0.5)) parts.push({ text: this.pick(['Hola ', 'ñandú 🐍 ', ': ', '{{', '\\n']) });
       else {
-        const field: Expr = this.chance(0.6)
+        // Cualquier expresión (M04), también las que piden paréntesis en un campo: un dict o un lambda.
+        const field: Expr = this.chance(0.4)
           ? { kind: 'name', name: this.name() }
-          : { kind: 'subscript', value: { kind: 'name', name: this.name() }, index: this.pick<Expr>([{ kind: 'number', raw: '0' }, { kind: 'name', name: 'i' }]) };
+          : this.chance(0.2)
+            ? { kind: 'opaque', text: this.pick(['lambda: 0', '{1, 2}']) }
+            : this.expr(1);
         parts.push({ field });
       }
     }

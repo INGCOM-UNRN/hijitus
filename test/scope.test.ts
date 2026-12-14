@@ -133,9 +133,16 @@ describe('renombrar en todas las formas de expresión', () => {
   });
 
   it('no toca opacos ni borradores (son texto)', async () => {
-    const m = await blocksOf('x = 1\nprint([x for _ in "ab"])\n# [borrador] print(x)\n');
+    const m = await blocksOf('x = 1\nprint({x for _ in "ab"})\n# [borrador] print(x)\n');
     renameInScope(m, analyzeScopes(m), MODULE_SCOPE, 'x', 'z');
-    expect(generate(m)).toBe('z = 1\nprint([x for _ in "ab"])\n# [borrador] print(x)\n');
+    expect(generate(m)).toBe('z = 1\nprint({x for _ in "ab"})\n# [borrador] print(x)\n');
+  });
+
+  it('lista por comprensión: su variable es de su propio ámbito (M04)', async () => {
+    const m = await blocksOf('x = [1]\na = [x for _ in x]\nb = [x * 2 for x in x if x]\n');
+    renameInScope(m, analyzeScopes(m), MODULE_SCOPE, 'x', 'z');
+    // En `b`, el iterable es el `x` de afuera; el resto es la variable de la comprensión.
+    expect(generate(m)).toBe('z = [1]\na = [z for _ in z]\nb = [x * 2 for x in z if x]\n');
   });
 });
 

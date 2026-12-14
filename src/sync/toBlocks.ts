@@ -14,7 +14,6 @@ import type {
   FPart,
   Handler,
   Kwarg,
-  ListDictMethod,
   Module,
   Range,
   Stmt,
@@ -120,7 +119,6 @@ const BIN_OPS = new Set<string>(['+', '-', '*', '/', '//', '%', '**']);
 const CMP_OPS = new Set<string>(['==', '!=', '<', '<=', '>', '>=', 'in', 'not in', 'is', 'is not']);
 const AUG_OPS = new Set<string>(['+=', '-=', '*=', '/=', '//=', '%=', '**=']);
 const MODULES = new Set<string>(['math', 'random', 'lienzo', 'turtle']);
-const METHODS = new Set<string>(['append', 'pop', 'insert', 'keys', 'values', 'items']);
 
 /**
  * Nodos que no son una expresión por sí solos: si aparecen como hijo, el
@@ -794,6 +792,8 @@ class Converter {
         return this.subscript(n);
       case 'list':
         return { kind: 'list', items: this.named(n).map((x) => this.expr(x)) };
+      case 'list_comprehension':
+        return this.listComp(n);
       case 'dictionary': {
         const entries = this.named(n).map((p) => {
           if (p.type !== 'pair') fail('`**` adentro de un diccionario no tiene bloque');
@@ -825,14 +825,40 @@ class Converter {
         const inner = c.children.filter((x) => x.type !== '{' && x.type !== '}');
         if (inner.length !== 1) fail('este f-string no tiene bloque: los campos van sin formato (`:.2f`), conversión (`!r`) ni `=`');
         const e = inner[0]!;
-        if (e.type === 'identifier' || e.type === 'subscript') parts.push({ field: this.expr(e) });
-        else if (e.type === 'attribute') {
-          // `math.pi` es un bloque; otro `a.b` va como opaco dentro del campo.
-          parts.push({ field: this.expr(e) });
-        } else fail('este f-string no tiene bloque: los campos solo pueden ser un nombre, un subíndice o un atributo');
+        // Un campo de varias líneas no se puede reemitir en un f-string de una.
+        if (e.text.includes('\n')) fail('este f-string no tiene bloque: un campo ocupa varias líneas');
+        parts.push({ field: this.expr(e) });
       } else fail(genericReason(n));
     }
     return { kind: 'fstring', prefix: m[1]!, quote: m[2]!, parts };
+  }
+
+  /** `[elt for x in iter if cond]`: un solo `for` y a lo sumo un `if` (M04). */
+  private listComp(n: Node): Expr {
+    const kids = this.named(n);
+    const fors = kids.filter((c) => c.type === 'for_in_clause');
+    const ifs = kids.filter((c) => c.type === 'if_clause');
+    if (fors.length !== 1) fail('una lista por comprensión con varios `for` no tiene bloque');
+    if (ifs.length > 1) fail('una lista por comprensión con varios `if` no tiene bloque');
+    const f = fors[0]!;
+    if (f.children.some((c) => c.type === 'async')) fail('`async for` no tiene bloque');
+    this.named(f);
+    const left = field(f, 'left');
+    let targets: string[];
+    if (left.type === 'identifier') targets = [left.text];
+    else if (left.type === 'pattern_list' && this.named(left).every((x) => x.type === 'identifier')) {
+      targets = this.named(left).map((x) => x.text);
+    } else fail('solo tienen bloque las variables del `for` que son nombres');
+    const right = f.childrenForFieldName('right');
+    if (right.length !== 1 || NON_EXPR.has(right[0]!.type)) fail('recorrer una tupla sin paréntesis (`for x in a, b`) no tiene bloque');
+    const cond = ifs[0] ? this.named(ifs[0])[0] : undefined;
+    return {
+      kind: 'listcomp',
+      elt: this.expr(field(n, 'body')),
+      targets,
+      iter: this.expr(right[0]!),
+      cond: cond ? this.expr(cond) : null,
+    };
   }
 
   private flattenBool(n: Node, op: string): Expr[] {
@@ -859,12 +885,15 @@ class Converter {
       const obj = field(fn, 'object');
       const attr = field(fn, 'attribute').text;
       if (obj.type === 'identifier' && MODULES.has(obj.text)) callee = `${obj.text}.${attr}`;
-      else if (METHODS.has(attr)) {
+      else {
         this.named(fn);
         const object = this.expr(obj);
-        for (const a of this.named(argList)) args.push(this.expr(a));
-        return { kind: 'method', object, method: attr as ListDictMethod, args };
-      } else fail(`el método \`.${attr}()\` no tiene bloque (solo \`${[...METHODS].join('`, `')}\`)`);
+        for (const a of this.named(argList)) {
+          if (a.type === 'keyword_argument') fail(`los argumentos por nombre en un método (\`.${attr}(${field(a, 'name').text}=…)\`) no tienen bloque`);
+          args.push(this.expr(a));
+        }
+        return { kind: 'method', object, method: attr, args };
+      }
     } else fail(`llamar a \`${snippet(fn)}\` no tiene bloque: solo funciones por su nombre`);
     for (const a of this.named(argList)) {
       if (a.type === 'keyword_argument') {

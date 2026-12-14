@@ -84,7 +84,13 @@ falta).
   - hay un informe reproducible con el ranking de construcciones opacas;
   - las tres primeras tienen bloque, con su caso en el corpus y en las pruebas de propiedades;
   - el porcentaje de sentencias opacas del corpus baja y el informe lo muestra.
-- **Estado:** pendiente
+- **Estado:** hecha. El informe es `docs/opacos.md` (`OPACOS_DIR=<clon del banco> npm run opacos`).
+  En el banco (136 programas), las tres primeras construcciones convertibles eran los f-strings con
+  expresiones en los campos, los métodos fuera de la lista y las listas por comprensión; las tres
+  tienen bloque (corpus `56_comprensiones_metodos_fstrings.py`, generador de propiedades y prueba
+  e2e). Sentencias con alguna parte opaca: banco de 13 (2,2 %) a 3 (0,5 %), que son los errores de
+  sintaxis a propósito de los ejercicios de depurar; corpus escrito a mano de 33 de 518 (6,4 %) a
+  17 de 533 (3,2 %).
 
 #### M05 · Motivo de cada opaco
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —

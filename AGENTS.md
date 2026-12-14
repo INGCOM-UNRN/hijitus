@@ -41,6 +41,8 @@ Los nombres siguen el contrato de SPEC §1.2:
   - En el lienzo, el primer bloque de cada borrador lleva `data`: ahí `stateBody` corta el tramo de bloques deshabilitados, así dos borradores contiguos de una misma pila siguen siendo dos.
   - Dos borradores contiguos se separan con una línea en blanco (`draftSeparator`); si no, se fundirían en un solo tramo.
   - Desvío consciente de la spec: un bloque de valor suelto nuevo se ubica en el texto según su posición vertical, como las pilas, en vez de ir siempre al final. Así su posición en el texto coincide con la del lienzo.
+- **Censo de opacos (M04):** `OPACOS_DIR=<clon de enunciados-python> npm run opacos` reescribe `docs/opacos.md` con el ranking de motivos del corpus escrito a mano y del banco. Antes de darle bloque a otra construcción, mirá ahí cuál es la más frecuente.
+- **Construcciones de M04:** `listcomp` (un `for`, a lo sumo un `if`; sus variables son de su propio ámbito, y `renameExpr` no entra si el `for` liga el nombre). `method` acepta cualquier nombre sin argumentos por nombre; el bloque usa `FieldMethod`, un desplegable con `COMMON_METHODS` que suma el valor actual. Los campos de un f-string son cualquier expresión de una línea; `G` los pone entre paréntesis si empiezan con `{` o tienen `:` o `!` (que no sea `!=`) fuera de corchetes (`fieldText`).
 - `src/sync/scope.ts` (§1.5): nombres por ámbito, nombres visibles, el aviso de variable local nueva (`shadowing`) y `renameInScope`. Los opacos aportan lo que asignan vía `treeBindings` sobre su árbol de Tree-sitter. En el modelo, el nombre de una variable está en `name`; `id` es siempre un ID de bloque, y las comparaciones que ignoran IDs dependen de esa distinción.
 - `src/sync/reconcile.ts`: LCS sobre `tipo:hash(cabecera canónica)` y emparejamiento por tipo dentro de cada hueco.
 - `src/sync/patch.ts`: parche de una sentencia, con la forma `{from, to, insert}` de una transacción de CodeMirror.
@@ -178,7 +180,7 @@ La spec, la UI, las ayudas y el catálogo de errores van en español. Las palabr
 ## Validación prevista
 
 Estado de los criterios de §6.3:
-- Hay 55 programas escritos a mano (cinco con `lienzo` y `turtle`) y 300 sintéticos en el corpus. Los sintéticos cubren variedad de formas, pero no reemplazan los 300 ejercicios reales del curso que pide la spec.
+- Hay 56 programas escritos a mano (cinco con `lienzo` y `turtle`) y 300 sintéticos en el corpus. Los sintéticos cubren variedad de formas, pero no reemplazan los 300 ejercicios reales del curso que pide la spec.
 - Hay 51 trazas de referencia del depurador, como pide la spec (50 o más).
 - Las pruebas de propiedades, la conformidad de parsers, la matriz de modos (en `.github/workflows/ci.yml`) y la prueba de seguridad están completas.
 

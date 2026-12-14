@@ -10,7 +10,7 @@ import * as Blockly from 'blockly/core';
 import { FieldMultilineInput, registerFieldMultilineInput } from '@blockly/field-multilineinput';
 import { GREY, HSV_SATURATION, HSV_VALUE, HUE as PALETTE_HUE } from './palette.js';
 import { FieldCode } from './fieldcode.js';
-import { CALL_KWARGS } from '../sync/model.js';
+import { CALL_KWARGS, COMMON_METHODS } from '../sync/model.js';
 
 const HUE = { ...PALETTE_HUE, opaque: GREY.opaque, comment: GREY.comment };
 
@@ -102,6 +102,29 @@ interface Spec {
   build(b: ShapedBlock): void;
   /** Opciones extra del menú contextual (agregar/quitar huecos). */
   menu?(b: ShapedBlock): { text: string; enabled: boolean; callback: () => void }[];
+}
+
+/**
+ * Nombre de un método: el menú ofrece los comunes (`COMMON_METHODS`) y
+ * acepta cualquier identificador, que se suma a las opciones (M04).
+ */
+class FieldMethod extends Blockly.FieldDropdown {
+  constructor(value: string) {
+    super(function (this: Blockly.FieldDropdown) {
+      const cur = this.getValue();
+      const opts: string[] = [...COMMON_METHODS];
+      if (cur && !opts.includes(cur)) opts.unshift(cur);
+      return opts.map((o) => [o, o] as [string, string]);
+    });
+    this.setValue(value);
+  }
+  override getOptions(): Blockly.MenuOption[] {
+    // Sin caché: las opciones dependen del valor actual.
+    return super.getOptions(false);
+  }
+  protected override doClassValidation_(v?: string): string | null {
+    return typeof v === 'string' && /^[\p{L}_][\p{L}\p{N}_]*$/u.test(v) ? v : null;
+  }
 }
 
 const dd = (opts: readonly string[]) => new Blockly.FieldDropdown(opts.map((o) => [o, o] as [string, string]));
@@ -449,6 +472,23 @@ export function defineBlocks() {
     colour: HUE.math,
     build: (b) => void b.appendValueInput('X').appendField(dd(['-', '+']), 'OP'),
   });
+  define('py_listcomp', {
+    kind: 'expr',
+    colour: HUE.data,
+    init: { n: 1, cond: false },
+    tooltip: 'Lista por comprensión: una lista con el valor de la izquierda para cada elemento (y, con if, solo los que cumplen la condición).',
+    build(b) {
+      b.appendValueInput('ELT').appendField('[');
+      const head = b.appendValueInput('ITER').appendField('for');
+      const n = b.st.n ?? 1;
+      for (let i = 0; i < n; i++) head.appendField(i === 0 ? '' : ',').appendField(txt(i === 0 ? 'x' : 'y'), `T${i}`);
+      head.appendField('in');
+      if (b.st.cond) b.appendValueInput('COND').appendField('if');
+      b.appendDummyInput('CLOSE').appendField(']');
+    },
+    menu: (b) => [...counter(b, 'n', 'variable', 1), toggle(b, 'cond', '＋ if', '− if')],
+  });
+
   define('py_ifexp', {
     kind: 'expr',
     colour: HUE.logic,
@@ -535,7 +575,7 @@ export function defineBlocks() {
     init: { n: 1 },
     build(b) {
       b.appendValueInput('OBJ');
-      b.appendDummyInput('M').appendField('.').appendField(dd(['append', 'pop', 'insert', 'keys', 'values', 'items']), 'METHOD').appendField('(');
+      b.appendDummyInput('M').appendField('.').appendField(new FieldMethod('append') as unknown as Blockly.Field, 'METHOD').appendField('(');
       valueList(b, 'A', b.st.n ?? 0);
       b.appendDummyInput('CLOSE').appendField(')');
     },
@@ -605,7 +645,7 @@ export function defineBlocks() {
     kind: 'expr',
     colour: HUE.text,
     init: { parts: ['t', 'f'], prefix: 'f', quote: '"' },
-    tooltip: 'f-string: texto con campos {nombre}, {lista[i]} o {objeto.atributo}.',
+    tooltip: 'f-string: texto con campos {expresión}, como {nombre}, {lista[i]} o {len(lista)}.',
     build(b) {
       const parts = (b.st.parts ?? []) as ('t' | 'f')[];
       const q = String(b.st.quote ?? '"');
@@ -670,7 +710,7 @@ export const toolbox = {
       kind: 'category',
       name: 'Datos',
       colour: String(HUE.data),
-      contents: ['py_list', 'py_dict', 'py_subscript', 'py_slice', 'py_method', 'py_tuple'].map((type) => ({ kind: 'block', type })),
+      contents: ['py_list', 'py_listcomp', 'py_dict', 'py_subscript', 'py_slice', 'py_method', 'py_tuple'].map((type) => ({ kind: 'block', type })),
     },
     {
       kind: 'category',

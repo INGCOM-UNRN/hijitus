@@ -158,6 +158,14 @@ function renameExpr(e: Expr, from: string, to: string): void {
       renameExpr(e.test, from, to);
       renameExpr(e.orelse, from, to);
       return;
+    case 'listcomp':
+      // El iterable se evalúa afuera; el resto es del ámbito propio de la
+      // comprensión, donde una variable del `for` con ese nombre es otra.
+      renameExpr(e.iter, from, to);
+      if (e.targets.includes(from)) return;
+      renameExpr(e.elt, from, to);
+      if (e.cond) renameExpr(e.cond, from, to);
+      return;
     default:
       return;
   }

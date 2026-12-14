@@ -134,6 +134,14 @@ function exprState(e: Expr, id: string): BState | undefined {
         inputs: inputs(ins),
       };
     }
+    case 'listcomp':
+      return {
+        type: 'py_listcomp',
+        id,
+        extraState: { n: e.targets.length, cond: e.cond !== null },
+        fields: Object.fromEntries(e.targets.map((t, i) => [`T${i}`, t])),
+        inputs: inputs([['ELT', e.elt], ['ITER', e.iter], ['COND', e.cond]]),
+      };
     case 'opaque':
       return { type: 'py_opaque_expr', id, fields: { TEXT: e.text }, ...(e.why ? { extraState: { why: e.why } } : {}) };
     default: {
@@ -476,6 +484,7 @@ const EXPR_TYPES = new Set([
   'py_dict',
   'py_fstring',
   'py_ifexp',
+  'py_listcomp',
   'py_opaque_expr',
 ]);
 export function isExprType(type: string): boolean {
@@ -530,7 +539,7 @@ export function stateExpr(b: BState | undefined): Expr {
       };
     }
     case 'py_method':
-      return { kind: 'method', object: at('OBJ'), method: f.METHOD, args: range('A') };
+      return { kind: 'method', object: at('OBJ'), method: String(f.METHOD), args: range('A') };
     case 'py_attribute':
       return { kind: 'attribute', module: f.MODULE, attr: String(f.ATTR) };
     case 'py_subscript':
@@ -551,6 +560,14 @@ export function stateExpr(b: BState | undefined): Expr {
       };
     case 'py_ifexp':
       return { kind: 'ifexp', body: at('BODY'), test: at('TEST'), orelse: at('ORELSE') };
+    case 'py_listcomp':
+      return {
+        kind: 'listcomp',
+        elt: at('ELT'),
+        targets: Array.from({ length: Math.max(1, n) }, (_, i) => String(f[`T${i}`] ?? 'x')),
+        iter: at('ITER'),
+        cond: b.extraState?.cond ? at('COND') : null,
+      };
     case 'py_fstring': {
       const kinds = (b.extraState?.parts as ('t' | 'f')[] | undefined) ?? [];
       return {

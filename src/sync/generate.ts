@@ -111,6 +111,7 @@ function prec(e: Expr): number {
     case 'list':
     case 'dict':
     case 'fstring':
+    case 'listcomp':
       return P_ATOM;
     case 'call':
     case 'method':
@@ -210,12 +211,43 @@ function genBare(e: Expr): string {
       return (
         e.prefix +
         e.quote +
-        e.parts.map((p) => ('text' in p ? p.text : `{${genExpr(p.field, CTX_ITEM)}}`)).join('') +
+        e.parts.map((p) => ('text' in p ? p.text : `{${fieldText(p.field)}}`)).join('') +
         e.quote
       );
+    case 'listcomp': {
+      // `for … in` y el `if` llevan una disyunción: un ternario o un lambda van entre paréntesis.
+      const cond = e.cond ? ` if ${genExpr(e.cond, P_OR)}` : '';
+      return `[${genExpr(e.elt, CTX_ITEM)} for ${e.targets.join(', ')} in ${genExpr(e.iter, P_OR)}${cond}]`;
+    }
     case 'opaque':
       return e.text;
   }
+}
+
+/**
+ * Campo de un f-string. Va entre paréntesis si empieza con `{` (se leería
+ * `{{`) o si tiene, fuera de corchetes y strings, un `:` o un `!` que no es
+ * `!=` (se leerían como formato o conversión): un `lambda` o un `:=` opacos.
+ */
+function fieldText(e: Expr): string {
+  const s = genExpr(e, CTX_ITEM);
+  return s.startsWith('{') || hasTopLevelSpec(s) ? `(${s})` : s;
+}
+
+function hasTopLevelSpec(t: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i]!;
+    if (ch === '"' || ch === "'") {
+      const q = t.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
+      i += q.length;
+      while (i < t.length && !t.startsWith(q, i)) i += t[i] === '\\' ? 2 : 1;
+      i += q.length - 1;
+    } else if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) depth--;
+    else if (depth === 0 && (ch === ':' || (ch === '!' && t[i + 1] !== '='))) return true;
+  }
+  return false;
 }
 
 /** Objeto de un acceso `x.m()` / `x[i]`: un literal numérico necesita paréntesis. */

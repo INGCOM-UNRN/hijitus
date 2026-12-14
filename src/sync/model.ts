@@ -27,7 +27,8 @@ export type Expr =
   /** Comparación encadenada: `ops.length === rest.length`. */
   | { kind: 'compare'; left: Expr; ops: CmpOp[]; rest: Expr[] }
   | { kind: 'call'; callee: string; args: Expr[]; kwargs: Kwarg[] }
-  | { kind: 'method'; object: Expr; method: ListDictMethod; args: Expr[] }
+  /** Cualquier método sin argumentos por nombre: `xs.append(1)`, `s.lower()`, `t.forward(10)` (M04). */
+  | { kind: 'method'; object: Expr; method: string; args: Expr[] }
   /** Atributo de módulo permitido, p. ej. `math.pi`. */
   | { kind: 'attribute'; module: AllowedModule; attr: string }
   | { kind: 'subscript'; value: Expr; index: Expr }
@@ -39,11 +40,16 @@ export type Expr =
   /** Solo como valor de `return a, b` o del lado derecho de un unpacking. */
   | { kind: 'tuple'; items: Expr[] }
   /**
-   * f-string cuyos campos son un nombre o un acceso `a[i]` / `a.b` (§1.1).
-   * Las partes de texto guardan el contenido crudo del literal (con sus
-   * escapes y `{{`/`}}`); un campo `a.b` que no es de un módulo va opaco.
+   * f-string cuyos campos son expresiones sin formato, conversión ni `=`
+   * (§1.1, ampliado en M04). Las partes de texto guardan el contenido crudo
+   * del literal (con sus escapes y `{{`/`}}`).
    */
   | { kind: 'fstring'; prefix: string; quote: string; parts: FPart[] }
+  /**
+   * Lista por comprensión con un solo `for` y a lo sumo un `if` (M04):
+   * `[elt for targets in iter if cond]`. Sus variables son de su propio ámbito.
+   */
+  | { kind: 'listcomp'; elt: Expr; targets: string[]; iter: Expr; cond: Expr | null }
   /** Expresión fuera del subconjunto: texto fuente literal (SPEC §1.3). */
   /** `why`: por qué no tiene bloque (M05), para el tooltip. */
   | { kind: 'opaque'; text: string; why?: string };
@@ -54,7 +60,12 @@ export type BinOp = '+' | '-' | '*' | '/' | '//' | '%' | '**';
 export type CmpOp = '==' | '!=' | '<' | '<=' | '>' | '>=' | 'in' | 'not in' | 'is' | 'is not';
 export type AugOp = '+=' | '-=' | '*=' | '/=' | '//=' | '%=' | '**=';
 export type AllowedModule = 'math' | 'random' | 'lienzo' | 'turtle';
-export type ListDictMethod = 'append' | 'pop' | 'insert' | 'keys' | 'values' | 'items';
+/** Métodos que ofrece el menú del bloque (el bloque acepta cualquier otro). */
+export const COMMON_METHODS = [
+  'append', 'pop', 'insert', 'remove', 'index', 'count', 'sort', 'reverse', 'extend',
+  'keys', 'values', 'items', 'get',
+  'lower', 'upper', 'strip', 'split', 'join', 'replace', 'startswith', 'endswith', 'find', 'isdigit',
+] as const;
 export interface Kwarg {
   /** Uno de los de `CALL_KWARGS` para la función llamada. */
   name: string;
