@@ -29,7 +29,7 @@ import { allStmts } from '../sync/model.js';
 import { PyParser } from '../sync/parser.js';
 import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
 import { reconcile, stmtKey } from '../sync/reconcile.js';
-import { Storage } from './storage.js';
+import { requestPersistence, storageStatus, Storage } from './storage.js';
 import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import { MODE_C_HINT, Runner, type RunState } from './run.js';
@@ -930,6 +930,8 @@ async function saveNow(): Promise<void> {
     .then((pruned) => {
       saveState =
         pruned > 0 ? `guardado (se llenó el espacio del navegador: se borraron ${pruned} versiones viejas del historial)` : 'guardado';
+      // Después del primer guardado, una sola vez por navegador (M49).
+      void requestPersistence();
       // La marca ◐ de la pestaña Guía depende del código guardado.
       if (workspace.banco) void refreshGuide();
       if (casosResults.has(shownKey)) void refreshCasos();
@@ -2367,6 +2369,7 @@ const menus: Menu[] = [
     items: [
       { label: 'Atajos de teclado', action: () => showHelp('Atajos de teclado', SHORTCUTS) },
       { label: 'Restablecer los paneles', action: () => dock.reset() },
+      { label: 'Tus datos en este navegador…', action: () => void showDataHelp() },
       {
         label: 'Acerca de hijitus',
         action: () =>
@@ -2960,6 +2963,25 @@ async function askText(title: string, label: string, initial: string, validate: 
   });
   const ok = await ask(title, [l], 'Aceptar', () => validate(field.value.trim()));
   return ok ? field.value.trim() : null;
+}
+
+/** Megabytes con un decimal, en castellano. */
+const mb = (n: number) => `${(n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB`;
+
+/** Ayuda › Tus datos en este navegador (M49, M50). */
+async function showDataHelp() {
+  const st = await storageStatus();
+  const persist =
+    st.persisted === null
+      ? 'Este navegador no lo informa.'
+      : st.persisted
+        ? 'Sí: el navegador no los borra para liberar espacio.'
+        : 'No: si falta espacio, el navegador podría borrarlos. Descargá el proyecto (.zip) de vez en cuando.';
+  const rows: [string, string][] = [
+    ['Almacenamiento persistente', persist],
+    ['Espacio usado', st.usage === null ? '—' : st.quota ? `${mb(st.usage)} de ${mb(st.quota)}` : mb(st.usage)],
+  ];
+  showHelp('Tus datos en este navegador', rows);
 }
 
 function askConfirm(title: string, text: string, okLabel: string): Promise<boolean> {

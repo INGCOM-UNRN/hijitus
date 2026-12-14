@@ -563,7 +563,9 @@ falta).
   concedió.
 - **Dónde:** `storage.ts`, `main.ts`.
 - **Hecho cuando:** se pide una sola vez, no bloquea si se rechaza, y una e2e verifica la llamada.
-- **Estado:** pendiente
+- **Estado:** hecha. `requestPersistence` en `storage.ts` (antes se pedía al abrir la base, en cada
+  visita, sin informar la respuesta), y Ayuda › Tus datos en este navegador. Pruebas:
+  `test/persistencia.test.ts` y `test/e2e/datos.e2e.test.ts`.
 
 #### M50 · «Borrar todos mis datos»
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —

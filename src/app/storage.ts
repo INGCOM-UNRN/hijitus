@@ -34,6 +34,37 @@ function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
+/** Marca de que ya se pidió el almacenamiento persistente (M49), con la respuesta. */
+export const PERSIST_KEY = 'hijitus-persistencia';
+
+export type PersistAnswer = 'concedido' | 'rechazado' | 'sin-soporte';
+
+/**
+ * Pide al navegador que no borre los datos para liberar espacio (§6.2, M49).
+ * Se pide una sola vez por navegador, después del primer guardado: Firefox lo
+ * pregunta con un aviso, y repetirlo en cada visita molesta. Nunca falla.
+ * Devuelve la respuesta, o `null` si ya se había pedido.
+ */
+export async function requestPersistence(
+  api: Pick<StorageManager, 'persist'> | undefined = globalThis.navigator?.storage,
+  flags: Pick<globalThis.Storage, 'getItem' | 'setItem'> = localStorage,
+): Promise<PersistAnswer | null> {
+  if (flags.getItem(PERSIST_KEY) !== null) return null;
+  let answer: PersistAnswer = 'sin-soporte';
+  if (typeof api?.persist === 'function') answer = (await api.persist().catch(() => false)) ? 'concedido' : 'rechazado';
+  flags.setItem(PERSIST_KEY, answer);
+  return answer;
+}
+
+/** Lo que el navegador dice hoy del almacenamiento de hijitus, para la ayuda. */
+export async function storageStatus(
+  api: Pick<StorageManager, 'persisted' | 'estimate'> | undefined = globalThis.navigator?.storage,
+): Promise<{ persisted: boolean | null; usage: number | null; quota: number | null }> {
+  const persisted = typeof api?.persisted === 'function' ? await api.persisted().catch(() => null) : null;
+  const est = typeof api?.estimate === 'function' ? await api.estimate().catch(() => null) : null;
+  return { persisted, usage: est?.usage ?? null, quota: est?.quota ?? null };
+}
+
 export class Storage {
   private constructor(private readonly db: IDBDatabase) {}
 
@@ -52,9 +83,14 @@ export class Storage {
       if (e.oldVersion < 2) db.createObjectStore('workspaces', { keyPath: 'id' });
     };
     const db = await req(r);
-    // Pedido de almacenamiento persistente al navegador (§6.2), best-effort.
-    void navigator.storage?.persist?.();
+    // Otra pestaña quiere borrar la base («Borrar todos mis datos», M50): se suelta.
+    db.onversionchange = () => db.close();
     return new Storage(db);
+  }
+
+  /** Cierra la conexión (antes de borrar la base). */
+  close() {
+    this.db.close();
   }
 
   /** Los proyectos guardados, del abierto más recientemente al más viejo. Descarta registros dañados. */
