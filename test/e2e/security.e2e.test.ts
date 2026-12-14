@@ -108,6 +108,22 @@ describe('archivos externos en la interfaz', () => {
     await page.waitForFunction(() => (window as any).__hijitus.isExternal() === true);
     expect(await page.locator('#external').isVisible()).toBe(true);
     await state('idle', 60_000);
+    // WebKit no deja aislado (crossOriginIsolated) un iframe de origen opaco: ahí el
+    // archivo externo corre en el Modo C, con la entrada precargada y sin paso a paso.
+    const env = await page.evaluate(() => (window as any).__hijitus.runner().env as string);
+    if (env === 'C') {
+      expect(await page.locator('#run-mode').getAttribute('title')).toContain('Ejecutar sin aislar');
+      expect(await page.locator('#btn-debug').isDisabled()).toBe(true);
+      await page.fill('#preload', 'ab');
+      await page.click('#btn-run');
+      await page.waitForFunction(() => document.getElementById('console-out')!.textContent!.includes('abab'), null, { timeout: 30_000 });
+      await state('idle');
+      // La entrada precargada no se repite en la terminal.
+      expect(await page.locator('#console-out').textContent()).toBe('¿n? abab\n');
+      expect(await page.locator('iframe[sandbox="allow-scripts"]').count()).toBeGreaterThanOrEqual(1);
+      return;
+    }
+    expect(env).toBe('A');
     await page.click('#btn-run');
     await page.locator('#console-input input').waitFor({ state: 'visible' });
     await page.fill('#console-input input', 'ab');

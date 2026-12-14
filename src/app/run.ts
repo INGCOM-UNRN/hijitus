@@ -30,6 +30,17 @@ export const MODE_C_HINT =
   'En el Modo C, la entrada de input() se escribe antes de ejecutar y no hay paso a paso. ' +
   'Recargá la página (Ctrl+R) para pasar al Modo A, con entrada interactiva y depuración.';
 
+/**
+ * Modo C con la página aislada: un archivo externo corre en un iframe de origen opaco, y
+ * Safari no lo deja aislado (§5). Recargar no cambia nada; ejecutarlo sin aislar, sí.
+ */
+export const MODE_C_SANDBOX_HINT =
+  'Este navegador no permite la entrada interactiva ni el paso a paso en un archivo externo, que corre aislado: ' +
+  'la entrada de input() se escribe antes de ejecutar. Si el archivo es tuyo, usá Ejecutar › Ejecutar sin aislar.';
+
+/** La explicación del Modo C según su causa. */
+export const modeCHint = (pageIsolated = globalThis.crossOriginIsolated === true) => (pageIsolated ? MODE_C_SANDBOX_HINT : MODE_C_HINT);
+
 type FinishedEvent = Extract<Parameters<Parameters<Runtime['on']>[0]>[0], { type: 'finished' }>;
 
 /** Líneas que conserva la consola (§4.9). */
@@ -395,7 +406,7 @@ export class Runner {
     // aria-disabled y no disabled: un botón deshabilitado no muestra su tooltip en todos los navegadores.
     if (forced) this.preloadToggle.setAttribute('aria-disabled', 'true');
     else this.preloadToggle.removeAttribute('aria-disabled');
-    this.preloadToggle.title = forced ? MODE_C_HINT : 'Escribir antes de ejecutar las líneas que va a leer input()';
+    this.preloadToggle.title = forced ? modeCHint() : 'Escribir antes de ejecutar las líneas que va a leer input()';
     document.getElementById('preload-row')!.hidden = !on;
   }
 

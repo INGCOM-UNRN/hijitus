@@ -52,10 +52,18 @@ describe('uv run hijitus-serve', () => {
     await page.setInputFiles('#open', { name: 'entrega.py', mimeType: 'text/x-python', buffer: Buffer.from('print(input() + "!")\n') });
     await page.locator('#external').waitFor({ state: 'visible' });
     await page.waitForFunction(() => !(document.getElementById('btn-run') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
-    await page.click('#btn-run');
-    await page.locator('#console-input input').waitFor({ state: 'visible' });
-    await page.fill('#console-input input', 'hola');
-    await page.press('#console-input input', 'Enter');
+    // WebKit no deja aislado un iframe de origen opaco: ahí corre en el Modo C,
+    // con la entrada precargada (ver security.e2e).
+    const modeC = (await page.locator('#run-mode').textContent())!.startsWith('Modo C');
+    if (modeC) {
+      await page.fill('#preload', 'hola');
+      await page.click('#btn-run');
+    } else {
+      await page.click('#btn-run');
+      await page.locator('#console-input input').waitFor({ state: 'visible' });
+      await page.fill('#console-input input', 'hola');
+      await page.press('#console-input input', 'Enter');
+    }
     await page.waitForFunction(() => document.getElementById('console-out')!.textContent!.includes('hola!'));
     expect(await page.locator('iframe[sandbox="allow-scripts"]').count()).toBeGreaterThanOrEqual(1);
     expect(errors).toEqual([]);

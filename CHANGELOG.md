@@ -19,6 +19,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Corregido
 
+- **ejecución**: en Safari, un archivo externo corre sin entrada interactiva ni paso a paso, porque el navegador no aísla su iframe; el aviso ya no dice que recargar la página lo arregla, sino que se puede usar Ejecutar › Ejecutar sin aislar
 - **bloques**: deshabilitar un `def` entre dos borradores ya no los funde en uno al editar otro bloque
 - **bloques**: deshabilitar una sentencia con un string de varias líneas ya no deja una línea sin el prefijo de borrador (el archivo quedaba con un error de sintaxis)
 - **bloques**: intercambiar dos sentencias idénticas, o deshacer una copia, ya no deja líneas del texto apuntando al bloque equivocado (breakpoints y resaltado del depurador)
