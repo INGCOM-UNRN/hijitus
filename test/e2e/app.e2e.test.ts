@@ -14,6 +14,14 @@ let page: Page;
 const consoleErrors: string[] = [];
 
 const text = () => page.evaluate(() => (window as any).__hijitus.view.state.doc.toString() as string);
+/**
+ * Espera a que el texto contenga `part`. Para ediciones desde los bloques:
+ * Blockly entrega sus eventos en un requestAnimationFrame, y WebKit sin
+ * interfaz a veces deja de pintar cuadros hasta 2 s (por ejemplo, al cerrarse
+ * el editor de un opaco). La sincronización en sí tarda unos 10 ms.
+ */
+const textContains = (part: string) =>
+  page.waitForFunction((p) => (window as any).__hijitus.view.state.doc.toString().includes(p), part, { timeout: 5000 }).then(() => text());
 const setText = (from: string, to: string) =>
   page.evaluate(
     ([a, b]) => {
@@ -401,9 +409,9 @@ describe('IDE en el navegador', () => {
     await page.keyboard.press('Control+a');
     await page.keyboard.type('x = 4');
     await page.keyboard.press('Control+Enter');
-    await settle();
     // El texto editado entra en el subconjunto: pasa a ser un bloque de asignación.
-    expect(await text()).toBe('x = 4  # anotación\nprint(x)\n');
+    expect(await textContains('x = 4')).toBe('x = 4  # anotación\nprint(x)\n');
+    await settle();
     expect(await blockTypes()).not.toContain('py_opaque_stmt');
     expect(await blockTypes()).toContain('py_assign');
   });
@@ -432,8 +440,7 @@ describe('IDE en el navegador', () => {
     expect(opts.text).toBe('forward');
     expect(opts.options).toContain('forward');
     expect(opts.options).toContain('lower');
-    await settle(100);
-    expect(await text()).toContain('t.append(10)\n');
+    expect(await textContains('t.append(10)\n')).toContain('t.append(10)\n');
     // Quitar el if de la comprensión desde su menú (la forma del bloque).
     await page.evaluate(() => {
       const { ws } = (window as any).__hijitus;
@@ -441,8 +448,7 @@ describe('IDE en el navegador', () => {
       lc.loadExtraState({ ...lc.saveExtraState(), cond: false });
       ws.fireChangeListener?.(new (window as any).__hijitus.Blockly.Events.BlockChange(lc, 'mutation', null, '', ''));
     });
-    await settle(150);
-    expect(await text()).toContain('ys = [x * 2 for x in xs]\n');
+    expect(await textContains('ys = [x * 2 for x in xs]\n')).toContain('ys = [x * 2 for x in xs]\n');
   });
 
   it('editar un número en el texto destella solo su bloque (M06)', async () => {

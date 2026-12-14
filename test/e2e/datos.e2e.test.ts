@@ -29,12 +29,14 @@ async function freshPage(): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   await ctx.addInitScript(() => {
     (window as any).__persistCalls = 0;
-    const s = navigator.storage as any;
-    if (s?.persist) {
-      const orig = s.persist.bind(s);
-      s.persist = () => {
+    // En el prototipo y no en `navigator.storage`: en WebKit, en una página
+    // aislada (COOP/COEP), lo que se le pone a esa instancia no llega a la página.
+    const proto = (globalThis as any).StorageManager?.prototype;
+    if (proto?.persist) {
+      const orig = proto.persist;
+      proto.persist = function (this: unknown) {
         (window as any).__persistCalls++;
-        return orig();
+        return orig.call(this);
       };
     }
   });

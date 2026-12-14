@@ -71,7 +71,16 @@ describe('hosting estático sin COOP/COEP', () => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(String(e)));
+    // En la primera carga, el Service Worker toma la página mientras baja la
+    // gramática de Tree-sitter; WebKit corta esa descarga («access control
+    // checks») y la informa como error de la página aunque la app lo atrapa.
+    // Esa página se descarta: se recarga enseguida, ya aislada.
+    let loads = 0;
+    page.on('framenavigated', (f) => f === page.mainFrame() && loads++);
+    page.on('pageerror', (e) => {
+      if (loads === 1 && String(e).includes('access control checks')) return;
+      errors.push(String(e));
+    });
     await page.goto(url);
     // Primera visita: registra el Service Worker y se recarga una vez.
     await page.waitForFunction(() => crossOriginIsolated === true, null, { timeout: 30_000 });

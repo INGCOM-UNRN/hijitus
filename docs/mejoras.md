@@ -183,7 +183,21 @@ falta).
   - la sección «Problemas conocidos» del CHANGELOG se actualiza.
 - **Notas:** WebKit no corre en Fedora (faltan ICU 74 y WPE de Ubuntu). Se depura en CI, o en un
   contenedor de Ubuntu.
-- **Estado:** en curso: 2 y 5 corregidas del lado de las pruebas, sin verificar en CI
+- **Estado:** en curso. 2 y 5 se verificaron en CI (corrida 49344392771). Las demás se depuraron en un
+  contenedor de Ubuntu (`mcr.microsoft.com/playwright:v1.65.1-noble`, con el repositorio montado):
+  - 1 y M04: el cambio llega al texto, pero tarde: Blockly entrega sus eventos en un
+    `requestAnimationFrame`, y WebKit sin interfaz deja de pintar cuadros hasta 2 s después de cerrar el
+    editor del opaco. Las pruebas esperan el texto en lugar de un tiempo fijo.
+  - 3 y 4: WebKit no deja aislado un iframe de origen opaco, así que un archivo externo corre en el
+    Modo C. Las pruebas usan la entrada precargada, y el aviso del Modo C ya no dice que recargar lo
+    arregla (`modeCHint`).
+  - M49/M50: en una página aislada, lo que se le pone a `navigator.storage` no llega a la página; la
+    prueba envuelve `StorageManager.prototype.persist`.
+  - Service Worker (`static.e2e`): en la primera visita toma la página mientras baja la gramática, y
+    WebKit informa ese corte como error de una página que se recarga enseguida; se ignora solo ahí.
+  - Pendiente: la latencia del depurador falló una vez en CI por un error del Service Worker al cargar
+    `worker.ts` («FetchEvent.respondWith … Load failed»), que no se reproduce en el contenedor. Falta
+    ver el job de WebKit en verde.
 
 #### M12 · Firefox lento con más de 1000 líneas
 - **Prioridad / esfuerzo:** media · M · **Ola:** 2 · **Depende de:** —
