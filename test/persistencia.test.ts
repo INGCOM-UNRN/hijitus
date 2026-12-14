@@ -18,6 +18,16 @@ describe('requestPersistence', () => {
     expect(f.m.get(PERSIST_KEY)).toBe('concedido');
   });
 
+  it('si el navegador no responde, no lo vuelve a pedir (Firefox pregunta)', async () => {
+    let calls = 0;
+    const api = { persist: () => (calls++, new Promise<boolean>(() => {})) };
+    const f = flags();
+    void requestPersistence(api, f);
+    expect(await requestPersistence(api, f)).toBeNull();
+    expect(calls).toBe(1);
+    expect(f.m.get(PERSIST_KEY)).toBe('pedido');
+  });
+
   it('un rechazo o un error no se propagan', async () => {
     expect(await requestPersistence({ persist: async () => false }, flags())).toBe('rechazado');
     expect(await requestPersistence({ persist: () => Promise.reject(new Error('x')) }, flags())).toBe('rechazado');

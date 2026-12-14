@@ -38,6 +38,8 @@ function done(tx: IDBTransaction): Promise<void> {
 export const PERSIST_KEY = 'hijitus-persistencia';
 
 export type PersistAnswer = 'concedido' | 'rechazado' | 'sin-soporte';
+/** Valor de la marca mientras el navegador no respondió (Firefox lo pregunta y puede quedar sin respuesta). */
+const ASKED = 'pedido';
 
 /**
  * Pide al navegador que no borre los datos para liberar espacio (§6.2, M49).
@@ -50,6 +52,8 @@ export async function requestPersistence(
   flags: Pick<globalThis.Storage, 'getItem' | 'setItem'> = localStorage,
 ): Promise<PersistAnswer | null> {
   if (flags.getItem(PERSIST_KEY) !== null) return null;
+  // La marca va antes de esperar: si la pregunta queda abierta, no se repite.
+  flags.setItem(PERSIST_KEY, ASKED);
   let answer: PersistAnswer = 'sin-soporte';
   if (typeof api?.persist === 'function') answer = (await api.persist().catch(() => false)) ? 'concedido' : 'rechazado';
   flags.setItem(PERSIST_KEY, answer);
