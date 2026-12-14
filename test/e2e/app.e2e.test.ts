@@ -445,6 +445,36 @@ describe('IDE en el navegador', () => {
     expect(await text()).toContain('ys = [x * 2 for x in xs]\n');
   });
 
+  it('editar un número en el texto destella solo su bloque (M06)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'a = 1\nb = 2\nprint(a + b)\n' } });
+    });
+    await settle(1200); // el destello de la carga ya se apagó
+    const flashed = async () => {
+      await page.waitForSelector('#blocks .hijitus-destello', { timeout: 3000 });
+      return page.evaluate(() => {
+        const { ws } = (window as any).__hijitus;
+        return [...document.querySelectorAll('#blocks .hijitus-destello')].map((g) => {
+          const b = ws.getBlockById(g.getAttribute('data-id'));
+          return { type: b.type as string, value: b.getFieldValue('RAW') as string | null, animation: getComputedStyle(g.querySelector(':scope > .blocklyPath')!).animationName };
+        });
+      });
+    };
+    await setText('b = 2', 'b = 7');
+    expect(await flashed()).toEqual([{ type: 'py_number', value: '7', animation: 'hijitus-destello' }]);
+    // La clase se va sola.
+    await page.waitForFunction(() => !document.querySelector('#blocks .hijitus-destello'), null, { timeout: 3000 });
+    // Sin movimiento: la marca está, pero sin animación.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    try {
+      await setText('a = 1', 'a = 5');
+      expect(await flashed()).toEqual([{ type: 'py_number', value: '5', animation: 'none' }]);
+    } finally {
+      await page.emulateMedia({ reducedMotion: null });
+    }
+  });
+
   it('el tooltip de un opaco dice por qué no tiene bloque (M05)', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;

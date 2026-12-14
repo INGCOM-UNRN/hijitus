@@ -114,7 +114,9 @@ falta).
   - editar un número en el texto marca solo su bloque;
   - se respeta `prefers-reduced-motion` (M45);
   - una prueba e2e verifica la clase en el bloque tocado y no en los demás.
-- **Estado:** pendiente
+- **Estado:** hecha. `IncrementalRenderer.lastTouched()`, `flash()` en `main.ts` y la clase
+  `hijitus-destello` en `style.css`. Con `prefers-reduced-motion`, la marca queda fija, sin
+  animación. Prueba: «editar un número en el texto destella solo su bloque» en `app.e2e.test.ts`.
 
 #### M07 · Botón «Ordenar el lienzo»
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 5 · **Depende de:** —

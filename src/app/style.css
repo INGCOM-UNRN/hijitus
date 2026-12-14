@@ -14,6 +14,7 @@
   --badge-bg: #fff4d6;
   --badge-border: #f0d58a;
   --breakpoint: #d32f2f;
+  --destello: #f9a825;
   --go: #1a7f37;
   --step: #1a5aa8;
 }
@@ -35,6 +36,7 @@
   --badge-bg: #3a2f12;
   --badge-border: #7a6122;
   --breakpoint: #ff6e6e;
+  --destello: #ffd54f;
   --go: #57d364;
   --step: #61afef;
 }
@@ -915,6 +917,32 @@ footer .warn {
 .hijitus-breakpoint > .blocklyPath {
   stroke: var(--breakpoint);
   stroke-width: 3px;
+}
+
+/*
+ * Destello del bloque que cambió por una edición en el texto (M06): su
+ * contorno se enciende y se apaga. Sin movimiento, la marca queda fija
+ * mientras dura la clase.
+ */
+@keyframes hijitus-destello {
+  from {
+    stroke: var(--destello);
+    stroke-width: 4px;
+  }
+  to {
+    stroke: transparent;
+    stroke-width: 4px;
+  }
+}
+.hijitus-destello > .blocklyPath {
+  animation: hijitus-destello 0.9s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hijitus-destello > .blocklyPath {
+    animation: none;
+    stroke: var(--destello);
+    stroke-width: 3px;
+  }
 }
 
 /* La caja de herramientas de Blockly no se repinta al cambiar de tema en caliente. */

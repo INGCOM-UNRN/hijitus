@@ -72,6 +72,8 @@ export class IncrementalRenderer {
   private keys = new Map<string, string>();
   private next = new Map<string, string>();
   private stats: RenderStats = { reused: 0, created: 0, patched: 0, ms: 0 };
+  /** Bloques creados o con campos cambiados en el último `render` (M06). */
+  private touched = new Set<Blockly.BlockSvg>();
 
   constructor(private readonly ws: Blockly.WorkspaceSvg) {}
 
@@ -127,6 +129,7 @@ export class IncrementalRenderer {
     const t0 = performance.now();
     this.next = new Map();
     this.stats = { reused: 0, created: 0, patched: 0, ms: 0 };
+    this.touched = new Set();
     const stacks = moduleRuns(m).map((r) => {
       const d = r.stmts[0]!;
       const first = r.kind === 'value' && d.kind === 'draft' ? this.obtainValue(d) : this.chain(r.stmts)[0]!;
@@ -143,6 +146,14 @@ export class IncrementalRenderer {
 
   lastStats(): RenderStats {
     return this.stats;
+  }
+
+  /**
+   * Bloques que el último `render` creó o parcheó y siguen en el lienzo. De
+   * un parche, el bloque cuyo campo cambió (el número, no su sentencia).
+   */
+  lastTouched(): Blockly.BlockSvg[] {
+    return [...this.touched].filter((b) => !b.isDisposed());
   }
 
   /**
@@ -189,6 +200,7 @@ export class IncrementalRenderer {
     }
     b = Blockly.serialization.blocks.append(st as never, this.ws, { recordUndo: false }) as Blockly.BlockSvg;
     this.stats.created++;
+    this.touched.add(b);
     return b;
   }
 
@@ -224,7 +236,10 @@ export class IncrementalRenderer {
       return true;
     };
     if (!plan(have, want, b, true)) return false;
-    for (const [blk, f, v] of ops) blk.getField(f)!.setValue(v);
+    for (const [blk, f, v] of ops) {
+      blk.getField(f)!.setValue(v);
+      this.touched.add(blk as Blockly.BlockSvg);
+    }
     return true;
   }
 
@@ -278,6 +293,7 @@ export class IncrementalRenderer {
       b.getInput(name)!.connection!.connect(first.previousConnection!);
     }
     this.stats.created++;
+    this.touched.add(b);
     return b;
   }
 }

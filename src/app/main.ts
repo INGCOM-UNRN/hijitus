@@ -222,6 +222,8 @@ let scopes: ScopeInfo = analyzeScopes({ body: [] });
 /** Las cargas del workspace hechas por la sincronización no se re-sincronizan. */
 let rendering = false;
 let lastEditAt = 0;
+/** La próxima sincronización texto → bloques viene de una edición del alumno: lo que cambió destella (M06). */
+let flashPending = false;
 let textTimer: ReturnType<typeof setTimeout> | undefined;
 let blocksTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -275,6 +277,7 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.transactions.length) onHistoryChange?.();
   if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) {
     lastEditAt = performance.now();
+    flashPending = true;
     clearTimeout(textTimer);
     if (u.state.doc.lines > LIVE_SYNC_MAX_LINES) {
       // Programa grande: los bloques quedan desactualizados hasta sincronizar a mano.
@@ -528,6 +531,11 @@ function syncTextToBlocks() {
   parsed = lap(P, 'indexParsed', () => indexParsed(model));
   scopes = lap(P, 'scopes', () => analyzeScopes(model, opaqueBindings));
   lap(P, 'render', () => render());
+  if (flashPending) {
+    flashPending = false;
+    // Si no se reutilizó nada, es un programa nuevo (un enlace, otro archivo): no destella todo.
+    if (renderer.lastStats().reused > 0) flash(renderer.lastTouched());
+  }
   // Las marcas de error/divergencia solo se despachan si hay algo que cambiar.
   if (r.divergences.length || marksShown) {
     lap(P, 'marks', () => view.dispatch({ effects: setMarks.of({ errors: [], divergences: r.divergences }) }));
@@ -2481,9 +2489,25 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   if (parser) await syncWithLayout(token);
 }
 
+/** Destella los bloques que cambió una edición en el texto (M06). */
+const FLASH_MS = 900;
+function flash(blocks: Blockly.BlockSvg[]) {
+  for (const b of blocks) {
+    const g = b.getSvgRoot();
+    // Si ya destellaba, se reinicia la animación.
+    g.classList.remove('hijitus-destello');
+    void g.getBoundingClientRect();
+    g.classList.add('hijitus-destello');
+    clearTimeout(flashTimers.get(g));
+    flashTimers.set(g, window.setTimeout(() => g.classList.remove('hijitus-destello'), FLASH_MS));
+  }
+}
+const flashTimers = new WeakMap<Element, number>();
+
 /** Primer parseo del archivo: las posiciones guardadas se asocian a las pilas por clave estable. */
 async function syncWithLayout(token: number) {
   const key = shownKey;
+  flashPending = false;
   const layoutSaved = await storage?.loadLayout(key).catch(() => null);
   if (token !== switchToken || key !== shownKey) return;
   if (layoutSaved) {

@@ -105,6 +105,7 @@ Los nombres siguen el contrato de SPEC §1.2:
   - `applyWarnings` y `refreshBreakpointMarks` solo tocan los bloques cuyo aviso o marca cambió. Para recorrer el modelo en caminos calientes, usá `allStmts` (un arreglo), no el generador `walkStmts`.
   - `indexParsed` no copia el modelo: el modelo parseado no se modifica después de indexarse.
   - El redibujo usa claves por texto y parchea los campos en el lugar si la forma no cambió. Las claves incluyen los IDs de los descendientes: la reconciliación puede pasarle a un cuerpo de texto idéntico los IDs de otro.
+  - El destello (M06) sale de `renderer.lastTouched()`: los bloques creados y, de un parche, el bloque cuyo campo cambió. `main.ts` lo aplica solo si la sincronización viene de una edición del alumno (`flashPending`) y el redibujo reutilizó algo (un programa nuevo no destella entero).
   - Si bloques → texto no cambia el texto pero sí el orden de los IDs (dos sentencias idénticas intercambiadas), `adoptBlockIds` reconcilia el modelo con el lienzo.
   - El Python de CodeMirror sale de `src/app/pylang.ts`, no de `@codemirror/lang-python` directo. El parser de Lezer usa buffers de 128 nodos para que el reparseo dentro del `dispatch` reutilice el árbol.
   - En bloques → texto, la sincronización corre en una microtarea. Solo se serializa la pila tocada (`dirtyTops`/`stackCache`), el impresor da por limpias las pilas intactas (`trusted`), y el re-parseo se difiere a después de pintar. Hay que llamar `flushReparse()` antes de leer `model` o `parsed`.

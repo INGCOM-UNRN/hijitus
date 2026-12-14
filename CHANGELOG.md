@@ -10,6 +10,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 - **ui**: pantallas chicas: la barra de herramientas pasa a solo íconos cuando no entra con las etiquetas y fluye en varias filas; la barra de menús, los menús y el pie no se salen de la pantalla; botones de 40 px en pantallas táctiles
 - **bloques**: listas por comprensión (`[x * 2 for x in xs if x]`), cualquier método (`s.lower()`, `lista.remove(x)`, `t.forward(10)`) y f-strings con cualquier expresión en sus campos (`f"{len(xs)} notas"`) tienen bloque propio
+- **bloques**: al editar el texto, el bloque que cambió destella un instante (con `prefers-reduced-motion`, una marca fija sin animación)
 - **bloques**: el tooltip de un bloque opaco dice por qué ese código no tiene bloque («`lambda` no tiene bloque»)
 
 ### Corregido
