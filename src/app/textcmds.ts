@@ -3,8 +3,8 @@
  *
  * Son puros: reciben el texto y el modelo con sus rangos (el del último
  * parseo) y devuelven cambios con la forma de una transacción de CodeMirror,
- * que `main.ts` aplica en un solo paso de deshacer. La sincronización hacia
- * los bloques es la de siempre; la reconciliación conserva los IDs de lo que
+ * que `editor.ts` aplica (`applyTextEdit`) en un solo paso de deshacer. La
+ * sincronización hacia los bloques es la de siempre; la reconciliación conserva los IDs de lo que
  * se movió o pasó a borrador (`reconcile.ts`).
  */
 import { DRAFT_PREFIX, draftLine } from '../sync/generate.js';

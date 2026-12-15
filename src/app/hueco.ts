@@ -1,7 +1,7 @@
 /**
  * Escribir una expresión en un hueco (M64): el texto que escribe el alumno se
  * convierte en bloques con el mismo parser de la sincronización. Puro (se
- * prueba en Node): la parte del lienzo está en `main.ts`.
+ * prueba en Node): la parte del lienzo está en `canvaskeys.ts`.
  */
 import { stmtState, type BState } from '../blocks/convert.js';
 import type { PyParser } from '../sync/parser.js';

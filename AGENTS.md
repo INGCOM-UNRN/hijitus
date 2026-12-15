@@ -28,12 +28,27 @@ Todavía no hay linter. Para probar B y C sin aislamiento, `HIJITUS_NO_COI=1` ha
 
 El detalle de cada área está en `docs/arquitectura/`. Leé el que corresponda antes de tocar esa parte:
 
-- [Sincronización texto ⇄ bloques](docs/arquitectura/sincronizacion.md): `src/sync/`, `src/blocks/`, `src/app/sync/` y la sincronización en `main.ts`; borradores, opacos, rendimiento (§6.1) y el bug conocido de tree-sitter-python.
+- [Sincronización texto ⇄ bloques](docs/arquitectura/sincronizacion.md): `src/sync/`, `src/blocks/`, `src/app/sync/` (el `SyncController`); borradores, opacos, rendimiento (§6.1) y el bug conocido de tree-sitter-python.
 - [Interfaz](docs/arquitectura/interfaz.md): archivos y pestañas, paneles, menús, pantallas chicas, el lienzo con teclado y táctil, colores, formateador y vista de memoria.
 - [Ejecución y depuración](docs/arquitectura/runtime.md): `src/runtime/`, modos A/B/C/J, harness, depurador, REPL, sandbox, Service Worker, lienzo, turtle, watchdog y memoria.
 - [Proyectos, datos y enlaces](docs/arquitectura/proyectos.md): `project.ts`, IndexedDB y `localStorage`, borrar los datos, enlaces y consignas.
 - [Bancos de ejercicios](docs/arquitectura/bancos.md): ejercicios, guías, Probar casos, pruebas en YAML y la entrega.
 - [Pruebas y corpus](docs/arquitectura/pruebas.md): corpus de round-trip, corpus sintético, trazas del depurador y el juez CPython.
+
+La interfaz (`src/app/`, M17) está repartida en módulos; `main.ts` solo cablea:
+
+- `main.ts` crea los paneles, la vista del texto, el lienzo y el `SyncController` (`sync/controller.ts`, con sus `SyncHooks`), llama a los `init*` de cada módulo y arranca.
+- `ctx.ts` tiene lo que comparten los módulos: `view`, `ws`, `ctl`, `dock`, `byId` y `status`. Son enlaces vivos que `main.ts` llena con `provide`.
+- Los módulos se importan entre sí, así que en su primer nivel solo declaran: buscan elementos del DOM y definen funciones. Todo lo que registra oyentes o usa otro módulo va en su `init*`; usarlo al cargar fallaría por el orden de evaluación.
+- Qué hay en cada uno:
+  - `editor.ts`: los comandos y las extensiones del texto.
+  - `canvas.ts`: crear el lienzo, la selección cruzada, el plegado, los breakpoints y el destello.
+  - `canvaskeys.ts`: los huecos y F12 en el lienzo.
+  - `blockcmds.ts`: los menús de los bloques.
+  - `theme.ts` y `dialogs.ts`.
+  - `files.ts` y `tabs.ts`: proyectos, archivos, guardado, pestañas y explorador.
+  - `ejecucion.ts`: el runtime, el `Runner` y los archivos externos.
+  - `consignaui.ts`, `guias.ts` (con los enlaces), `entregaui.ts`, `probar.ts` y `menus.ts`.
 
 Otros documentos: `SPEC.md` (diseño), `docs/mejoras.md` (plan de mejoras), `docs/rendimiento.md`, `docs/banco-ejercicios.md`, `docs/opacos.md`, `docs/f0-resultados.md`.
 

@@ -8,7 +8,7 @@ import { MSG_ES } from '../blocks/msg-es.js';
 import { Annotation, StateEffect } from '@codemirror/state';
 import { foldable, foldedRanges, foldEffect, unfoldEffect } from '@codemirror/language';
 import { redo, undo } from '@codemirror/commands';
-import { defineBlocks, setBreakpointServices, toolbox } from '../blocks/defs.js';
+import { defineBlocks, onShapeChange, setBreakpointServices, toolbox } from '../blocks/defs.js';
 import { setInteriorFn } from '../blocks/convert.js';
 import { allStmts, childBodies, type Stmt } from '../sync/model.js';
 import { stringInteriorLines } from '../sync/print.js';
@@ -17,6 +17,7 @@ import { byId, ctl, dock, view, ws } from './ctx.js';
 import { breakpointLines, setBreakpoint } from './debugui.js';
 import { setupPalette } from './paleta.js';
 import { blocksTheme, theme } from './theme.js';
+import { scheduleLayoutSave } from './files.js';
 
 /** Define los bloques y crea el lienzo (con la vista del texto ya creada: deshacer es el suyo). */
 export function createBlocksWorkspace(): Blockly.WorkspaceSvg {
@@ -326,4 +327,21 @@ export function initCanvas() {
   });
   // Al tocar el lienzo, manda la selección de Blockly (con foco, como siempre).
   document.getElementById('blocks')!.addEventListener('pointerdown', () => showSelected(null), true);
+  ws.addChangeListener((e: Blockly.Events.Abstract) => {
+    if (ctl.applying) return;
+    if (e.type === Blockly.Events.BLOCK_MOVE) scheduleLayoutSave();
+    if (e.type === Blockly.Events.BLOCK_CHANGE && (e as Blockly.Events.BlockChange).element === 'collapsed') {
+      // Colapsar no cambia el código: no hay nada que sincronizar hacia el texto, salvo el plegado.
+      const c = e as Blockly.Events.BlockChange;
+      if (c.blockId) foldFromBlock(c.blockId, !!c.newValue);
+      return;
+    }
+    if (e.type === Blockly.Events.SELECTED) {
+      canvasSelected((e as Blockly.Events.Selected).newElementId ?? null);
+      return;
+    }
+    if (e.isUiEvent) return;
+    ctl.onBlocksChange(e);
+  });
+  onShapeChange((b) => ctl.onShapeChange(b));
 }

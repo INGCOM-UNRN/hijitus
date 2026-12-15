@@ -1,0 +1,566 @@
+/**
+ * Proyectos y archivos (M17; docs/banco-ejercicios.md §4.2): el proyecto abierto,
+ * el archivo del editor, el guardado en IndexedDB (SPEC §2.6, §6.2) y los
+ * diálogos de proyectos.
+ */
+import { EditorState } from '@codemirror/state';
+import { accessibleDark } from './darktheme.js';
+import { requestPersistence, Storage, storageStatus } from './storage.js';
+import { eraseAll } from './datos.js';
+import { ctl, status, view } from './ctx.js';
+import { askConfirm, askText, helpDialog, showDialog, showHelp } from './dialogs.js';
+import {
+  activeFile,
+  addFile,
+  closeTab,
+  copyName,
+  fileNameError,
+  LEGACY_KEY,
+  legacyWorkspace,
+  newWorkspace,
+  pruebasFileName,
+  removeFile,
+  renameFile,
+  reopenTab,
+  sanitizeFileName,
+  uniqueFileName,
+  updateFile,
+  zipName,
+  type Ejercicio,
+  type FileEntry,
+  type Workspace,
+} from './project.js';
+import { makeZip } from './zip.js';
+import { editorTheme, theme } from './theme.js';
+import { editorExtensions } from './editor.js';
+import { resetCanvasMarks } from './canvas.js';
+import { renderTabs } from './tabs.js';
+import { external, r, runner, setExternal } from './ejecucion.js';
+import { consigna, consignaUrl, setConsigna } from './consignaui.js';
+import { refreshGuide } from './guias.js';
+import { casosResults, refreshCasos } from './probar.js';
+import { refreshHistory } from './menus.js';
+
+/** Guardado automático tras 2 s sin cambios (SPEC §6.2). */
+const AUTOSAVE_MS = 2000;
+/** Proyecto abierto la última vez (localStorage: la UI lo lee antes de abrir IndexedDB). */
+const CURRENT_PROJECT_KEY = 'hijitus-proyecto';
+
+export const SAMPLE = `# Promedio de notas
+notas = []
+n = int(input("¿Cuántas notas? "))
+for i in range(n):
+    nota = float(input("Nota: "))
+    notas.append(nota)
+
+
+def promedio(valores):
+    """Devuelve el promedio de una lista no vacía."""
+    return sum(valores) / len(valores)
+
+
+if len(notas) > 0:  # hay datos
+    print("Promedio:", round(promedio(notas), 2))
+else:
+    print("No hay notas")
+`;
+
+/** Proyecto abierto (docs/banco-ejercicios.md §4.2). Se reemplaza al arrancar con el guardado. */
+export let workspace: Workspace = legacyWorkspace();
+/** Clave del archivo que muestra el editor ('' mientras se cambia de archivo). */
+let shownKey = LEGACY_KEY;
+
+/** Estado del editor de cada archivo ya abierto en esta sesión: conserva su historial de deshacer. */
+export const fileStates = new Map<string, EditorState>();
+/** Marca de externo y consigna de cada archivo ya abierto en esta sesión. */
+export interface FileMeta {
+  external: boolean;
+  consigna: string;
+  consignaUrl: string;
+}
+export const fileMeta = new Map<string, FileMeta>();
+/** Cada cambio de archivo invalida los anteriores que todavía esperan a IndexedDB. */
+export let switchToken = 0;
+
+/**
+ * Archivos externos recién abiertos: su aviso de aislamiento se muestra una
+ * sola vez, al abrirlos (no al cambiar de archivo ni al recargar).
+ */
+export const pendingNotice = new Set<string>();
+
+export const openInput = document.getElementById('open') as HTMLInputElement;
+export const downloadButton = document.getElementById('download') as HTMLButtonElement;
+
+// ------------------------------------------------------------------ persistencia (SPEC §2.6, §6.2)
+
+export let storage: Storage | null = null;
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+let layoutTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Último estado del guardado, para la barra de estado. */
+export let saveState = '';
+
+export function scheduleSave() {
+  if (!storage || !shownKey) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void saveNow(), AUTOSAVE_MS);
+}
+
+/** Guarda ya el archivo activo, si tiene cambios sin guardar (antes de cambiar de archivo). */
+async function saveNow(): Promise<void> {
+  if (saveTimer === undefined || !storage || !shownKey) return;
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  const text = view.state.doc.toString();
+  await storage
+    .saveText(shownKey, text, external, consigna, consignaUrl)
+    .then((pruned) => {
+      saveState =
+        pruned > 0 ? `guardado (se llenó el espacio del navegador: se borraron ${pruned} versiones viejas del historial)` : 'guardado';
+      // Después del primer guardado, una sola vez por navegador (M49).
+      void requestPersistence();
+      // La marca ◐ de la pestaña Guía depende del código guardado.
+      if (workspace.banco) void refreshGuide();
+      if (casosResults.has(shownKey)) void refreshCasos();
+    })
+    .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
+}
+
+export function scheduleLayoutSave() {
+  if (!storage || !shownKey) return;
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(saveLayoutNow, 500);
+}
+
+/** Guarda ya el layout del archivo activo, si había un guardado pendiente. */
+function saveLayoutNow() {
+  if (layoutTimer === undefined || !storage || !shownKey) return;
+  clearTimeout(layoutTimer);
+  layoutTimer = undefined;
+  void storage.saveLayout(shownKey, { positions: ctl.layout() });
+}
+
+// ------------------------------------------------------------------ carga y descarga de .py
+
+export function downloadBlob(blob: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 0);
+}
+
+/** Texto actual de un archivo del proyecto (abierto o no en esta sesión). */
+export async function fileText(f: FileEntry): Promise<string> {
+  if (f.clave === shownKey) return view.state.doc.toString();
+  const st = fileStates.get(f.clave);
+  if (st) return st.doc.toString();
+  return (await storage?.loadText(f.clave).catch(() => null)) ?? '';
+}
+
+export async function downloadProject() {
+  const enc = new TextEncoder();
+  const entries = await Promise.all(workspace.archivos.map(async (f) => ({ nombre: f.nombre, datos: enc.encode(await fileText(f)) })));
+  // Las pruebas propias de cada programa, al lado (deckard-python §3.5).
+  for (const f of workspace.archivos) if (f.pruebas?.trim()) entries.push({ nombre: pruebasFileName(f.nombre), datos: enc.encode(f.pruebas) });
+  downloadBlob(new Blob([(await makeZip(entries)) as BlobPart], { type: 'application/zip' }), zipName(workspace));
+}
+
+// ------------------------------------------------------------------ proyectos con varios archivos (docs/banco-ejercicios.md §4.2)
+
+function persistWorkspace() {
+  localStorage.setItem(CURRENT_PROJECT_KEY, workspace.id);
+  void storage?.saveWorkspace(workspace).catch(() => {});
+  document.getElementById('project-name')!.textContent = workspace.nombre;
+}
+
+/** ¿Hay una ejecución o depuración en curso? La sesión queda atada a su archivo. */
+export function busy(): boolean {
+  const s = runner?.current;
+  return s === 'running' || s === 'paused' || s === 'input';
+}
+
+/** Si hay una ejecución en curso, avisa y devuelve false. */
+export function canSwitch(): boolean {
+  if (!busy()) return true;
+  r.print('(Terminá la ejecución antes de cambiar de archivo o de proyecto.)\n', 'note');
+  return false;
+}
+
+/** Guarda en memoria el estado del archivo que se está mostrando. */
+function stash() {
+  if (!shownKey) return;
+  fileStates.set(shownKey, view.state);
+  fileMeta.set(shownKey, { external, consigna, consignaUrl });
+}
+
+/** Deja la sincronización como al arrancar: el archivo nuevo se sincroniza desde cero. */
+function resetSync() {
+  ctl.reset();
+  resetCanvasMarks();
+}
+
+/** Muestra en el editor el archivo activo de `workspace` (lo carga de IndexedDB si hace falta). */
+async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) {
+  const key = workspace.activo;
+  let st = fileStates.get(key);
+  let meta = fileMeta.get(key);
+  if (!st || !meta) {
+    const saved = await storage?.loadProject(key).catch(() => null);
+    if (token !== switchToken) return;
+    // El primer archivo, sin nada guardado, muestra el ejemplo.
+    const text = saved?.text ?? (key === LEGACY_KEY ? SAMPLE : '');
+    st = EditorState.create({ doc: text, extensions: editorExtensions() });
+    meta = { external: saved?.external ?? false, consigna: saved?.consigna ?? '', consignaUrl: saved?.consignaUrl ?? '' };
+  }
+  shownKey = key;
+  view.setState(st);
+  // El tema pudo cambiar mientras el archivo no se veía.
+  view.dispatch({ effects: editorTheme.reconfigure(theme === 'dark' ? accessibleDark : []) });
+  resetSync();
+  void setExternal(meta.external, false, pendingNotice.delete(shownKey) && meta.external);
+  setConsigna(meta.consigna, { save: false, url: meta.consignaUrl, show: opts.showConsigna === true });
+  renderTabs();
+  void refreshGuide();
+  void refreshCasos();
+  refreshHistory();
+  if (ctl.parser) await syncWithLayout(token);
+}
+
+/** Primer parseo del archivo: las posiciones guardadas se asocian a las pilas por clave estable. */
+export async function syncWithLayout(token: number) {
+  const key = shownKey;
+  ctl.cancelFlash();
+  const layoutSaved = await storage?.loadLayout(key).catch(() => null);
+  if (token !== switchToken || key !== shownKey) return;
+  ctl.load(layoutSaved?.positions ?? null);
+}
+
+/** Cambia al archivo `clave` del proyecto. */
+export async function activate(clave: string): Promise<boolean> {
+  if (clave === shownKey) return true;
+  if (!canSwitch()) return false;
+  await saveNow();
+  saveLayoutNow();
+  stash();
+  shownKey = '';
+  workspace = reopenTab({ ...workspace, activo: clave }, clave);
+  persistWorkspace();
+  await loadActive(++switchToken);
+  return true;
+}
+
+/** Cierra la pestaña del archivo (sigue en el proyecto). La última pestaña abierta no se cierra. */
+export async function closeFileTab(clave = workspace.activo): Promise<void> {
+  const next = closeTab(workspace, clave);
+  if (!next) return;
+  if (next.activo === workspace.activo) {
+    workspace = next;
+    persistWorkspace();
+    renderTabs();
+    return;
+  }
+  if (!canSwitch()) return;
+  await saveNow();
+  saveLayoutNow();
+  stash();
+  shownKey = '';
+  workspace = next;
+  persistWorkspace();
+  await loadActive(++switchToken);
+}
+
+/** Agrega un archivo al proyecto con `text` y lo abre. */
+export async function createFile(nombre: string, text: string, meta: FileMeta, ejercicio?: Ejercicio): Promise<boolean> {
+  if (!canSwitch()) return false;
+  let added;
+  try {
+    added = addFile(workspace, nombre, undefined, ejercicio);
+  } catch (e) {
+    r.print(`(${(e as Error).message})\n`, 'err');
+    return false;
+  }
+  await saveNow();
+  saveLayoutNow();
+  stash();
+  fileStates.set(added.file.clave, EditorState.create({ doc: text, extensions: editorExtensions() }));
+  fileMeta.set(added.file.clave, meta);
+  if (meta.external) pendingNotice.add(added.file.clave);
+  shownKey = '';
+  workspace = added.ws;
+  persistWorkspace();
+  await loadActive(++switchToken);
+  // Un archivo nuevo se guarda aunque no se edite.
+  scheduleSave();
+  return true;
+}
+
+export async function newFile() {
+  // Se propone un nombre libre: con uno ocupado, Aceptar solo mostraría el error.
+  const nombre = await askText('Nuevo archivo', 'Nombre del archivo:', uniqueFileName('programa.py', workspace), (v) => fileNameError(v, workspace));
+  if (nombre) await createFile(nombre, '', { external: false, consigna: '', consignaUrl: '' });
+}
+
+export async function renameActive(clave = workspace.activo) {
+  if (busy()) return void canSwitch();
+  const f = workspace.archivos.find((x) => x.clave === clave);
+  if (!f) return;
+  const nombre = await askText('Renombrar archivo', 'Nombre nuevo:', f.nombre, (v) => fileNameError(v, workspace, clave));
+  if (!nombre || nombre === f.nombre) return;
+  workspace = renameFile(workspace, clave, nombre);
+  persistWorkspace();
+  renderTabs();
+}
+
+export async function duplicateActive() {
+  const f = activeFile(workspace);
+  if (!(await createFile(copyName(f.nombre, workspace), view.state.doc.toString(), { external, consigna, consignaUrl }))) return;
+  // La copia lleva también las pruebas propias.
+  if (f.pruebas) {
+    const pruebas = f.pruebas;
+    workspace = updateFile(workspace, workspace.activo, (x) => ({ ...x, pruebas }));
+    persistWorkspace();
+    void refreshCasos();
+  }
+}
+
+export async function deleteFile(clave = workspace.activo) {
+  if (!canSwitch() || workspace.archivos.length <= 1) return;
+  const f = workspace.archivos.find((x) => x.clave === clave);
+  if (!f) return;
+  const ok = await askConfirm('Eliminar archivo', `¿Eliminar «${f.nombre}» del proyecto? Se borran también su historial de versiones y la disposición de sus bloques. No se puede deshacer.`, 'Eliminar');
+  if (!ok) return;
+  const wasShown = clave === shownKey;
+  if (wasShown) {
+    // Lo pendiente de guardar es de este archivo: se descarta.
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    clearTimeout(layoutTimer);
+    layoutTimer = undefined;
+    shownKey = '';
+  }
+  fileStates.delete(clave);
+  fileMeta.delete(clave);
+  workspace = removeFile(workspace, clave);
+  persistWorkspace();
+  await storage?.deleteFile(clave).catch(() => {});
+  if (wasShown) await loadActive(++switchToken);
+  else renderTabs();
+}
+
+/** Abre otro proyecto (guardando antes lo pendiente del actual). */
+export async function openWorkspace(w: Workspace) {
+  if (w.id === workspace.id || !canSwitch()) return;
+  await saveNow();
+  saveLayoutNow();
+  stash();
+  shownKey = '';
+  workspace = { ...w, abierto: Date.now() };
+  persistWorkspace();
+  await loadActive(++switchToken, { showConsigna: true });
+}
+
+/** Diálogo de proyectos: abrir, crear, renombrar y eliminar. */
+export async function showProjects() {
+  const list = (await storage?.listWorkspaces().catch(() => [])) ?? [];
+  if (!list.some((w) => w.id === workspace.id)) list.unshift(workspace);
+  const ul = document.createElement('ul');
+  ul.className = 'proyectos';
+  const fmt = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+  for (const w of list) {
+    const cur = w.id === workspace.id ? workspace : w;
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'proy-nombre' + (cur.id === workspace.id ? ' proy-actual' : '');
+    name.textContent = cur.nombre;
+    const info = document.createElement('span');
+    info.className = 'proy-info';
+    info.textContent = ` · ${cur.archivos.length} ${cur.archivos.length === 1 ? 'archivo' : 'archivos'} · ${fmt.format(cur.abierto)}`;
+    name.append(info);
+    const btn = (label: string, f: () => void, disabled = false) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.disabled = disabled;
+      b.setAttribute('aria-label', `${label} «${cur.nombre}»`);
+      b.addEventListener('click', f);
+      return b;
+    };
+    li.append(
+      name,
+      btn('Abrir', () => {
+        helpDialog.close();
+        void openWorkspace(cur);
+      }, cur.id === workspace.id),
+      btn('Renombrar', () => {
+        helpDialog.close();
+        void renameWorkspace(cur);
+      }),
+      btn('Eliminar', () => {
+        helpDialog.close();
+        void deleteWorkspace(cur);
+      }, cur.id === workspace.id),
+    );
+    ul.append(li);
+  }
+  const nuevo = document.createElement('button');
+  nuevo.type = 'button';
+  nuevo.id = 'project-new';
+  nuevo.textContent = 'Nuevo proyecto…';
+  nuevo.addEventListener('click', () => {
+    helpDialog.close();
+    void createWorkspace();
+  });
+  const p = document.createElement('p');
+  p.append(nuevo);
+  showDialog('Proyectos', [ul, p]);
+}
+
+const projectNameError = (v: string) => (!v.trim() ? 'Escribí un nombre.' : v.length > 60 ? 'El nombre es demasiado largo.' : null);
+
+export async function createWorkspace() {
+  if (!canSwitch()) return;
+  const nombre = await askText('Nuevo proyecto', 'Nombre del proyecto:', '', projectNameError);
+  if (!nombre) return;
+  const w = newWorkspace(nombre.trim());
+  fileStates.set(w.activo, EditorState.create({ doc: '', extensions: editorExtensions() }));
+  fileMeta.set(w.activo, { external: false, consigna: '', consignaUrl: '' });
+  await openWorkspace(w);
+  scheduleSave();
+}
+
+async function renameWorkspace(w: Workspace) {
+  const nombre = await askText('Renombrar proyecto', 'Nombre nuevo:', w.nombre, projectNameError);
+  if (!nombre || nombre.trim() === w.nombre) return;
+  if (w.id === workspace.id) {
+    workspace = { ...workspace, nombre: nombre.trim() };
+    persistWorkspace();
+  } else await storage?.saveWorkspace({ ...w, nombre: nombre.trim() });
+}
+
+async function deleteWorkspace(w: Workspace) {
+  if (w.id === workspace.id) return;
+  const ok = await askConfirm('Eliminar proyecto', `¿Eliminar el proyecto «${w.nombre}» y sus ${w.archivos.length} archivo(s)? No se puede deshacer.`, 'Eliminar');
+  if (!ok) return;
+  for (const f of w.archivos) {
+    fileStates.delete(f.clave);
+    fileMeta.delete(f.clave);
+  }
+  await storage?.deleteWorkspace(w).catch(() => {});
+}
+
+/** Reemplaza el proyecto abierto (con lo que cambió) y lo guarda. */
+export function updateWorkspace(w: Workspace) {
+  workspace = w;
+  persistWorkspace();
+}
+
+/** Abre el proyecto de la última vez y muestra su archivo activo. */
+export async function openProject() {
+  try {
+    storage = await Storage.open();
+  } catch {
+    storage = null; // Sin IndexedDB (p. ej. navegación privada estricta): sin persistencia.
+  }
+  // Proyectos (§4.2). La primera vez, lo guardado antes queda como `programa.py`
+  // de «Mi proyecto», con la misma clave: no se copia nada.
+  const list = (await storage?.listWorkspaces().catch(() => [])) ?? [];
+  if (list.length) {
+    const want = localStorage.getItem(CURRENT_PROJECT_KEY);
+    workspace = list.find((w) => w.id === want) ?? list[0]!;
+  }
+  workspace = { ...workspace, abierto: Date.now() };
+  persistWorkspace();
+  shownKey = '';
+  await loadActive(++switchToken, { showConsigna: true });
+}
+
+/** Megabytes con un decimal, en castellano. */
+const mb = (n: number) => `${(n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB`;
+
+/** Ayuda › Tus datos en este navegador (M49, M50). */
+export async function showDataHelp() {
+  const st = await storageStatus();
+  const persist =
+    st.persisted === null
+      ? 'Este navegador no lo informa.'
+      : st.persisted
+        ? 'Sí: el navegador no los borra para liberar espacio.'
+        : 'No: si falta espacio, el navegador podría borrarlos. Descargá el proyecto (.zip) de vez en cuando.';
+  const rows: [string, string][] = [
+    [
+      'Qué se guarda',
+      'Tus proyectos y sus archivos, el historial de versiones de cada archivo (hasta 50), la posición de los bloques, ' +
+        'tus pruebas, el avance en las guías y tus preferencias (tema, paneles, entrada precargada, límite de tiempo, los últimos bloques que usaste). ' +
+        'Si entregaste una guía, también el nombre y el legajo que escribiste.',
+    ],
+    [
+      'Dónde',
+      'Solo en este navegador, en este equipo (IndexedDB y localStorage). hijitus no tiene un servidor que los reciba: ' +
+        'sale de acá solo lo que vos compartís con un enlace o descargás.',
+    ],
+    ['Almacenamiento persistente', persist],
+    ['Espacio usado', st.usage === null ? '—' : st.quota ? `${mb(st.usage)} de ${mb(st.quota)}` : mb(st.usage)],
+  ];
+  showHelp('Tus datos en este navegador', rows, 'Son tus datos personales (Ley 25.326): podés borrarlos cuando quieras.');
+  const erase = document.createElement('button');
+  erase.type = 'button';
+  erase.id = 'erase-data';
+  erase.textContent = 'Borrar todos mis datos…';
+  erase.addEventListener('click', () => {
+    helpDialog.close();
+    void eraseEverything();
+  });
+  document.getElementById('help-body')!.append(erase);
+}
+
+/** Borra todo lo guardado en este navegador y recarga (M50). */
+export async function eraseEverything() {
+  const ok = await askConfirm(
+    'Borrar todos mis datos',
+    'Se borran de este navegador todos los proyectos, su historial y tus preferencias, y hijitus vuelve a empezar como la primera vez. ' +
+      'No se puede deshacer: si querés conservar algo, descargá antes el proyecto (.zip). Si hijitus está abierto en otras pestañas, cerralas.',
+    'Borrar todo',
+  );
+  if (!ok) return;
+  // Nada más se guarda: los temporizadores pendientes y la conexión se descartan.
+  clearTimeout(saveTimer);
+  clearTimeout(layoutTimer);
+  saveTimer = layoutTimer = undefined;
+  storage?.close();
+  storage = null;
+  status([{ text: 'Borrando tus datos…' }]);
+  try {
+    await eraseAll(undefined, () => status([{ text: 'Esperando que las otras pestañas de hijitus suelten los datos…', cls: 'error' }]));
+  } catch (e) {
+    status([{ text: `No se pudieron borrar todos los datos: ${String(e)}`, cls: 'error' }]);
+    return;
+  }
+  location.reload();
+}
+
+/** Conecta abrir y descargar archivos, y los botones de proyectos. */
+export function initFiles() {
+  document.getElementById('download')!.addEventListener('click', () => {
+    downloadBlob(new Blob([view.state.doc.toString()], { type: 'text/x-python' }), activeFile(workspace).nombre);
+  });
+
+  document.getElementById('open')!.addEventListener('change', async (e) => {
+    const input = e.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (!files.length || !canSwitch()) return;
+    for (const file of files) {
+      const text = (await file.text()).replace(/\r\n?/g, '\n');
+      // Cada .py se agrega como archivo del proyecto. Uno de afuera puede ser de
+      // un tercero: se ejecuta aislado (§5).
+      if (!(await createFile(sanitizeFileName(file.name), text, { external: true, consigna: '', consignaUrl: '' }))) break;
+    }
+    view.focus();
+  });
+
+  document.getElementById('project-btn')!.addEventListener('click', () => void showProjects());
+  document.getElementById('file-new')!.addEventListener('click', () => void newFile());
+}

@@ -1,0 +1,214 @@
+/**
+ * Ejecución y depuración (M17; SPEC §4): el Service Worker, el runtime, los
+ * botones y atajos, y los archivos externos que corren aislados (§5).
+ */
+import { ctl, dock, view, ws } from './ctx.js';
+import { modeCHint, Runner, type RunState } from './run.js';
+import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
+import { Cmd } from '../runtime/protocol.js';
+import { showSelected } from './canvas.js';
+import { scheduleSave } from './files.js';
+import { renderTabs } from './tabs.js';
+
+// ------------------------------------------------------------------ ejecución y depuración (SPEC §4)
+
+/**
+ * Service Worker (§3.1, §3.2): caché PWA y, en hostings que no envían
+ * COOP/COEP, aislamiento entre orígenes. Si la página no está aislada, se
+ * recarga una sola vez para que el Service Worker agregue los headers
+ * (Modo A); si aun así no queda aislada (p. ej. en un iframe de un LMS),
+ * sigue con el Modo B. Sin Service Worker (origen opaco, `file://`), Modo C.
+ */
+const RELOAD_KEY = 'hijitus-coi-reload';
+
+/** Pyodide, servido desde el mismo origen y bajo la ruta de publicación. */
+const PYODIDE_URL = `${import.meta.env.BASE_URL}pyodide/`;
+
+async function ensureServiceWorker(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  const sw = navigator.serviceWorker;
+  const setup = (async () => {
+    await sw.register(`${import.meta.env.BASE_URL}hijitus-sw.js`);
+    await sw.ready;
+    if (sw.controller) return;
+    // El Service Worker reclama la página al activarse (clients.claim()).
+    await new Promise<void>((res) => sw.addEventListener('controllerchange', () => res(), { once: true }));
+  })();
+  // Si el navegador bloquea los Service Workers, `ready` nunca resuelve: Modo C.
+  await Promise.race([setup.catch(() => {}), new Promise((res) => setTimeout(res, 3000))]);
+  const wantIsolation = new URLSearchParams(location.search).get('coi') !== '0';
+  if (!modeAAvailable() && sw.controller && wantIsolation && !sessionStorage.getItem(RELOAD_KEY)) {
+    sessionStorage.setItem(RELOAD_KEY, '1');
+    location.reload();
+    await new Promise(() => {}); // la página se va
+  }
+}
+
+/** `?jspi=1`: probar la variante JSPI en lugar del Modo B (en evaluación, §3.2). */
+const preferJspi = new URLSearchParams(location.search).get('jspi') === '1';
+
+/**
+ * Pyodide (≈10 MB) empieza a bajar recién cuando el editor es usable: en la
+ * primera visita con poco ancho de banda, no le compite al editor (§6.1).
+ */
+export let markEditorReady: () => void = () => {};
+
+const editorReady = new Promise<void>((res) => (markEditorReady = res));
+
+export let runtimePromise: Promise<Runtime | null>;
+
+export const MODE_TEXT = {
+  A: 'Modo A',
+  B: 'Modo B (sin memoria compartida)',
+  C: 'Modo C (mínimo: la entrada se escribe antes y no hay paso a paso)',
+  J: 'Modo J (JSPI, en evaluación)',
+};
+
+export const buttons = {
+  run: document.getElementById('btn-run') as HTMLButtonElement,
+  debug: document.getElementById('btn-debug') as HTMLButtonElement,
+  over: document.getElementById('btn-over') as HTMLButtonElement,
+  into: document.getElementById('btn-into') as HTMLButtonElement,
+  out: document.getElementById('btn-out') as HTMLButtonElement,
+  stop: document.getElementById('btn-stop') as HTMLButtonElement,
+  casos: document.getElementById('btn-casos') as HTMLButtonElement,
+};
+
+const modeLabel = document.getElementById('run-mode')!;
+
+const runLabel = buttons.run.querySelector('.lbl')!;
+
+function onRunState(s: RunState) {
+  buttons.run.disabled = !(s === 'idle' || s === 'paused');
+  // En pausa, el mismo botón continúa (F5), como en VS Code.
+  buttons.run.classList.toggle('paused', s === 'paused');
+  runLabel.textContent = s === 'paused' ? 'Continuar' : 'Ejecutar';
+  buttons.run.title = s === 'paused' ? 'Continuar hasta el próximo breakpoint (F5)' : 'Ejecutar (F5)';
+  buttons.debug.disabled = s !== 'idle';
+  for (const b of [buttons.over, buttons.into, buttons.out]) b.disabled = s !== 'paused';
+  buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
+  buttons.casos.disabled = s !== 'idle';
+  const env = runner?.env;
+  if (env === 'C') buttons.debug.disabled = true;
+  renderTabs();
+  modeLabel.textContent = s === 'unavailable' ? 'Ejecución no disponible' : s === 'loading' ? 'Cargando Python…' : env ? MODE_TEXT[env] : '';
+  if (env === 'C') modeLabel.title = modeCHint();
+  else modeLabel.removeAttribute('title');
+  // Embebido en un LMS sin Modo A: se ofrece abrir en pestaña nueva (§3.2).
+  if (env && env !== 'A' && window.top !== window) {
+    const a = document.createElement('a');
+    a.href = location.href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'Abrir en pestaña nueva';
+    modeLabel.append(' · ', a);
+  }
+}
+
+export let runner: Runner | undefined;
+export let r: Runner;
+
+const continueOrRun = () => (r.current === 'paused' ? r.command(Cmd.CONTINUE) : r.start('run'));
+
+// ------------------------------------------------------------------ archivos externos (SPEC §5)
+
+export let external = false;
+
+let sandboxRuntime: Runtime | null = null;
+
+const externalBadge = document.getElementById('external')!;
+
+/**
+ * Marca el programa como externo (de terceros) o propio. Un programa externo
+ * se ejecuta en un iframe con origen opaco, sin acceso a los proyectos
+ * guardados. Si no se puede crear ese entorno, se avisa antes de ejecutar
+ * sin aislamiento.
+ */
+/**
+ * Límite del watchdog (§5), configurable por sesión: se recuerda en
+ * sessionStorage (no entre sesiones) y se aplica a los dos runtimes.
+ */
+const watchdogSelect = document.getElementById('watchdog') as HTMLSelectElement;
+
+function applyWatchdog(rt: Runtime | null) {
+  if (rt) rt.watchdogSeconds = Number(watchdogSelect.value);
+}
+
+export async function setExternal(on: boolean, save = true, notice = false) {
+  external = on;
+  externalBadge.hidden = !(on && notice);
+  if (save) scheduleSave();
+  if (!on) {
+    const rt = await runtimePromise;
+    // Mientras se esperaba, otro archivo pudo pasar a ser externo.
+    if (rt && !external) r.attach(rt);
+    return;
+  }
+  sandboxRuntime ??= new Runtime(PYODIDE_URL, { reserve: true, sandbox: true });
+  const sb = sandboxRuntime;
+  applyWatchdog(sb);
+  r.attach(sb);
+  sb.ready.catch(async () => {
+    if (!external) return;
+    const ok = window.confirm(
+      'No se pudo crear el entorno aislado para este archivo externo. Si lo ejecutás sin aislamiento, ' +
+        'su código podría leer o borrar tus proyectos guardados en este navegador. ¿Ejecutarlo igual, sin aislamiento?',
+    );
+    if (ok) await setExternal(false);
+  });
+}
+
+/** Crea el runtime y el Runner, y conecta los botones y atajos de ejecución. */
+export function initRun() {
+  runtimePromise = Promise.all([preferJspi ? Promise.resolve() : ensureServiceWorker(), editorReady]).then(
+    () => new Runtime(PYODIDE_URL, { reserve: true, env: detectEnv(preferJspi) }),
+  );
+  runner = new Runner({
+    view,
+    ws,
+    runtime: runtimePromise,
+    model: () => ctl.currentModel(),
+    onState: onRunState,
+    showSelected,
+    showPanel: (t) => dock.show(t),
+  });
+
+  r = runner;
+  buttons.run.addEventListener('click', continueOrRun);
+  buttons.debug.addEventListener('click', () => r.start('debug'));
+  buttons.over.addEventListener('click', () => r.command(Cmd.STEP_OVER));
+  buttons.into.addEventListener('click', () => r.command(Cmd.STEP_INTO));
+  buttons.out.addEventListener('click', () => r.command(Cmd.STEP_OUT));
+  buttons.stop.addEventListener('click', () => r.stop());
+
+  // Atajos de VS Code (§6.2), los que el alumno va a encontrar después.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      const k = e.key;
+      if (k !== 'F5' && k !== 'F10' && k !== 'F11') return;
+      e.preventDefault();
+      if (k === 'F5') e.shiftKey ? r.stop() : continueOrRun();
+      else if (k === 'F10') r.command(Cmd.STEP_OVER);
+      else r.command(e.shiftKey ? Cmd.STEP_OUT : Cmd.STEP_INTO);
+    },
+    { capture: true },
+  );
+
+  watchdogSelect.value = sessionStorage.getItem('hijitus-watchdog') ?? '10';
+  if (!watchdogSelect.value) watchdogSelect.value = '10';
+
+  watchdogSelect.addEventListener('change', () => {
+    sessionStorage.setItem('hijitus-watchdog', watchdogSelect.value);
+    void runtimePromise.then(applyWatchdog);
+    applyWatchdog(sandboxRuntime);
+  });
+
+  void runtimePromise.then(applyWatchdog);
+  document.getElementById('trust')!.addEventListener('click', () => void setExternal(false));
+
+  document.getElementById('external-ok')!.addEventListener('click', () => {
+    externalBadge.hidden = true;
+    view.focus();
+  });
+}

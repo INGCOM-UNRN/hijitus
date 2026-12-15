@@ -1,0 +1,236 @@
+/**
+ * La barra de menús y la de herramientas (M17), y los atajos globales.
+ */
+import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
+import { minimalChange } from '../sync/print.js';
+import { dock, status, view } from './ctx.js';
+import { showHelp, showShortcuts } from './dialogs.js';
+import { formatPython } from './format.js';
+import { buildMenubar, type Menu } from './menubar.js';
+import { activeFile, neighbor, openFiles } from './project.js';
+import { theme, themeButton } from './theme.js';
+import { draftCommand } from './editor.js';
+import { expandAll, focusCurrentFunction, toggleTextBlocks } from './canvas.js';
+import {
+  activate,
+  busy,
+  closeFileTab,
+  deleteFile,
+  downloadButton,
+  downloadProject,
+  duplicateActive,
+  eraseEverything,
+  newFile,
+  openInput,
+  renameActive,
+  showDataHelp,
+  showProjects,
+  workspace,
+} from './files.js';
+import { explorerEl, explorerToggle } from './tabs.js';
+import { buttons, external, MODE_TEXT, r, runner, setExternal } from './ejecucion.js';
+import { askConsignaUrl, consigna, openMd, setConsigna } from './consignaui.js';
+import { resetToInitial, shareButton, showGuides } from './guias.js';
+import { entregarGuia } from './entregaui.js';
+
+/** La versión de este build (vite.config.ts): SemVer, con `+<commit>` si no es la publicada. */
+const VERSION = __HIJITUS_VERSION__;
+
+// ------------------------------------------------------------------ formatear (SPEC §2.2)
+
+const formatButton = document.getElementById('format') as HTMLButtonElement;
+
+// ------------------------------------------------------------------ barra de menús y herramientas
+
+const undoButton = document.getElementById('undo') as HTMLButtonElement;
+
+const redoButton = document.getElementById('redo') as HTMLButtonElement;
+
+/** Deshacer y Rehacer, habilitados según el historial del texto. */
+export function refreshHistory() {
+  undoButton.disabled = undoDepth(view.state) === 0;
+  redoButton.disabled = redoDepth(view.state) === 0;
+}
+
+const memToggle = document.getElementById('mem-toggle') as HTMLButtonElement;
+
+/** Ítem de menú que repite un botón: mismo efecto y mismo estado habilitado. */
+const viaButton = (b: HTMLButtonElement) => ({ action: () => b.click(), enabled: () => !b.disabled });
+
+/** Arma los menús y conecta la barra de herramientas y los atajos globales. */
+export function initMenus() {
+  formatButton.addEventListener('click', async () => {
+    const text = view.state.doc.toString();
+    formatButton.disabled = true;
+    formatButton.setAttribute('aria-busy', 'true');
+    status([{ text: 'Formateando…' }]);
+    try {
+      const formatted = await formatPython(text);
+      // Si el texto cambió mientras se cargaba ruff, no se pisa la edición.
+      if (view.state.doc.toString() !== text) return;
+      const change = minimalChange(text, formatted);
+      // Es una edición normal: se puede deshacer y se sincroniza con los bloques.
+      if (change) view.dispatch({ changes: change, userEvent: 'format' });
+    } catch (err) {
+      status([{ text: `No se puede formatear: el programa tiene errores de sintaxis. (${String(err).split('\n')[0]})`, cls: 'error' }]);
+    } finally {
+      formatButton.disabled = false;
+      formatButton.removeAttribute('aria-busy');
+    }
+  });
+
+  undoButton.addEventListener('click', () => {
+    undo(view);
+    view.focus();
+  });
+
+  redoButton.addEventListener('click', () => {
+    redo(view);
+    view.focus();
+  });
+
+  refreshHistory();
+
+  const menus: Menu[] = [
+    {
+      label: 'Archivo',
+      items: [
+        { label: 'Nuevo archivo…', shortcut: 'Ctrl+Alt+N', action: () => void newFile(), enabled: () => !busy() },
+        { label: 'Abrir .py…', shortcut: 'Ctrl+O', action: () => openInput.click(), enabled: () => !busy() },
+        { label: 'Renombrar archivo…', shortcut: 'F2', action: () => void renameActive(), enabled: () => !busy() },
+        { label: 'Cerrar la pestaña', action: () => void closeFileTab(), enabled: () => !busy() && openFiles(workspace).length > 1 },
+        { label: 'Duplicar archivo', action: () => void duplicateActive(), enabled: () => !busy() },
+        {
+          label: 'Volver al código inicial',
+          action: resetToInitial,
+          enabled: () => !busy() && activeFile(workspace).ejercicio !== undefined,
+        },
+        { label: 'Eliminar archivo…', action: () => void deleteFile(), enabled: () => !busy() && workspace.archivos.length > 1 },
+        'sep',
+        { label: 'Descargar el archivo', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
+        { label: 'Descargar el proyecto (.zip)', action: () => void downloadProject() },
+        'sep',
+        { label: 'Proyectos…', action: () => void showProjects() },
+        { label: 'Guías…', action: () => void showGuides(), enabled: () => !busy() },
+        { label: 'Entregar la guía…', action: () => void entregarGuia(), enabled: () => !busy() && workspace.guia !== undefined },
+        'sep',
+        { label: 'Abrir consigna (.md)…', action: () => openMd.click() },
+        { label: 'Abrir consigna desde una dirección…', action: askConsignaUrl },
+        { label: 'Quitar la consigna', action: () => setConsigna(''), enabled: () => consigna !== '' },
+        'sep',
+        { label: 'Copiar enlace para compartir', ...viaButton(shareButton) },
+      ],
+    },
+    {
+      label: 'Editar',
+      items: [
+        { label: 'Deshacer', shortcut: 'Ctrl+Z', ...viaButton(undoButton) },
+        { label: 'Rehacer', shortcut: 'Ctrl+Y', ...viaButton(redoButton) },
+        'sep',
+        { label: 'Formatear', shortcut: 'Shift+Alt+F', ...viaButton(formatButton) },
+        'sep',
+        {
+          label: 'Convertir en borrador o volver',
+          shortcut: 'Ctrl+Shift+/',
+          action: () => {
+            view.focus();
+            draftCommand();
+          },
+        },
+      ],
+    },
+    {
+      label: 'Ver',
+      items: [
+        { label: 'Tema oscuro', action: () => themeButton.click(), checked: () => theme === 'dark' },
+        { label: 'Archivos del proyecto', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
+        { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
+        'sep',
+        { label: 'Consigna', action: () => dock.show('consigna') },
+        { label: 'Variables', action: () => dock.show('vars') },
+        { label: 'Lienzo', action: () => dock.show('lienzo') },
+        { label: 'Restablecer los paneles', action: () => dock.reset() },
+        'sep',
+        { label: 'Ir a la terminal', shortcut: 'Ctrl+`', action: () => r.focusRepl() },
+        { label: 'Alternar texto y bloques', shortcut: 'Ctrl+Alt+B', action: () => toggleTextBlocks() },
+        { label: 'Enfocar la función actual', action: () => focusCurrentFunction() },
+        { label: 'Expandir todo', action: () => expandAll() },
+        { label: 'Limpiar la terminal', shortcut: 'Ctrl+L', action: () => r.clearConsole() },
+      ],
+    },
+    {
+      label: 'Ejecutar',
+      items: [
+        { label: 'Ejecutar / Continuar', shortcut: 'F5', ...viaButton(buttons.run) },
+        { label: 'Depurar paso a paso', ...viaButton(buttons.debug) },
+        { label: 'Probar casos', ...viaButton(buttons.casos), enabled: () => !buttons.casos.disabled && !buttons.casos.hidden },
+        'sep',
+        { label: 'Paso', shortcut: 'F10', ...viaButton(buttons.over) },
+        { label: 'Entrar', shortcut: 'F11', ...viaButton(buttons.into) },
+        { label: 'Salir', shortcut: 'Shift+F11', ...viaButton(buttons.out) },
+        'sep',
+        { label: 'Terminar', shortcut: 'Shift+F5', ...viaButton(buttons.stop) },
+        'sep',
+        { label: 'Ejecutar sin aislar (el archivo es mío)', action: () => void setExternal(false), enabled: () => external && !busy() },
+      ],
+    },
+    {
+      label: 'Ayuda',
+      items: [
+        { label: 'Atajos de teclado', action: () => showShortcuts() },
+        { label: 'Restablecer los paneles', action: () => dock.reset() },
+        { label: 'Tus datos en este navegador…', action: () => void showDataHelp() },
+        { label: 'Borrar todos mis datos…', action: () => void eraseEverything() },
+        {
+          label: 'Acerca de hijitus',
+          action: () =>
+            showHelp(
+              'hijitus',
+              [
+                ['Qué es', 'Un IDE de Python con texto y bloques sincronizados'],
+                ['Versión', VERSION],
+                ['Python', runner?.pythonVersion ?? 'cargando…'],
+                ['Modo', runner?.env ? MODE_TEXT[runner.env] : '—'],
+              ],
+              'El texto es la fuente de verdad: los bloques se derivan de él, y todo lo que se arma con bloques es Python válido.',
+            ),
+        },
+      ],
+    },
+  ];
+  buildMenubar(document.getElementById('menubar')!, menus);
+
+  // La versión en la barra de estado (AGENTS.md, «Versiones y lanzamientos»).
+  {
+    const v = document.getElementById('version')!;
+    v.textContent = `hijitus ${VERSION}`;
+    v.title = VERSION.includes('+') ? `Versión ${VERSION.split('+')[0]}, en el commit ${VERSION.split('+')[1]}: no es una versión publicada` : `Versión publicada ${VERSION}`;
+  }
+
+  // Atajos globales de la barra (los de ejecución están en `ejecucion.ts`).
+  window.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      openInput.click();
+    } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      downloadButton.click();
+    } else if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') {
+      e.preventDefault();
+      if (!formatButton.disabled) formatButton.click();
+    } else if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
+      e.preventDefault();
+      if (!busy()) void newFile();
+    } else if (e.ctrlKey && e.altKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+      e.preventDefault();
+      void activate(neighbor(workspace, workspace.activo, e.key === 'PageDown' ? 1 : -1).clave);
+    } else if (e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyB') {
+      e.preventDefault();
+      toggleTextBlocks();
+    } else if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) {
+      e.preventDefault();
+      r.focusRepl();
+    }
+  });
+}

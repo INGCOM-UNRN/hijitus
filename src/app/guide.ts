@@ -2,7 +2,7 @@
  * La pestaña «Guía» (docs/banco-ejercicios.md §4.1): la lista de ejercicios
  * de una guía, con su estado, o el catálogo completo con filtros. Solo arma
  * el DOM (siempre con `textContent`: el catálogo viene de otro sitio); qué
- * hacer al elegir un ejercicio lo decide `main.ts`.
+ * hacer al elegir un ejercicio lo decide `guias.ts`.
  */
 import {
   familias,

@@ -123,7 +123,7 @@ falta).
   - editar un número en el texto marca solo su bloque;
   - se respeta `prefers-reduced-motion` (M45);
   - una prueba e2e verifica la clase en el bloque tocado y no en los demás.
-- **Estado:** hecha. `IncrementalRenderer.lastTouched()`, `flash()` en `main.ts` y la clase
+- **Estado:** hecha. `IncrementalRenderer.lastTouched()`, `flash()` en `canvas.ts` y la clase
   `hijitus-destello` en `style.css`. Con `prefers-reduced-motion`, la marca queda fija, sin
   animación. Prueba: «editar un número en el texto destella solo su bloque» en `app.e2e.test.ts`.
 
@@ -286,7 +286,22 @@ falta).
   - AGENTS.md describe la estructura nueva.
 - **Notas:** hacerlo en varios commits `refactor`, un módulo por vez, con la suite e2e en verde en cada
   uno.
-- **Estado:** en curso. Primer paso: el `SyncController` (`src/app/sync/controller.ts`).
+- **Estado:** hecha. `main.ts` pasó de 4.000 líneas a 200, que crean las
+  piezas, conectan los módulos y arrancan:
+  - El `SyncController` (`src/app/sync/controller.ts`) recibe la vista, el workspace y los `SyncHooks`
+    de la interfaz, y no toca el DOM.
+  - Los proyectos y archivos están en `files.ts` y `tabs.ts`, las guías y los enlaces en `guias.ts`,
+    las entregas en `entregaui.ts` y los menús en `menus.ts`.
+  - Además salieron `editor.ts`, `canvas.ts`, `canvaskeys.ts`, `blockcmds.ts`, `theme.ts`,
+    `dialogs.ts`, `ejecucion.ts`, `consignaui.ts` y `probar.ts`.
+  - Lo compartido va por `ctx.ts`, y cada módulo registra sus oyentes en un `init*`.
+
+  Las fichas escritas antes dicen `main.ts` en «Dónde»: ahora es el módulo de esa área (la lista está
+  en AGENTS.md, «Mapa del código»).
+
+  Se hizo en tres commits `refactor` (`43d31da`, `e96c227` y el que cierra la ficha), con la suite e2e
+  entera en verde en cada uno. M09 (el linter)
+  sigue pendiente: los imports sin usar se controlaron con `tsc --noUnusedLocals`.
 
 #### M18 · Máquina de estados de la sincronización
 
@@ -722,7 +737,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 - **Estado:** hecha, con un cambio: hoy Tab no sangra en el editor (no está `indentWithTab`, para que
   Tab saque el foco del editor), así que sin huecos Tab sigue haciendo eso. Con huecos, Tab queda en el
   editor y se sale con Ctrl+Alt+B (al lienzo), como dice Ayuda › Atajos de teclado. En el lienzo es un atajo de
-  `Blockly.ShortcutRegistry` sobre entradas vacías y nombres `___` (`canvasHoles` en `main.ts`).
+  `Blockly.ShortcutRegistry` sobre entradas vacías y nombres `___` (`canvasHoles` en `canvaskeys.ts`).
 
 #### M55 · Guías de sangría y aviso de tabs y espacios mezclados
 
@@ -735,7 +750,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - las guías se ven en los dos temas con contraste suficiente (a11y.e2e);
   - la conversión es un solo paso de deshacer y deja el programa con el mismo AST (juez CPython);
   - lo prueba una e2e.
-- **Estado:** hecha. `indentGuides`, `refreshIndentWarn` y `convertIndent` en `main.ts`; `mixedIndent` y
+- **Estado:** hecha. `indentGuides`, `refreshIndentWarn` y `convertIndent` en `editor.ts`; `mixedIndent` y
   `normalizeIndent` en `textcmds.ts` (juez CPython en `test/textcmds.test.ts`). El aviso también aparece
   con un `TabError`, que es cuando más sirve. Las guías no son texto: axe no las audita, y el color es
   tenue a propósito.
@@ -750,7 +765,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - plegar y desplegar en cualquiera de las dos vistas se refleja en la otra;
   - editar otra parte del texto no despliega nada;
   - lo prueba una e2e.
-- **Estado:** hecha. `applyFoldsToBlocks` y `foldFromBlock` en `main.ts`, para toda sentencia compuesta (no solo
+- **Estado:** hecha. `applyFoldsToBlocks` y `foldFromBlock` en `canvas.ts`, para toda sentencia compuesta (no solo
   `def`). `render.ts` no cambió: el colapsado se vuelve a aplicar desde los plegados del texto después de
   cada redibujo.
 
@@ -765,7 +780,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - un nombre sin definición muestra un aviso en la barra de estado;
   - lo prueban una unitaria de `scope.ts` y una e2e.
 - **Estado:** hecha. `firstBinding` y `definitionSite` en `scope.ts`; `src/app/names.ts` (puro) resuelve el
-  nombre del cursor, con las comprensiones y las lambdas, y `goToDefinition` en `main.ts`. Pruebas:
+  nombre del cursor, con las comprensiones y las lambdas, y `goToDefinition` en `editor.ts`. Pruebas:
   `test/scope.test.ts`, `test/names.test.ts` y `editor.e2e`.
 
 #### M58 · Apariciones por ámbito
@@ -776,7 +791,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 - **Dónde:** `scope.ts` (lista de rangos de un nombre en un ámbito), `main.ts`, `style.css`.
 - **Hecho cuando:** con `x` local en dos funciones, el cursor en una no resalta la otra (unitaria y
   e2e).
-- **Estado:** hecha. `occurrences` en `names.ts` y el plugin `scopedNames` en `main.ts`. Se resalta solo con el
+- **Estado:** hecha. `occurrences` en `names.ts` y el plugin `scopedNames` en `editor.ts`. Se resalta solo con el
   texto sincronizado (no fuerza la sincronización con cada movimiento del cursor, por §6.1).
 
 #### M59 · Renombrar con F2 desde el texto
@@ -802,7 +817,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   - pegar un bloque sangrado con tabs dentro de un `for` con 4 espacios da un programa válido;
   - las líneas de adentro de un string multilínea no se tocan;
   - lo prueban unitarias y una e2e.
-- **Estado:** hecha. `reindentPaste` en `textcmds.ts` y `pasteReindented` en `main.ts`: actúa solo al pegar
+- **Estado:** hecha. `reindentPaste` en `textcmds.ts` y `pasteReindented` en `editor.ts`: actúa solo al pegar
   en una línea vacía (o con solo sangría) fuera de strings y comentarios.
 
 ### Calidad de vida: bloques
@@ -861,7 +876,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** hecha. `parseHoleExpr` en `src/app/hueco.ts` (puro, `test/hueco.test.ts`) convierte el texto
   con el parser y `toBlocks` de la sincronización: lo inválido, lo vacío, más de una expresión y
   las sentencias se rechazan con un mensaje, y lo que está fuera del subconjunto queda opaco. El
-  editor (`#hole-editor` en `main.ts`) se abre con doble clic sobre el hueco (`holeAtPoint`) o con
+  editor (`#hole-editor` en `canvaskeys.ts`) se abre con doble clic sobre el hueco (`holeAtPoint`) o con
   Enter con el foco en él (atajo `hijitus-escribir-hueco`, antes que `perform_action`). Los bloques
   se agregan y conectan en un grupo de eventos, así que la sincronización deja un solo cambio del
   texto. Prueba en `bloques.e2e`.
@@ -949,7 +964,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   contiene el cursor del texto, y «Expandir todo» lo deshace.
 - **Dónde:** `main.ts`.
 - **Hecho cuando:** con tres funciones y el cursor en la segunda, solo esa queda expandida (e2e).
-- **Estado:** hecha. `focusCurrentFunction` y `expandAll` en `main.ts`: colapsan o abren los bloques
+- **Estado:** hecha. `focusCurrentFunction` y `expandAll` en `canvas.ts`: colapsan o abren los bloques
   compuestos de arriba del todo; con el plegado sincronizado (M56) el texto se pliega igual.
   Prueba en `bloques.e2e`.
 

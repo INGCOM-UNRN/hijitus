@@ -4,16 +4,18 @@
  * de cada archivo.
  */
 import * as Blockly from 'blockly/core';
-import { EditorView } from 'codemirror';
-import { HOLE, holesIn } from './reserved';
+import { basicSetup, EditorView } from 'codemirror';
+import { python } from './pylang';
+import { HOLE, holesIn, reservedHoles } from './reserved';
 import { EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
+import { accessibleDark } from './darktheme.js';
 import { Decoration, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { syntaxTree } from '@codemirror/language';
+import { foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { allStmts, type Module } from '../sync/model.js';
-import { stmtIdOf } from './sync/controller.js';
+import { fromBlocks, stmtIdOf, syncMarks } from './sync/controller.js';
 import { byId, ctl, status, view, ws } from './ctx.js';
 import { askText } from './dialogs.js';
-import { relocateBreakpoints } from './debugui.js';
+import { breakpointGutter, changesBreakpoints, relocateBreakpoints, runMarks } from './debugui.js';
 import {
   duplicateStmt,
   indentForBlankLine,
@@ -27,7 +29,12 @@ import {
 } from './textcmds.js';
 import { indentUnit } from '../sync/generate.js';
 import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
+import { editorTheme, theme } from './theme.js';
+import { applyFoldsToBlocks, foldFromBlocks, refreshBreakpointMarks, selectBlockAt } from './canvas.js';
 import { renameVariable } from './blockcmds.js';
+import { scheduleSave } from './files.js';
+import { r, runner } from './ejecucion.js';
+import { refreshHistory } from './menus.js';
 
 // ------------------------------------------------------------------ comandos por sentencia (M51–M54, M60)
 
@@ -356,6 +363,40 @@ export const textCommands: Extension = [
     }),
   ),
 ];
+
+/** `___` escrito a mano: aviso de identificador reservado (§2.5). */
+export const reserved = reservedHoles((tr) => tr.annotation(fromBlocks) === true);
+
+const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
+  if (u.docChanged) scheduleSave();
+  if (u.docChanged) runner?.noteChanges(u.changes);
+  if (u.transactions.length) refreshHistory();
+  if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) ctl.onTextChange(u);
+  if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
+  if (u.transactions.some((tr) => !tr.annotation(foldFromBlocks) && tr.effects.some((e) => e.is(foldEffect) || e.is(unfoldEffect))))
+    applyFoldsToBlocks();
+  if (u.transactions.some(changesBreakpoints)) {
+    queueMicrotask(refreshBreakpointMarks);
+    runner?.breakpointsChanged();
+  }
+});
+
+/** Extensiones del editor: cada archivo tiene su `EditorState`, con las mismas. */
+export function editorExtensions(): Extension[] {
+  return [
+    textCommands,
+    indentGuides,
+    scopedNames,
+    breakpointGutter,
+    basicSetup,
+    python(),
+    syncMarks,
+    reserved,
+    runMarks,
+    syncFromEditor,
+    editorTheme.of(theme === 'dark' ? accessibleDark : []),
+  ];
+}
 
 /** Conecta lo que no es una extensión: el botón del aviso de sangría. */
 export function initEditor() {
