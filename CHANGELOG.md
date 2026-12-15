@@ -39,6 +39,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Corregido
 
+- **ui**: cerrar un diálogo con Escape y abrir otro enseguida ya no deja el segundo sin efecto (por ejemplo, «Guardar» no guardaba)
 - **editor**: Enter después de `:` sangra con la sangría del archivo (cuatro espacios si no hay otra), igual que el código que generan los bloques; antes ponía dos espacios
 - **bloques**: un cambio en el lienzo que llegaba justo después de reemplazar el texto (por ejemplo, soltar un bloque y enseguida cargar otro programa) ya no rompe el texto: manda el texto y el cambio del lienzo se descarta
 - **bloques**: renombrar una variable desde el menú del bloque ahora también actualiza los bloques (antes cambiaba solo el texto), y usa el diálogo de la aplicación en lugar del del navegador

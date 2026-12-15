@@ -83,9 +83,16 @@ const askOk = document.getElementById('ask-ok') as HTMLButtonElement;
 document.getElementById('ask-cancel')!.addEventListener('click', () => askDialog.close('cancel'));
 
 /** Muestra el diálogo con `body`; resuelve true si se aceptó. `check` puede rechazar con un mensaje. */
+/** Resuelve el `ask` anterior si su aviso de cierre todavía no llegó. */
+let settlePrevious: (() => void) | null = null;
+
 export function ask(title: string, body: Node[], okLabel: string, check: () => string | null = () => null): Promise<boolean> {
   // Uno por vez: abrir otro encima sumaría un segundo `submit` al mismo formulario.
   if (askDialog.open) return Promise.resolve(false);
+  // El aviso de cierre llega en una tarea aparte. Si el anterior (cerrado con
+  // Escape justo antes) todavía no llegó, ese se resuelve ahora, con lo que se
+  // eligió en él: si no, llegaría con este abierto.
+  settlePrevious?.();
   document.getElementById('ask-title')!.textContent = title;
   document.getElementById('ask-body')!.replaceChildren(...body);
   askError.textContent = '';
@@ -104,16 +111,21 @@ export function ask(title: string, body: Node[], okLabel: string, check: () => s
       }
       askDialog.close('ok');
     };
+    const settle = () => {
+      settlePrevious = null;
+      askDialog.removeEventListener('close', onClose);
+      askForm.removeEventListener('submit', onSubmit);
+      resolve(askDialog.returnValue === 'ok');
+    };
+    const onClose = () => {
+      // El aviso atrasado del anterior llega con este abierto: no es el de este.
+      if (askDialog.open) return;
+      settle();
+      view.focus();
+    };
+    settlePrevious = settle;
     askForm.addEventListener('submit', onSubmit);
-    askDialog.addEventListener(
-      'close',
-      () => {
-        askForm.removeEventListener('submit', onSubmit);
-        resolve(askDialog.returnValue === 'ok');
-        view.focus();
-      },
-      { once: true },
-    );
+    askDialog.addEventListener('close', onClose);
     askDialog.showModal();
   });
 }
