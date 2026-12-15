@@ -65,6 +65,11 @@ describe('envolver en… (M65)', () => {
     const m = await blocksOf(SRC);
     const e = wrapStmts(SRC, m, idAt(m, SRC, 'print(a)'), 9, 'if', '    ')!;
     expect(applyChanges(SRC, e.changes)).toBe('x = 1\ndef f():\n    a = 1\n    s = """uno\ndos"""\n    if ___:\n        print(a)\ny = 2\n');
+    const inline = 'if a: b = 3\n';
+    const mi = await blocksOf(inline);
+    const inner = allStmts(mi.body).find((s) => s.kind === 'assign')!;
+    expect(wrapStmts(inline, mi, inner.id, 1, 'while', '    ')).toBeNull();
+    expect(unwrapStmt(inline, mi, mi.body[0]!.id)).toBeNull();
     const semi = 'a = 1; b = 2\n';
     const ms = await blocksOf(semi);
     expect(wrapStmts(semi, ms, ms.body[0]!.id, 1, 'if', '    ')).toBeNull();

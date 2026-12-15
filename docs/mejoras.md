@@ -913,7 +913,16 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
     (prueba con CPython);
   - un tramo con `return`, `break` o `continue` se rechaza con un mensaje;
   - es un solo paso de deshacer.
-- **Estado:** pendiente
+- **Estado:** hecha. `extractFunction` en `src/sync/refactor.ts`. El `def` va antes de la sentencia de
+  arriba del todo que contiene el tramo, y la llamada queda en su lugar. Los parámetros salen de lo
+  que el tramo lee antes de asignarlo seguro y que el ámbito ya ligó (antes en el texto, o en el
+  bucle que lo contiene). El `return` lleva lo que asigna y se lee afuera: en el módulo, en
+  cualquier lado (las funciones leen globales), y en un bucle, también lo que lee el propio tramo.
+  Se rechazan con un mensaje `return`, `break` o `continue` que escapan del tramo, el código opaco,
+  una función anidada, un nombre ocupado y las sentencias que comparten línea. En el corpus,
+  `test/refactor.test.ts` extrae 3166 tramos de una a tres sentencias simples. Todos compilan y dan
+  la misma salida y el mismo tipo de error en CPython (`tools/pyrun.py`). El menú del bloque ofrece
+  «Extraer a una función…» (nombre y cuántas sentencias), en un paso de deshacer (`bloques.e2e`).
 
 #### M68 · Esquema del programa
 

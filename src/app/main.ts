@@ -127,6 +127,7 @@ import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
 import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
 import { StmtCache, toBlocks } from '../sync/toBlocks.js';
+import { extractFunction } from '../sync/refactor.js';
 import { Dock } from './dock.js';
 import { group, split } from './docklayout.js';
 
@@ -1407,6 +1408,48 @@ async function wrapBlock(id: string) {
   if (ok && edit) applyTextEdit(edit, 'input.envolver');
 }
 
+/** Extraer a una función (M67): el nombre y cuántas sentencias; un paso de deshacer. */
+async function extractBlock(id: string) {
+  const m0 = modelForText();
+  const f0 = m0 && findStmt(m0, id);
+  if (!f0) return;
+  const field = (id: string, type: string, value: string) => {
+    const i = document.createElement('input');
+    i.id = id;
+    i.type = type;
+    i.value = value;
+    i.autocomplete = 'off';
+    i.spellcheck = false;
+    return i;
+  };
+  const name = field('extract-name', 'text', 'nueva_funcion');
+  const count = field('extract-count', 'number', '1');
+  count.min = '1';
+  count.max = String(f0.body.length - f0.index);
+  const label = (text: string, f: HTMLElement) => {
+    const l = document.createElement('label');
+    l.append(text, f);
+    return l;
+  };
+  queueMicrotask(() => {
+    name.focus();
+    name.select();
+  });
+  let edit: Edit | null = null;
+  const ok = await ask('Extraer a una función', [label('Nombre', name), label('Cuántas sentencias (esta y las que siguen)', count)], 'Extraer', () => {
+    const n = name.value.trim();
+    const bad = badIdentifier(n);
+    if (bad) return bad;
+    const m = modelForText();
+    if (!m) return 'El texto tiene errores o se está sincronizando: probá de nuevo en un momento.';
+    const r = extractFunction(view.state.doc.toString(), m, id, Number(count.value) || 1, n, fileIndentUnit(view.state), opaqueBindings);
+    if (!r.ok) return r.error;
+    edit = r.edit;
+    return null;
+  });
+  if (ok && edit) applyTextEdit(edit, 'input.extraer');
+}
+
 /** Quitar el if, for, while o try conservando el cuerpo (M66). */
 function unwrapBlock(id: string) {
   const m = modelForText();
@@ -1419,7 +1462,10 @@ setStmtServices((b): MenuItem[] => {
   const m = modelForText();
   const f = m && findStmt(m, b.id);
   if (!f) return [];
-  const items: MenuItem[] = [{ text: 'Envolver en…', enabled: true, callback: () => void wrapBlock(b.id) }];
+  const items: MenuItem[] = [
+    { text: 'Envolver en…', enabled: true, callback: () => void wrapBlock(b.id) },
+    { text: 'Extraer a una función…', enabled: true, callback: () => void extractBlock(b.id) },
+  ];
   const w = unwrappable(f.stmt);
   if (w) items.push({ text: `Quitar el ${w} (conservar el cuerpo)`, enabled: true, callback: () => unwrapBlock(b.id) });
   return items;

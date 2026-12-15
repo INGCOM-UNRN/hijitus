@@ -11,6 +11,7 @@ import { DRAFT_PREFIX, draftLine } from '../sync/generate.js';
 import { col, logicalLines } from '../sync/lint.js';
 import { childBodies, isCode, type Module, type Stmt } from '../sync/model.js';
 import { stringInteriorLines } from '../sync/print.js';
+import { ownsWholeLines } from '../sync/refactor.js';
 
 export interface Change {
   from: number;
@@ -465,7 +466,7 @@ export function findStmt(m: Module, id: string): { stmt: Stmt; body: Stmt[]; ind
 function ownsLines(L: Lines, body: Stmt[], i: number, j: number, sp: Span): boolean {
   const prev = body[i - 1] && spanOf(L, body[i - 1]!);
   const next = body[j + 1] && spanOf(L, body[j + 1]!);
-  return (!prev || prev.last < sp.first) && (!next || next.first > sp.last);
+  return (!prev || prev.last < sp.first) && (!next || next.first > sp.last) && ownsWholeLines(L.text, L, body[i]!, body[j]!, sp.first, sp.last);
 }
 
 /** Agrega `unit` al principio de cada línea con algo (no al interior de los strings). */
@@ -544,6 +545,8 @@ export function unwrapStmt(text: string, m: Module, id: string): Edit | null {
     if (!spans.length) continue;
     const first = spans[0]!.first;
     const last = spans[spans.length - 1]!.last;
+    // Un cuerpo en la línea de la cabecera (`if a: b = 3`) no se separa de ella.
+    if (first <= sp.first) return null;
     const lines = L.slice(first, last);
     for (let n = first; n <= last; n++) lineMap.push([n, sp.first + out.length + n - first]);
     out.push(...reindent(lines, leading(lines[0]!), ind));

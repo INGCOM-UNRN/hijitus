@@ -276,6 +276,31 @@ describe('ediciones estructurales desde el lienzo', () => {
     expect(errors).toEqual([]);
   });
 
+  it('Extraer a una función: el def antes, la llamada en su lugar, en un paso de deshacer; un return se rechaza (M67)', async () => {
+    const SRC = 'a = 2\nb = 3\nc = a * b\nd = c + 1\nprint(c, d)\n';
+    await load(SRC, 'a');
+    const depth = await undoDepth();
+    expect(await openBlockMenu('py_assign', 2)).toContain('Extraer a una función…');
+    await pickMenu('Extraer a una función…');
+    await page.locator('#extract-name').fill('calcular');
+    await page.locator('#extract-count').fill('2');
+    await page.click('#ask-ok');
+    await textIs('a = 2\nb = 3\ndef calcular(a, b):\n    c = a * b\n    d = c + 1\n    return c, d\n\n\nc, d = calcular(a, b)\nprint(c, d)\n');
+    await synced();
+    expect(await undoDepth()).toBe(depth + 1);
+    // Con un return en el tramo: lo dice en el diálogo y no cambia nada.
+    const FN = 'def f():\n    x = 1\n    return x\n';
+    await load(FN, 'x = 1');
+    await openBlockMenu('py_assign');
+    await pickMenu('Extraer a una función…');
+    await page.locator('#extract-count').fill('2');
+    await page.click('#ask-ok');
+    expect(await page.locator('#ask-error').innerText()).toMatch(/return/);
+    await page.keyboard.press('Escape');
+    expect(await text()).toBe(FN);
+    expect(errors).toEqual([]);
+  });
+
   it('Quitar el for conserva el cuerpo, y no se ofrece en un if con else (M66)', async () => {
     await load('for i in range(3):\n    print(i)\nif i:\n    pass\nelse:\n    pass\n', 'for');
     const id = await blockOf('py_expr');
