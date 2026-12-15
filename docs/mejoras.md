@@ -162,7 +162,19 @@ falta).
   - CI lo corre antes de las pruebas;
   - las reglas desactivadas están justificadas en la configuración;
   - AGENTS.md lo menciona en Comandos y deja de decir «Todavía no hay linter».
-- **Estado:** pendiente
+- **Estado:** hecha. Biome 2.6 (`biome.jsonc`, versión fija), porque typescript-eslint pide
+  `typescript <6.1` y el proyecto usa TypeScript 7. Se usa el preset recomendado más
+  `noUnusedVariables`, `noUnusedImports` y `useImportType` como errores, y las reglas con tipos de
+  nursery `noFloatingPromises` y `noMisusedPromises`. Biome infiere los tipos también entre módulos, y
+  el código ya marcaba con `void` las promesas sueltas, así que no encontraron ninguna. Una prueba
+  con una promesa sin `void` confirma que la regla salta.
+  - Se apagan, con el motivo en la configuración, `noNonNullAssertion`, `useTemplate`,
+    `useIterableCallbackReturn` y `noImportantStyles`. En CSS también `noDescendingSpecificity`,
+    `noExplicitAny` en las pruebas y `noFocusedTests` fuera de ellas.
+  - Lo demás se corrigió: imports de tipos, imports y variables sin usar, operadores coma,
+    asignaciones dentro de expresiones y `let` sin tipo. Las pocas excepciones justificadas van con
+    `biome-ignore`: los caracteres de control buscados a propósito y el `any` de la serialización de
+    Blockly.
 
 #### M10 · Validación profunda de los mensajes del Worker
 
@@ -301,7 +313,7 @@ falta).
 
   Se hizo en tres commits `refactor` (`43d31da`, `e96c227` y el que cierra la ficha), con la suite e2e
   entera en verde en cada uno. M09 (el linter)
-  sigue pendiente: los imports sin usar se controlaron con `tsc --noUnusedLocals`.
+  todavía no estaba: los imports sin usar se controlaron con `tsc --noUnusedLocals`.
 
 #### M18 · Máquina de estados de la sincronización
 

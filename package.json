@@ -13,9 +13,11 @@
     "coverage": "vitest run --coverage",
     "opacos": "OPACOS_REPORT=docs/opacos.md vitest run test/opacos.test.ts",
     "test:e2e": "vitest run -c vitest.e2e.config.ts",
-    "serve": "uv run hijitus-serve --build"
+    "serve": "uv run hijitus-serve --build",
+    "lint": "biome lint --error-on-warnings"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "axe-core": "^4.14.1",

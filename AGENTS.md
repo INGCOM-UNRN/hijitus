@@ -6,7 +6,7 @@ This file provides guidance to Programming Agents when working with code in this
 
 Versión 0.2.0. Las fases F0–F3 de SPEC §7.1 y lo previsto para v2 están implementados: sincronización texto ⇄ bloques, ejecución y depuración en Pyodide 314 (Python 3.14) en los modos A (`Atomics.wait`), B (XHR síncrono a `public/hijitus-sw.js`), C (entrada precargada) y J (JSPI, opcional con `?jspi=1`), lienzo, turtle, vista de memoria, formateador, `try`/`except`, valores por defecto y valores intermedios. Además se integra con los bancos de ejercicios de deckard. La 1.0.0 sale cuando se cumplan los criterios de §6.3 (ver «Validación prevista»). El trabajo en curso es el plan de `docs/mejoras.md`. Los resultados de los prototipos de F0 están en `docs/f0-resultados.md`.
 
-Todavía no hay linter. Para probar B y C sin aislamiento, `HIJITUS_NO_COI=1` hace que Vite sirva sin COOP/COEP.
+Para probar B y C sin aislamiento, `HIJITUS_NO_COI=1` hace que Vite sirva sin COOP/COEP.
 
 ## Comandos
 
@@ -21,6 +21,7 @@ Todavía no hay linter. Para probar B y C sin aislamiento, `HIJITUS_NO_COI=1` ha
 - `BROWSER=firefox npm run test:e2e` (o `webkit`): la suite e2e en otro navegador (`test/e2e/browser.ts`). WebKit necesita dependencias de Ubuntu; en Fedora corre en la imagen de Playwright: `podman run --rm --userns=keep-id --ipc=host -v "$PWD":/work:Z -w /work -e BROWSER=webkit -e HOME=/tmp mcr.microsoft.com/playwright:v<versión de playwright-core>-noble npx vitest run -c vitest.e2e.config.ts <archivo>` (para `devserver.e2e`, montar también `uv` y poner `UV_PROJECT_ENVIRONMENT` fuera del repositorio).
 - `node tools/bench.mjs --cpu 4 --mbps 10 [--profile] [--cpuprofile]`: el benchmark de §6.1 (ver `docs/rendimiento.md`). `--profile` muestra las fases de cada sincronización.
 - `npm run typecheck`: `tsc --noEmit` (modo estricto con `noUncheckedIndexedAccess` y `exactOptionalPropertyTypes`).
+- `npm run lint`: Biome (`biome.jsonc`), que CI corre antes de las pruebas. Cualquier aviso cuenta como error. Incluye las reglas con tipos `noFloatingPromises` y `noMisusedPromises`: una promesa que se deja correr a propósito va con `void`. Las reglas apagadas están justificadas en la configuración, y una excepción puntual va con `// biome-ignore <regla>: <motivo>`. `npx biome lint --write --only=<regla>` aplica las correcciones automáticas de una regla. El formateador de Biome está apagado.
 - `python3 tools/gencorpus.py [--check] [--run]`: regenera el corpus sintético (o verifica que esté al día y que cada programa corra en CPython).
 - `PBT_CASES=10000 PBT_SEED=<n> npx vitest run test/property.test.ts`: pruebas basadas en propiedades con la cantidad de casos de CI (por defecto se corren 1000).
 

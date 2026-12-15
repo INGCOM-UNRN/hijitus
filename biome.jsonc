@@ -1,0 +1,73 @@
+// Linter (M09). Biome analiza sin la API de TypeScript, así que funciona con
+// TypeScript 7; typescript-eslint pide `typescript <6.1`. El formateador queda
+// apagado: el código no se reformatea, y el único formateo automático es el
+// de Python (ruff, a pedido). `npm run lint` corre con --error-on-warnings.
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    // El corpus y los fixtures son datos de prueba, no código.
+    "includes": ["src/**", "test/**", "!test/fixtures", "!test/corpus", "tools/*.mjs", "public/hijitus-sw.js", "*.config.ts"]
+  },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "noUnusedVariables": "error",
+        "noUnusedImports": "error"
+      },
+      "nursery": {
+        // Las reglas con tipos que pide M09. Biome infiere los tipos también
+        // entre módulos; una promesa que se deja correr a propósito va con `void`.
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
+      },
+      "style": {
+        "useImportType": "error",
+        // Con `noUncheckedIndexedAccess`, `!` es la forma explícita de decir
+        // «esto existe» (un elemento de index.html, un índice ya acotado);
+        // tsc en modo estricto ya obliga a pensarlo en cada lugar.
+        "noNonNullAssertion": "off",
+        // Gusto: a veces la concatenación se lee mejor que una plantilla.
+        "useTemplate": "off"
+      },
+      "suspicious": {
+        // Marca `xs.forEach((x) => f(x))` aunque `f` devuelva `void` (no mira
+        // los tipos) y un `map` con un `switch` exhaustivo, que tsc ya controla.
+        "useIterableCallbackReturn": "off"
+      },
+      "complexity": {
+        // Los `!important` de style.css pisan estilos en línea de Blockly y
+        // CodeMirror (el tema oscuro del lienzo, los cursores al arrastrar).
+        "noImportantStyles": "off"
+      }
+    }
+  },
+  "css": {
+    "linter": { "enabled": true }
+  },
+  "overrides": [
+    {
+      // style.css está ordenado por componente: un selector más específico
+      // antes de uno menos específico de otro componente no se pisan.
+      "includes": ["**/*.css"],
+      "linter": { "rules": { "style": { "noDescendingSpecificity": "off" } } }
+    },
+    {
+      // Las pruebas meten mano en objetos internos, y el código de
+      // `page.evaluate` corre en el navegador, donde `window.__hijitus` no
+      // tiene tipo.
+      "includes": ["test/**"],
+      "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } }
+    },
+    {
+      // Solo tiene sentido en las pruebas: en src/ confunde una función
+      // `fit()` con el `fit` de Jasmine.
+      "includes": ["src/**"],
+      "linter": { "rules": { "suspicious": { "noFocusedTests": "off" } } }
+    }
+  ]
+}
