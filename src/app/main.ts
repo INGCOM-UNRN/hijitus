@@ -1502,6 +1502,32 @@ function showSelected(b: Blockly.BlockSvg | null) {
   const real = Blockly.common.getSelected();
   if (real && real !== b && real instanceof Blockly.BlockSvg && !real.isDisposed()) real.removeSelect();
   b.addSelect();
+  // Si quedó fuera de la vista, el lienzo se desplaza hasta su cabecera (M70): sin zoom ni
+  // animación, y nunca mientras se arrastra. Con el panel oculto no hay vista que mover.
+  if (!ws.isDragging() && byId('blocks').offsetWidth > 0) ws.scrollBoundsIntoView(b.getBoundingRectangleWithoutChildren());
+}
+
+/**
+ * Ver › Enfocar la función actual (M69): colapsa las sentencias compuestas de
+ * arriba del todo salvo la que contiene el cursor del texto. Con el plegado
+ * sincronizado (M56), el texto se pliega igual.
+ */
+function focusCurrentFunction() {
+  const m = currentModel();
+  const pos = view.state.selection.main.head;
+  const here = m.body.find((s) => s.range && s.range.from <= pos && pos <= s.range.to);
+  for (const s of m.body) {
+    if (!childBodies(s).length) continue;
+    const b = ws.getBlockById(s.id);
+    if (b && b.isCollapsed() !== (s !== here)) b.setCollapsed(s !== here);
+  }
+  const b = here && ws.getBlockById(here.id);
+  if (b instanceof Blockly.BlockSvg) ws.scrollBoundsIntoView(b.getBoundingRectangleWithoutChildren());
+}
+
+/** Ver › Expandir todo (M69). */
+function expandAll() {
+  for (const b of ws.getAllBlocks(false)) if (b.isCollapsed()) b.setCollapsed(false);
 }
 
 // Al tocar el lienzo, manda la selección de Blockly (con foco, como siempre).
@@ -2975,6 +3001,8 @@ const menus: Menu[] = [
       'sep',
       { label: 'Ir a la terminal', shortcut: 'Ctrl+`', action: () => r.focusRepl() },
       { label: 'Alternar texto y bloques', shortcut: 'Ctrl+Alt+B', action: () => toggleTextBlocks() },
+      { label: 'Enfocar la función actual', action: () => focusCurrentFunction() },
+      { label: 'Expandir todo', action: () => expandAll() },
       { label: 'Limpiar la terminal', shortcut: 'Ctrl+L', action: () => r.clearConsole() },
     ],
   },

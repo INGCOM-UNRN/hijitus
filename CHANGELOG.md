@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **bloques**: al mover el cursor del texto a una sentencia que no se ve en el lienzo, el lienzo se desplaza hasta su bloque (sin zoom)
+- **bloques**: Ver › «Enfocar la función actual» colapsa todo menos la función del cursor; «Expandir todo» lo abre
 - **bloques**: un buscador arriba de la paleta («lista», «mientras», «append»…); Enter agrega el primer bloque
 - **bloques**: la categoría «Recientes» con los últimos ocho bloques usados
 - **bloques**: bloques preparados en la paleta: `for x in range(___)`, `print(___)` y `x = int(input("…"))`

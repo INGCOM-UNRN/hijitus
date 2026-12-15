@@ -162,3 +162,72 @@ describe('paleta', () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe('navegación en el lienzo', () => {
+  it('el cursor del texto lleva el lienzo hasta un bloque fuera de la vista, y no lo mueve si ya se ve (M70)', async () => {
+    const SRC = Array.from({ length: 80 }, (_, i) => `x${i} = ${i}`).join('\n') + '\n';
+    await load(SRC, 'x0');
+    const scroll = () => page.evaluate(() => [(window as any).__hijitus.ws.scrollX, (window as any).__hijitus.ws.scrollY]);
+    const visible = (name: string) =>
+      page.evaluate((n) => {
+        const { ws } = (window as any).__hijitus;
+        const b = ws.getAllBlocks(true).find((x: any) => x.type === 'py_assign' && x.getInputTargetBlock('T0')?.getFieldValue('NAME') === n);
+        const r = b.getBoundingRectangleWithoutChildren();
+        const v = ws.getMetricsManager().getViewMetrics(true);
+        return r.top >= v.top && r.bottom <= v.top + v.height;
+      }, name);
+    expect(await visible('x79')).toBe(false);
+    const goTo = (part: string) =>
+      page.evaluate((p) => {
+        const v = (window as any).__hijitus.view;
+        v.dispatch({ selection: { anchor: v.state.doc.toString().indexOf(p) } });
+      }, part);
+    await goTo('x79');
+    await page.waitForTimeout(100);
+    expect(await visible('x79')).toBe(true);
+    // Otro bloque que ya se ve: el lienzo no se mueve.
+    const before = await scroll();
+    await goTo('x78');
+    await page.waitForTimeout(100);
+    expect(await scroll()).toEqual(before);
+    // Mientras se arrastra un bloque, tampoco.
+    const box = await page.evaluate(() => {
+      const { ws } = (window as any).__hijitus;
+      const b = ws.getAllBlocks(true).filter((x: any) => x.type === 'py_assign').at(-1);
+      const r = b.getSvgRoot().getBoundingClientRect();
+      return { x: r.left + 8, y: r.top + r.height / 2 };
+    });
+    await page.mouse.move(box.x, box.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 40, box.y + 30, { steps: 5 });
+    const during = await scroll();
+    await goTo('x0');
+    await page.waitForTimeout(100);
+    expect(await scroll()).toEqual(during);
+    await page.mouse.move(box.x, box.y, { steps: 5 });
+    await page.mouse.up();
+  });
+
+  it('Ver › Enfocar la función actual colapsa las demás, y Expandir todo las abre (M69)', async () => {
+    const SRC = 'def a():\n    return 1\n\n\ndef b():\n    return 2\n\n\ndef c():\n    return 3\n';
+    await load(SRC, 'return 2');
+    const collapsed = () =>
+      page.evaluate(() =>
+        (window as any).__hijitus.ws
+          .getTopBlocks(true)
+          .filter((x: any) => x.type === 'py_def')
+          .map((x: any) => [x.getFieldValue('NAME'), x.isCollapsed()]),
+      );
+    await menu('Ver', 'Enfocar la función actual');
+    await page.waitForFunction(() => (window as any).__hijitus.ws.getTopBlocks(true).filter((x: any) => x.isCollapsed()).length === 2);
+    expect(await collapsed()).toEqual([
+      ['a', true],
+      ['b', false],
+      ['c', true],
+    ]);
+    await menu('Ver', 'Expandir todo');
+    await page.waitForFunction(() => (window as any).__hijitus.ws.getTopBlocks(true).every((x: any) => !x.isCollapsed()));
+    expect(await text()).toBe(SRC);
+    expect(errors).toEqual([]);
+  });
+});

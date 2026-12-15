@@ -848,7 +848,9 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   contiene el cursor del texto, y «Expandir todo» lo deshace.
 - **Dónde:** `main.ts`.
 - **Hecho cuando:** con tres funciones y el cursor en la segunda, solo esa queda expandida (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `focusCurrentFunction` y `expandAll` en `main.ts`: colapsan o abren los bloques
+  compuestos de arriba del todo; con el plegado sincronizado (M56) el texto se pliega igual.
+  Prueba en `bloques.e2e`.
 
 #### M70 · Centrar el lienzo en el bloque seleccionado
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
@@ -859,7 +861,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - un bloque visible no mueve el lienzo;
   - mientras se arrastra un bloque, no se desplaza;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. Al final de `showSelected`, `ws.scrollBoundsIntoView` con el rectángulo de la cabecera:
+  no hace nada si ya se ve, no cambia el zoom ni anima, y no corre mientras se arrastra ni con el
+  panel oculto. Prueba en `bloques.e2e`. La e2e encontró una carrera (un cambio del lienzo que
+  llegaba después de reemplazar el texto lo rompía), corregida en `syncBlocksToText`.
 
 ### Calidad de vida: ejecución y consola
 
