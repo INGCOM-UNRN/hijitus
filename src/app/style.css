@@ -835,6 +835,27 @@ body.session #text .cm-editor {
   background: var(--bg);
   color: var(--fg);
 }
+/* Preferencias (M99): las casillas van en una línea, con la etiqueta a la derecha. */
+#ask-body label.pref-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+#ask-body label.pref small {
+  color: var(--muted);
+}
+.pref-files {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.pref-msg {
+  min-height: 1.2em;
+  margin: 0.4rem 0 0;
+}
+.pref-msg.error {
+  color: var(--error);
+}
 .ask-error {
   color: var(--error);
   min-height: 1.2em;

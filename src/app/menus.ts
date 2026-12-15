@@ -1,6 +1,7 @@
 /**
  * La barra de menús y la de herramientas (M17), y los atajos globales.
  */
+import { showPrefs } from './prefsui.js';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { minimalChange } from '../sync/print.js';
 import { dock, status, view } from './ctx.js';
@@ -142,6 +143,7 @@ export function initMenus() {
     {
       label: 'Ver',
       items: [
+        { label: 'Preferencias…', shortcut: 'Ctrl+,', action: () => void showPrefs() },
         { label: 'Tema oscuro', action: () => themeButton.click(), checked: () => theme === 'dark' },
         { label: 'Archivos del proyecto', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
         { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
@@ -228,6 +230,9 @@ export function initMenus() {
     } else if (e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyB') {
       e.preventDefault();
       toggleTextBlocks();
+    } else if (mod && !e.shiftKey && !e.altKey && e.key === ',') {
+      e.preventDefault();
+      void showPrefs();
     } else if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) {
       e.preventDefault();
       r.focusRepl();

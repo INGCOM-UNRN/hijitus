@@ -32,7 +32,7 @@ import {
 } from './project.js';
 import { makeZip } from './zip.js';
 import { editorTheme, theme } from './theme.js';
-import { editorExtensions } from './editor.js';
+import { editorExtensions, refreshIndentUnit } from './editor.js';
 import { resetCanvasMarks } from './canvas.js';
 import { renderTabs } from './tabs.js';
 import { external, r, runner, setExternal } from './ejecucion.js';
@@ -217,8 +217,9 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   }
   shownKey = key;
   view.setState(st);
-  // El tema pudo cambiar mientras el archivo no se veía.
+  // El tema y la sangría preferida pudieron cambiar mientras el archivo no se veía.
   view.dispatch({ effects: editorTheme.reconfigure(theme === 'dark' ? accessibleDark : []) });
+  refreshIndentUnit();
   resetSync();
   void setExternal(meta.external, false, pendingNotice.delete(shownKey) && meta.external);
   setConsigna(meta.consigna, { save: false, url: meta.consignaUrl, show: opts.showConsigna === true });

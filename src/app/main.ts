@@ -21,7 +21,9 @@ import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { byteColToUtf16, Cmd } from '../runtime/protocol.js';
 import { Dock } from './dock.js';
 import { group, split } from './docklayout.js';
-import { applyTheme, initTheme, type Theme } from './theme.js';
+import { initPrefs } from './prefsui.js';
+import { initTheme, type Theme } from './theme.js';
+import { setPrefs } from './prefstore.js';
 import { editorExtensions, initEditor, refreshIndentWarn, refreshNames, reserved } from './editor.js';
 import { createBlocksWorkspace, flash, foldsAfterRender, initCanvas, refreshBreakpointMarks } from './canvas.js';
 import { initCanvasKeys } from './canvaskeys.js';
@@ -67,6 +69,8 @@ const dock = new Dock(
 // ------------------------------------------------------------------ CodeMirror
 
 initEditor();
+// Antes de crear el editor: la sangría preferida rige desde el primer estado.
+initPrefs();
 
 const view = new EditorView({
   doc: SAMPLE,
@@ -185,7 +189,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     versions: () => storage?.versions(workspace.activo) ?? Promise.resolve([]),
     project: () => structuredClone(workspace),
     isExternal: () => external,
-    setTheme: (t: Theme) => applyTheme(t),
+    setTheme: (t: Theme) => setPrefs({ tema: t === 'dark' ? 'oscuro' : 'claro' }),
     setBreakpoint: (line: number, on = true) => setBreakpoint(view, line, on),
     breakpoints: () => breakpointLines(view.state),
     blocksStale: () => ctl.sync.texto === 'grande',

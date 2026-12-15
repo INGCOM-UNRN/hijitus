@@ -1,17 +1,18 @@
 /**
  * El tema claro u oscuro (SPEC §6.2), del texto, de los bloques y de la página
- * (M17). Se recuerda en `localStorage`; la primera vez sigue al sistema.
+ * (M17). Es una preferencia (M99): `sistema` sigue a `prefers-color-scheme`,
+ * también si cambia con la página abierta.
  */
 import * as Blockly from 'blockly/core';
 import { Compartment, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { view, ws } from './ctx.js';
+import { resolveTheme } from './prefs.js';
+import { onPrefsChange, prefs, setPrefs } from './prefstore.js';
 
 export type Theme = 'light' | 'dark';
-const THEME_KEY = 'hijitus-theme';
-const savedTheme = localStorage.getItem(THEME_KEY);
-export let theme: Theme =
-  savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+export let theme: Theme = resolveTheme(prefs().tema, systemDark.matches);
 document.documentElement.dataset.theme = theme;
 /** El tema del editor: cada archivo tiene su `EditorState`, así que va en un compartimento. */
 export const editorTheme = new Compartment();
@@ -47,18 +48,21 @@ export function onThemeChange(f: (ext: Extension) => void) {
 }
 
 export function applyTheme(t: Theme) {
+  if (t === theme) return;
   theme = t;
   document.documentElement.dataset.theme = t;
   view.dispatch({ effects: editorTheme.reconfigure(themeExtension()) });
   for (const f of others) f(themeExtension());
   ws.setTheme(blocksTheme(t));
   themeButton.setAttribute('aria-pressed', String(t === 'dark'));
-  localStorage.setItem(THEME_KEY, t);
 }
 
 /** Conecta el botón del tema. */
 export function initTheme() {
-  themeButton.addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
+  // El botón elige un tema fijo; volver a seguir al sistema es desde Preferencias.
+  themeButton.addEventListener('click', () => setPrefs({ tema: theme === 'dark' ? 'claro' : 'oscuro' }));
+  onPrefsChange((p) => applyTheme(resolveTheme(p.tema, systemDark.matches)));
+  systemDark.addEventListener('change', () => applyTheme(resolveTheme(prefs().tema, systemDark.matches)));
   // Botón de alternar: el nombre es fijo ("Tema oscuro") y aria-pressed dice si está activo.
   themeButton.setAttribute('aria-pressed', String(theme === 'dark'));
 }

@@ -7,7 +7,7 @@ import * as Blockly from 'blockly/core';
 import { basicSetup, EditorView } from 'codemirror';
 import { python } from './pylang';
 import { HOLE, holesIn, reservedHoles } from './reserved';
-import { type EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
+import { Compartment, type EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { foldEffect, indentUnit as cmIndentUnit, syntaxTree, unfoldEffect } from '@codemirror/language';
@@ -122,10 +122,18 @@ export function fileIndentUnit(state: EditorState): string {
  * usa dos espacios aunque el archivo use cuatro. Una unidad que mezcla tabs y
  * espacios no es válida para CodeMirror: entonces, la de siempre.
  */
-const editorIndentUnit = cmIndentUnit.compute(['doc'], (s) => {
-  const unit = fileIndentUnit(s);
-  return /^( +|\t+)$/.test(unit) ? unit : INDENT;
-});
+const editorIndentUnit = () =>
+  cmIndentUnit.compute(['doc'], (s) => {
+    const unit = fileIndentUnit(s);
+    return /^( +|\t+)$/.test(unit) ? unit : INDENT;
+  });
+/** Cada archivo tiene su `EditorState`, así que la unidad va en un compartimento. */
+export const indentCompartment = new Compartment();
+
+/** La sangría preferida cambió (M99): se recalcula la de un archivo sin bloques sangrados. */
+export function refreshIndentUnit() {
+  view.dispatch({ effects: indentCompartment.reconfigure(editorIndentUnit()) });
+}
 
 const guideMark = Decoration.mark({ class: 'cm-indent-guides' });
 
@@ -401,7 +409,7 @@ export function editorExtensions(): Extension[] {
     breakpointGutter,
     basicSetup,
     python(),
-    editorIndentUnit,
+    indentCompartment.of(editorIndentUnit()),
     syncMarks,
     reserved,
     runMarks,

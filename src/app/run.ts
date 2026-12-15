@@ -19,9 +19,8 @@ import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
 import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
 import { breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
 import { renderMemory } from './memory.js';
+import { onPrefsChange, prefs, setPrefs } from './prefstore.js';
 
-/** `localStorage`: el alumno prendió la entrada precargada. */
-const PRELOAD_KEY = 'hijitus-precargada';
 /**
  * Modo C (§3.2): en un hosting estático, pasa cuando el Service Worker todavía no controlaba la
  * página (la primera visita). Al recargar, la página queda aislada y corre en el Modo A.
@@ -117,17 +116,14 @@ export class Runner {
     this.turtleLayer = document.getElementById('lienzo-tortugas') as HTMLCanvasElement;
     // Vista de memoria estilo Python Tutor (§4.7, F3), alternable y recordada.
     const toggle = document.getElementById('mem-toggle') as HTMLButtonElement;
-    this.memoryView = localStorage.getItem('hijitus-memory-view') === '1';
+    this.memoryView = prefs().vistaMemoria;
     const label = () => {
       toggle.textContent = this.memoryView ? 'Ver lista' : 'Ver memoria';
       toggle.setAttribute('aria-pressed', String(this.memoryView));
     };
     label();
     toggle.addEventListener('click', () => {
-      this.memoryView = !this.memoryView;
-      localStorage.setItem('hijitus-memory-view', this.memoryView ? '1' : '0');
-      label();
-      if (this.lastVars) this.showVars(...this.lastVars);
+      setPrefs({ vistaMemoria: !this.memoryView });
     });
     this.inputRow = document.getElementById('console-input')!;
     this.inputField = this.inputRow.querySelector('input')!;
@@ -146,15 +142,25 @@ export class Runner {
     document.getElementById('console-clear')!.addEventListener('click', () => this.clearConsole());
     // Entrada precargada: en el Modo C es la única forma de dar entrada; en los demás, a pedido.
     this.preloadToggle = document.getElementById('preload-toggle') as HTMLButtonElement;
-    this.preloadOn = localStorage.getItem(PRELOAD_KEY) === '1';
+    this.preloadOn = prefs().entradaPrecargada;
     this.preloadToggle.addEventListener('click', () => {
       if (this.rt?.env === 'C') return;
-      this.preloadOn = !this.preloadOn;
-      localStorage.setItem(PRELOAD_KEY, this.preloadOn ? '1' : '0');
-      this.updatePreload();
+      setPrefs({ entradaPrecargada: !this.preloadOn });
       if (this.preloadOn) this.preload.focus();
     });
     this.updatePreload();
+    // Las dos se recuerdan como preferencias (M99): el botón y el diálogo cambian lo mismo.
+    onPrefsChange((p) => {
+      if (p.vistaMemoria !== this.memoryView) {
+        this.memoryView = p.vistaMemoria;
+        label();
+        if (this.lastVars) this.showVars(...this.lastVars);
+      }
+      if (p.entradaPrecargada !== this.preloadOn) {
+        this.preloadOn = p.entradaPrecargada;
+        this.updatePreload();
+      }
+    });
     this.state = 'loading';
     d.onState(this.state);
     void d.runtime.then((rt) => {
@@ -382,7 +388,9 @@ export class Runner {
     this.frozenText = this.frozenDoc.toString();
     this.frozenModel = structuredClone(model);
     this.starts = lineStarts(this.frozenText);
-    this.clearConsole();
+    // M99: con «Limpiar la consola al ejecutar» apagado, la salida anterior queda arriba de una raya.
+    if (prefs().limpiarConsola) this.clearConsole();
+    else if (this.out.childNodes.length) this.print(`──── ${mode === 'debug' ? 'depuración' : 'ejecución'} nueva ────\n`, 'note');
     this.setReplBuffer([]);
     this.vars.replaceChildren();
     this.lastVars = null;

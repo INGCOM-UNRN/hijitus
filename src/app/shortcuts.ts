@@ -62,6 +62,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     rows: [
       ['Ctrl+Alt+B', 'Pasar del texto al bloque de la línea, y del bloque a su línea'],
       ['Ctrl+`', 'Ir a la terminal'],
+      ['Ctrl+,', 'Preferencias'],
       ['Alt+Shift+Flechas', 'Con el foco en la pestaña de un panel, moverlo'],
     ],
   },

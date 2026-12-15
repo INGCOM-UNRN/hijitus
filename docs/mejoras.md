@@ -1321,7 +1321,8 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Hecho cuando:**
   - el tamaño se recuerda y el zoom del navegador sigue funcionando aparte;
   - el modo proyector pasa axe-core y vuelve a la disposición anterior al salir;
-  - lo prueban pantallas.e2e y a11y.e2e.
+  - lo prueban pantallas.e2e y a11y.e2e;
+  - el tamaño es una preferencia más del diálogo de M99 (`prefs.ts`), y se exporta con las demás.
 - **Estado:** pendiente
 
 #### M99 · Preferencias en un diálogo
@@ -1335,7 +1336,17 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - las claves viejas de `localStorage` se migran sin perder valores;
   - un archivo de preferencias inválido se rechaza sin tocar nada;
   - lo prueban unitarias y una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha, sin el tamaño, que no existe hasta M98 (queda en su ficha).
+  - `prefs.ts` (puro, `test/prefs.test.ts`), `prefstore.ts` y `prefsui.ts`. El diálogo está en
+    Ver › Preferencias… y se abre con Ctrl+,. La e2e es `test/e2e/prefs.e2e.test.ts`.
+  - El límite de tiempo aparece en el diálogo pero no se exporta: SPEC §5 lo hace por sesión
+    (`sessionStorage`).
+  - La sangría preferida rige en los archivos sin bloques sangrados.
+  - En el camino aparecieron dos bugs, que se corrigieron en commits `fix` aparte:
+    - CodeMirror sangraba con dos espacios aunque el archivo usara cuatro.
+    - `ask()` (`dialogs.ts`) tomaba el aviso de cierre atrasado de un diálogo anterior como el del
+      nuevo. Así, cerrar con Escape y volver a abrir dejaba el segundo diálogo sin efecto. La e2e lo
+      reproduce cerrando y abriendo en la misma tarea.
 
 #### M100 · Historial de mensajes de estado
 

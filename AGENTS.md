@@ -47,6 +47,7 @@ La interfaz (`src/app/`, M17) está repartida en módulos; `main.ts` solo cablea
   - `canvaskeys.ts`: los huecos y F12 en el lienzo.
   - `blockcmds.ts`: los menús de los bloques.
   - `theme.ts` y `dialogs.ts`.
+  - `prefs.ts` (puro), `prefstore.ts` (las preferencias vigentes, que cualquier módulo puede leer al cargar) y `prefsui.ts` (el diálogo).
   - `files.ts` y `tabs.ts`: proyectos, archivos, guardado, pestañas y explorador.
   - `ejecucion.ts`: el runtime, el `Runner` y los archivos externos.
   - `consignaui.ts`, `guias.ts` (con los enlaces), `entregaui.ts`, `probar.ts` y `menus.ts`.

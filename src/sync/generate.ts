@@ -363,7 +363,8 @@ export interface GenOptions {
  * Unidad de sangría que usa `src`: la diferencia entre la primera línea que
  * abre un bloque (termina en `:`) y la línea de código siguiente. Así lo que
  * se regenera en un archivo con sangría de 2 espacios o tabs no queda con 4
- * (y el parche sigue acotado a la sentencia, §2.2). Sin bloques, `INDENT`.
+ * (y el parche sigue acotado a la sentencia, §2.2). Sin bloques, la de
+ * `setDefaultIndent` (`INDENT` si no se cambió).
  */
 export function indentUnit(src: string): string {
   let prev: string | null = null;
@@ -377,7 +378,17 @@ export function indentUnit(src: string): string {
     }
     prev = code;
   }
-  return INDENT;
+  return defaultIndent;
+}
+
+let defaultIndent = INDENT;
+
+/**
+ * Sangría de un archivo que todavía no tiene bloques sangrados: la preferida
+ * del alumno (M99). Las pruebas no la cambian.
+ */
+export function setDefaultIndent(unit: string): void {
+  defaultIndent = unit;
 }
 
 /** Opciones de cada sentencia de un cuerpo, según su vecina siguiente. */
