@@ -6,14 +6,17 @@
  * (`/hijitus/`), como en GitHub Pages.
  */
 import { launchBrowser, BROWSER } from './browser.js';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import os from 'node:os';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Browser } from 'playwright-core';
 import { build } from 'vite';
 
-const DIST = path.resolve('dist');
+// En un directorio propio: con la base de GitHub Pages, este build pisaría el `dist/` que sirve
+// `uv run hijitus-serve` (en la raíz) y la página local dejaría de cargar.
+const DIST = mkdtempSync(path.join(os.tmpdir(), 'hijitus-static-'));
 const BASE = '/hijitus/';
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -36,7 +39,7 @@ beforeAll(async () => {
   const prevEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {
-    await build({ logLevel: 'silent', mode: 'production', base: BASE });
+    await build({ logLevel: 'silent', mode: 'production', base: BASE, build: { outDir: DIST, emptyOutDir: true } });
   } finally {
     process.env.NODE_ENV = prevEnv;
   }
@@ -64,6 +67,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   await new Promise((r) => server?.close(r));
+  rmSync(DIST, { recursive: true, force: true });
 });
 
 describe('hosting estático sin COOP/COEP', () => {
