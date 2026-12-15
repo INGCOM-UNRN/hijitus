@@ -758,7 +758,12 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - buscar «lista» muestra los bloques de datos de listas;
   - se maneja con el teclado (Enter agrega el primero al lienzo);
   - lo prueba una e2e, también en a11y.e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `src/app/paleta.ts`: el índice se arma una vez con un workspace sin dibujo, a partir de
+  la caja de herramientas, y busca por el texto del bloque, por `SEARCH_WORDS` (cómo se llama en
+  castellano: «lista», «mientras»), por la categoría y por el tooltip, en ese orden y sin tildes. El
+  campo va sobre el toolbox pero fuera de su árbol (si no, Blockly le pasa el foco a una categoría).
+  Enter agrega el primero, Escape limpia y ↓ pasa a los resultados. Pruebas: `test/paleta.test.ts`,
+  `bloques.e2e` y `a11y.e2e`.
 
 #### M62 · Categoría «Recientes»
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
@@ -766,7 +771,9 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Dónde:** `defs.ts` (toolbox dinámico), `main.ts`.
 - **Hecho cuando:** después de usar `py_while`, aparece primero en Recientes, también tras recargar
   (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. La categoría `custom: 'RECIENTES'` la arma `setupPalette`; cuenta como usado un bloque de la
+  paleta que se crea en el lienzo (soltado, buscado o pegado), no lo que crea la sincronización. Se
+  guardan los bloques (con sus preparados, M63), no solo los tipos, en `hijitus-recientes`.
 
 #### M63 · Bloques preparados en la paleta
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
@@ -774,7 +781,8 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   `x = int(input("…"))`, `if __name__ == "__main__":`.
 - **Dónde:** `defs.ts` (`toolbox`).
 - **Hecho cuando:** cada variante, soltada en el lienzo, produce exactamente el texto previsto (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `PRESETS` en `defs.ts`. El `if __name__ == "__main__":` ya estaba (el bloque `py_main`
+  con `main()` adentro). Prueba en `bloques.e2e`.
 
 #### M64 · Escribir una expresión en un hueco
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** —

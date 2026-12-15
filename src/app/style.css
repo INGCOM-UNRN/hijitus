@@ -1856,3 +1856,31 @@ body.dock-resizing-col * {
   color: var(--muted);
   font-style: italic;
 }
+
+/* Buscador de la paleta (M61): sobre el toolbox, en el lugar que le deja su padding-top. */
+.blocklyToolbox.con-buscador {
+  padding-top: 2.4rem;
+}
+.palette-search-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 75;
+  box-sizing: border-box;
+  padding: 0.3rem 0.4rem;
+}
+.palette-search {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.2rem 0.4rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.palette-search::placeholder {
+  color: var(--muted);
+}

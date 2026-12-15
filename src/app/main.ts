@@ -39,6 +39,7 @@ import { breakpointGutter, breakpointLines, changesBreakpoints, relocateBreakpoi
 import { duplicateStmt, indentForBlankLine, mixedIndent, moveStmt, normalizeIndent, reindentPaste, toggleDraft, toggleDraftLines, type Edit } from './textcmds.js';
 import { indentUnit } from '../sync/generate.js';
 import { keyParts, SHORTCUT_GROUPS } from './shortcuts.js';
+import { setupPalette } from './paleta.js';
 import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
@@ -713,6 +714,8 @@ const ws = Blockly.inject('blocks', {
   zoom: { controls: true, wheel: true, startScale: 0.8 },
   move: { scrollbars: true, drag: true, wheel: false },
 });
+// Buscador y categoría «Recientes» de la paleta (M61, M62).
+setupPalette({ ws, toolbox, applying: () => sync.aplicando });
 // Los paneles cambian de tamaño sin que cambie la ventana: Blockly se acomoda al suyo.
 new ResizeObserver(() => {
   if (byId('blocks').offsetWidth > 0) Blockly.svgResize(ws);
@@ -3611,7 +3614,7 @@ async function showDataHelp() {
     [
       'Qué se guarda',
       'Tus proyectos y sus archivos, el historial de versiones de cada archivo (hasta 50), la posición de los bloques, ' +
-        'tus pruebas, el avance en las guías y tus preferencias (tema, paneles, entrada precargada, límite de tiempo). ' +
+        'tus pruebas, el avance en las guías y tus preferencias (tema, paneles, entrada precargada, límite de tiempo, los últimos bloques que usaste). ' +
         'Si entregaste una guía, también el nombre y el legajo que escribiste.',
     ],
     [

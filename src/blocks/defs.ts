@@ -682,21 +682,56 @@ export function defineBlocks() {
   });
 }
 
+/** Una llamada `callee(…)` con `n` argumentos (los que se den, y huecos). */
+const callBlock = (callee: string, n: number, args: Record<string, unknown> = {}) => ({
+  type: 'py_call',
+  extraState: { n, kw: [] },
+  fields: { CALLEE: callee },
+  inputs: args,
+});
+
+/**
+ * Bloques preparados (M63): las formas más usadas, ya armadas, al principio
+ * de su categoría. Cada una produce exactamente el texto de su comentario.
+ */
+export const PRESETS = {
+  /** `for x in range(___):` */
+  forRange: { kind: 'block', type: 'py_for', extraState: { n: 1 }, fields: { T0: 'x' }, inputs: { ITER: { block: callBlock('range', 1) } } },
+  /** `print(___)` */
+  print: { kind: 'block', type: 'py_expr', inputs: { VALUE: { block: callBlock('print', 1) } } },
+  /** `x = int(input("Ingresá un número: "))` */
+  inputInt: {
+    kind: 'block',
+    type: 'py_assign',
+    extraState: { n: 1 },
+    inputs: {
+      T0: { block: { type: 'py_name', fields: { NAME: 'x' } } },
+      VALUE: {
+        block: callBlock('int', 1, {
+          A0: { block: callBlock('input', 1, { A0: { block: { type: 'py_string', fields: { RAW: '"Ingresá un número: "' } } } }) },
+        }),
+      },
+    },
+  },
+} as const;
+
 /** Caja de herramientas: un bloque de cada tipo, en categorías. */
 export const toolbox = {
   kind: 'categoryToolbox',
   contents: [
+    // Los últimos bloques usados (M62): la arma src/app/paleta.ts.
+    { kind: 'category', name: 'Recientes', colour: HUE.comment, custom: 'RECIENTES' },
     {
       kind: 'category',
       name: 'Control',
       colour: String(HUE.control),
-      contents: ['py_if', 'py_while', 'py_for', 'py_try', 'py_break', 'py_continue', 'py_pass'].map((type) => ({ kind: 'block', type })),
+      contents: [PRESETS.forRange, ...['py_if', 'py_while', 'py_for', 'py_try', 'py_break', 'py_continue', 'py_pass'].map((type) => ({ kind: 'block', type }))],
     },
     {
       kind: 'category',
       name: 'Variables',
       colour: String(HUE.vars),
-      contents: ['py_assign', 'py_aug_assign', 'py_name'].map((type) => ({ kind: 'block', type })),
+      contents: [PRESETS.inputInt, ...['py_assign', 'py_aug_assign', 'py_name'].map((type) => ({ kind: 'block', type }))],
     },
     {
       kind: 'category',
@@ -717,6 +752,7 @@ export const toolbox = {
       name: 'Funciones',
       colour: String(HUE.fn),
       contents: [
+        PRESETS.print,
         { kind: 'block', type: 'py_expr', inputs: { VALUE: { block: { type: 'py_call' } } } },
         { kind: 'block', type: 'py_call' },
         { kind: 'block', type: 'py_def' },

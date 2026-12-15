@@ -8,6 +8,9 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **bloques**: un buscador arriba de la paleta («lista», «mientras», «append»…); Enter agrega el primer bloque
+- **bloques**: la categoría «Recientes» con los últimos ocho bloques usados
+- **bloques**: bloques preparados en la paleta: `for x in range(___)`, `print(___)` y `x = int(input("…"))`
 - **ui**: pantallas chicas: la barra de herramientas pasa a solo íconos cuando no entra con las etiquetas y fluye en varias filas; la barra de menús, los menús y el pie no se salen de la pantalla; botones de 40 px en pantallas táctiles
 - **bloques**: en tablets, mantener apretado un bloque abre su menú sin seleccionar texto, y el doble toque en los botones ya no agranda la página
 - **bloques**: el lienzo se usa con el teclado en español: Ctrl+Alt+B pasa del texto al bloque de la línea y de vuelta, los lectores de pantalla leen los bloques en español y Ayuda › Atajos de teclado lista los del lienzo

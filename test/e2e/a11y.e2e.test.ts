@@ -75,6 +75,25 @@ describe('accesibilidad', () => {
     }
   });
 
+  it('el buscador de la paleta: nombre accesible, contraste AA y las flechas llevan a los resultados (M61)', async () => {
+    const field = page.locator('#palette-search');
+    expect(await field.getAttribute('aria-label')).toMatch(/Buscar bloques/);
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await field.fill('');
+      await page.waitForTimeout(200);
+      expect(await contrastViolations(), `${t}, vacío`).toEqual([]);
+      await field.fill('lista');
+      await page.waitForTimeout(200);
+      expect(await contrastViolations(), `${t}, con texto`).toEqual([]);
+    }
+    await field.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(() => !!document.activeElement?.closest('.blocklyFlyout'));
+    await page.keyboard.press('Escape');
+    await field.fill('');
+  });
+
   it('el tema elegido se recuerda al recargar', async () => {
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');

@@ -1,0 +1,164 @@
+/**
+ * Calidad de vida del editor de bloques (M61–M70): paleta, ediciones
+ * estructurales desde el lienzo, esquema y navegación.
+ */
+import { BROWSER, launchBrowser } from './browser.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Browser, type Page } from 'playwright-core';
+import { createServer, type ViteDevServer } from 'vite';
+
+let server: ViteDevServer;
+let browser: Browser;
+let page: Page;
+const errors: string[] = [];
+
+const text = () => page.evaluate(() => (window as any).__hijitus.view.state.doc.toString() as string);
+const textIs = (want: string) =>
+  page.waitForFunction((w) => (window as any).__hijitus.view.state.doc.toString() === w, want, { timeout: 5000 }).catch(async () => {
+    expect(await text()).toBe(want);
+  });
+
+/** Carga `src`, espera los bloques y deja el cursor en `at` (la primera aparición). */
+async function load(src: string, at: string) {
+  await page.evaluate(
+    ([s, a]) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: s } });
+      v.focus();
+      v.dispatch({ selection: { anchor: s!.indexOf(a!) } });
+    },
+    [src, at],
+  );
+  await synced();
+}
+
+/** Texto y bloques al día: el modelo del lienzo es el del texto. */
+async function synced() {
+  await page.waitForFunction(() => {
+    const h = (window as any).__hijitus;
+    const st = h.syncState();
+    return st.texto === 'al-dia' && st.bloques === 'al-dia' && !st.reparseo && document.getElementById('status')!.textContent!.startsWith('Sincronizado');
+  });
+  await page.waitForTimeout(400);
+  await page.waitForFunction(() => (window as any).__hijitus.syncState().texto === 'al-dia');
+  const snap = await page.evaluate(() => (window as any).__hijitus.snapshot());
+  expect(snap.blocks).toBe(snap.text);
+}
+
+const blockOf = (type: string, nth = 0) =>
+  page.evaluate(
+    ([t, n]) => {
+      const b = (window as any).__hijitus.ws.getAllBlocks(true).filter((x: any) => x.type === t)[n as number];
+      return b ? { id: b.id as string, enabled: b.isEnabled() as boolean } : null;
+    },
+    [type, nth] as const,
+  );
+const undoDepth = () => page.evaluate(() => (window as any).__hijitus.history.depth()[0] as number);
+
+beforeAll(async () => {
+  server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
+  await server.listen();
+  browser = await launchBrowser();
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(server.resolvedUrls!.local[0]!);
+  await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'));
+}, 120_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+
+/** Elige un ítem de un menú de la barra. */
+async function menu(top: string, item: string) {
+  await page.locator('#menubar [role="menuitem"]', { hasText: new RegExp(`^${top}$`) }).click();
+  await page.locator('[role="menu"]:visible [role="menuitem"]', { hasText: item }).first().click();
+}
+
+/** Copia al lienzo el bloque `index` del flyout de la categoría `category` (como soltarlo). */
+const dropFromCategory = (category: number, index: number) =>
+  page.evaluate(
+    ([c, i]) => {
+      const { ws, Blockly } = (window as any).__hijitus;
+      const tb = ws.getToolbox();
+      tb.selectItemByPosition(c);
+      const src = tb.getFlyout().getWorkspace().getTopBlocks(true)[i];
+      const state = Blockly.serialization.blocks.save(src, { addCoordinates: false });
+      tb.clearSelection();
+      Blockly.serialization.blocks.append(state, ws);
+    },
+    [category, index] as const,
+  );
+
+/** Posición de cada categoría en la caja de herramientas. */
+const CAT = { recientes: 0, control: 1, variables: 2, funciones: 5 } as const;
+
+/** Los tipos de los bloques de arriba del flyout a la vista. */
+const flyoutTypes = () =>
+  page.evaluate(() =>
+    ((window as any).__hijitus.ws.getToolbox().getFlyout().getWorkspace().getTopBlocks(true) as any[]).map((b) => b.type as string),
+  );
+
+describe('paleta', () => {
+  it('buscar «lista» muestra los bloques de listas, y Enter agrega el primero (M61)', async () => {
+    await load('', '');
+    const field = page.locator('#palette-search');
+    await field.fill('lista');
+    await page.waitForFunction(() => (window as any).__hijitus.ws.getToolbox().getFlyout().isVisible());
+    const types = await flyoutTypes();
+    for (const t of ['py_list', 'py_listcomp', 'py_subscript', 'py_slice', 'py_method']) expect(types).toContain(t);
+    expect(types).not.toContain('py_while');
+    // Sin tildes ni mayúsculas, y con Enter el primero va al lienzo.
+    await field.fill('');
+    await field.pressSequentially('MIENTRAS');
+    expect((await flyoutTypes())[0]).toBe('py_while');
+    await field.press('Enter');
+    await textIs('while ___:\n    ...\n');
+    await synced();
+    expect(await field.inputValue()).toBe('');
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.getToolbox().getFlyout().isVisible())).toBe(false);
+    // Lo que no coincide con nada lo dice.
+    await field.fill('zzz');
+    expect(await flyoutTypes()).toEqual([]);
+    await field.press('Escape');
+    expect(await field.inputValue()).toBe('');
+    expect(errors).toEqual([]);
+  });
+
+
+  it('los bloques preparados dan exactamente su texto (M63)', async () => {
+    for (const [cat, want] of [
+      [CAT.control, 'for x in range(___):\n    ...\n'],
+      [CAT.variables, 'x = int(input("Ingresá un número: "))\n'],
+      [CAT.funciones, 'print(___)\n'],
+    ] as const) {
+      await load('', '');
+      await dropFromCategory(cat, 0);
+      await textIs(want);
+      await synced();
+    }
+  });
+
+  it('el último bloque usado aparece primero en Recientes, también al recargar (M62)', async () => {
+    await load('', '');
+    await dropFromCategory(CAT.control, 2);
+    await textIs('while ___:\n    ...\n');
+    await synced();
+    const recent = async () => {
+      await page.evaluate((c) => (window as any).__hijitus.ws.getToolbox().selectItemByPosition(c), CAT.recientes);
+      const t = await flyoutTypes();
+      await page.evaluate(() => (window as any).__hijitus.ws.getToolbox().clearSelection());
+      return t;
+    };
+    expect((await recent())[0]).toBe('py_while');
+    // Lo que crea la sincronización (escribir en el texto) no cuenta.
+    await load('if ___:\n    ...\n', '');
+    expect((await recent())[0]).toBe('py_while');
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'));
+    expect((await recent())[0]).toBe('py_while');
+    expect(errors).toEqual([]);
+  });
+});
