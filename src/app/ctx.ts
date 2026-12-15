@@ -1,0 +1,39 @@
+/**
+ * Lo que comparten los módulos de la interfaz (M17): la vista del texto, el
+ * lienzo, la sincronización y los paneles. `main.ts` los crea y los pone acá
+ * con `provide`; los módulos los importan como enlaces vivos (`import { view }`)
+ * y los usan recién cuando corre su código, nunca al cargarse.
+ */
+import type * as Blockly from 'blockly/core';
+import type { EditorView } from '@codemirror/view';
+import type { StatusPart, SyncController } from './sync/controller.js';
+import type { Dock } from './dock.js';
+
+export let view: EditorView;
+export let ws: Blockly.WorkspaceSvg;
+export let ctl: SyncController;
+export let dock: Dock;
+
+/** Registra las piezas compartidas a medida que `main.ts` las crea. */
+export function provide(c: { view?: EditorView; ws?: Blockly.WorkspaceSvg; ctl?: SyncController; dock?: Dock }) {
+  if (c.view) view = c.view;
+  if (c.ws) ws = c.ws;
+  if (c.ctl) ctl = c.ctl;
+  if (c.dock) dock = c.dock;
+}
+
+export const byId = (id: string) => document.getElementById(id)!;
+
+export type { StatusPart };
+
+/** La barra de estado: cada parte en su `<span>` (nunca HTML). */
+export function status(parts: StatusPart[]) {
+  byId('status').replaceChildren(
+    ...parts.map((p) => {
+      const s = document.createElement('span');
+      s.textContent = p.text;
+      if (p.cls) s.className = p.cls;
+      return s;
+    }),
+  );
+}

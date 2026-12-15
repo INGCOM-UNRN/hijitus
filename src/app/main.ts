@@ -15,7 +15,7 @@ import { MSG_ES } from '../blocks/msg-es.js';
 import { EditorView, basicSetup } from 'codemirror';
 import { python } from './pylang';
 import { HOLE, hasReserved, holesIn, RESERVED_MESSAGE, reservedHoles } from './reserved';
-import { Annotation, Compartment, EditorState, Prec, StateEffect, StateField, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Prec, StateEffect, type ChangeSet, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { foldable, foldedRanges, foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
@@ -23,17 +23,25 @@ import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
 
-import { defineBlocks, onShapeChange, setBreakpointServices, setNameServices, setStmtServices, toolbox, type MenuItem } from '../blocks/defs.js';
-import { MANUALLY_DISABLED, moduleRuns, setInteriorFn, stackBody, type BState, type RunKind } from '../blocks/convert.js';
-import { IncrementalRenderer } from '../blocks/render.js';
-import type { Module, Range, Stmt } from '../sync/model.js';
+import {
+  defineBlocks,
+  onShapeChange,
+  setBreakpointServices,
+  setNameServices,
+  setStmtServices,
+  toolbox,
+  type MenuItem,
+} from '../blocks/defs.js';
+import { setInteriorFn } from '../blocks/convert.js';
+import type { Module, Stmt } from '../sync/model.js';
 import { allStmts, childBodies } from '../sync/model.js';
 import { PyParser } from '../sync/parser.js';
-import { attachRanges, indexParsed, minimalChange, printModule, stringInteriorLines, type Parsed } from '../sync/print.js';
-import { reconcile, stmtKey } from '../sync/reconcile.js';
+import { minimalChange, stringInteriorLines } from '../sync/print.js';
 import { requestPersistence, storageStatus, Storage } from './storage.js';
 import { eraseAll } from './datos.js';
-import { SyncState, type TextoResultado } from './sync/state.js';
+import { fromBlocks, LIVE_SYNC_MAX_LINES, stmtIdOf, SyncController, syncMarks } from './sync/controller.js';
+import { provide, status } from './ctx.js';
+import { ask, askConfirm, askText, el, helpDialog, showDialog, showHelp, showShortcuts } from './dialogs.js';
 import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, relocateBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import {
@@ -54,7 +62,6 @@ import {
   type Wrapper,
 } from './textcmds.js';
 import { indentUnit } from '../sync/generate.js';
-import { keyParts, SHORTCUT_GROUPS } from './shortcuts.js';
 import { setupPalette } from './paleta.js';
 import { parseHoleExpr } from './hueco.js';
 import { Outline, outlineOf } from './outline.js';
@@ -91,7 +98,17 @@ import { PruebasEditor } from './pruebasui.js';
 /** La versión de este build (vite.config.ts): SemVer, con `+<commit>` si no es la publicada. */
 const VERSION = __HIJITUS_VERSION__;
 import { sha256 } from './sha.js';
-import { armarEntrega, avisos, errorAlumno, limpio, nombreZip, resumen, type Alumno, type DatosEntrega, type EjercicioEntrega } from './entrega.js';
+import {
+  armarEntrega,
+  avisos,
+  errorAlumno,
+  limpio,
+  nombreZip,
+  resumen,
+  type Alumno,
+  type DatosEntrega,
+  type EjercicioEntrega,
+} from './entrega.js';
 import {
   activeFile,
   addFile,
@@ -125,8 +142,7 @@ import {
 import { makeZip } from './zip.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
-import { analyzeScopes, bindingScope, MODULE_SCOPE, renameInScope, treeBindings, visibleNames, type ScopeInfo } from '../sync/scope.js';
-import { StmtCache, toBlocks } from '../sync/toBlocks.js';
+import { MODULE_SCOPE, visibleNames } from '../sync/scope.js';
 import { extractFunction } from '../sync/refactor.js';
 import { Dock } from './dock.js';
 import { group, split } from './docklayout.js';
@@ -161,14 +177,6 @@ const dock = new Dock(
   'hijitus-paneles',
 );
 
-const DEBOUNCE_MS = 300;
-/**
- * La sincronización en vivo está diseñada para hasta 1000 líneas (§6.2); por
- * encima, los bloques no se actualizan mientras se escribe y se ofrece
- * sincronizar a mano.
- */
-const LIVE_SYNC_MAX_LINES = 1000;
-const ERROR_WINDOW_MS = 600;
 /** Guardado automático tras 2 s sin cambios (SPEC §6.2). */
 const AUTOSAVE_MS = 2000;
 /** Proyecto abierto la última vez (localStorage: la UI lo lee antes de abrir IndexedDB). */
@@ -226,70 +234,9 @@ let switchToken = 0;
 const tabsEl = document.getElementById('file-tabs')!;
 const editorPanel = document.getElementById('editor-panel')!;
 
-const fromBlocks = Annotation.define<boolean>();
-/** ¿Hay marcas de error o divergencia en el editor? (para no redespacharlas vacías) */
-let marksShown = false;
-let parser: PyParser;
-let model: Module = { body: [] };
-let parsed: Parsed = new Map();
-let idSeq = 0;
-const newId = () => `s${(++idSeq).toString(36)}`;
-/** Memo de la conversión por sentencia: las que no cambiaron no se reconvierten (§6.1). */
-const stmtCache = new StmtCache();
-/** Sub-parser para el código de los borradores (SPEC §2.5). */
-const snippet = (code: string) => parser.parse(code);
-/** Lo que asigna un bloque opaco, según su árbol de Tree-sitter (SPEC §1.3). */
-const opaqueBindings = (s: Stmt & { kind: 'opaque' }) => {
-  const tree = parser.parse(s.lines.join('\n'));
-  try {
-    return treeBindings(tree.rootNode);
-  } finally {
-    tree.delete(); // los árboles viven en la memoria del WASM
-  }
-};
-let scopes: ScopeInfo = analyzeScopes({ body: [] });
-/** Estado de la sincronización (M18, `sync/state.ts`): en desarrollo, una transición inválida es una excepción. */
-const sync = new SyncState(import.meta.env.DEV);
-let lastEditAt = 0;
-/** La próxima sincronización texto → bloques viene de una edición del alumno: lo que cambió destella (M06). */
-let flashPending = false;
-let textTimer: ReturnType<typeof setTimeout> | undefined;
-let blocksTimer: ReturnType<typeof setTimeout> | undefined;
-
-const statusEl = document.getElementById('status')!;
-function status(parts: { text: string; cls?: string }[]) {
-  statusEl.replaceChildren(
-    ...parts.map((p) => {
-      const s = document.createElement('span');
-      s.textContent = p.text;
-      if (p.cls) s.className = p.cls;
-      return s;
-    }),
-  );
-}
 
 // ------------------------------------------------------------------ CodeMirror
 
-const setMarks = StateEffect.define<{ errors: Range[]; divergences: Range[] }>();
-const marks = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(deco, tr) {
-    deco = deco.map(tr.changes);
-    for (const e of tr.effects) {
-      if (!e.is(setMarks)) continue;
-      const len = tr.state.doc.length;
-      const mk = (r: Range, cls: string) =>
-        Decoration.mark({ class: cls }).range(Math.min(r.from, len), Math.min(Math.max(r.to, r.from + 1), len));
-      const all = [
-        ...e.value.errors.map((r) => mk(r, 'cm-sync-error')),
-        ...e.value.divergences.map((r) => mk(r, 'cm-divergence')),
-      ].filter((r) => r.from < r.to);
-      deco = Decoration.set(all, true);
-    }
-    return deco;
-  },
-  provide: (f) => EditorView.decorations.from(f),
-});
 
 /** `___` escrito a mano: aviso de identificador reservado (§2.5). */
 const reserved = reservedHoles((tr) => tr.annotation(fromBlocks) === true);
@@ -304,20 +251,7 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.docChanged) scheduleSave();
   if (u.docChanged) onDocChange?.(u.changes);
   if (u.transactions.length) onHistoryChange?.();
-  if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) {
-    lastEditAt = performance.now();
-    flashPending = true;
-    clearTimeout(textTimer);
-    const big = u.state.doc.lines > LIVE_SYNC_MAX_LINES;
-    sync.textoEditado(big);
-    if (big) {
-      // Programa grande: los bloques quedan desactualizados hasta sincronizar a mano.
-      textTimer = undefined;
-      showStale(true);
-    } else {
-      textTimer = setTimeout(syncTextToBlocks, DEBOUNCE_MS);
-    }
-  }
+  if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) ctl.onTextChange(u);
   if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
   if (u.transactions.some((tr) => !tr.annotation(foldFromBlocks) && tr.effects.some((e) => e.is(foldEffect) || e.is(unfoldEffect))))
     applyFoldsToBlocks();
@@ -339,12 +273,6 @@ const editorTheme = new Compartment();
 
 // ------------------------------------------------------------------ comandos por sentencia (M51–M54, M60)
 
-/** El modelo, si sus rangos valen para el texto actual (sin errores de sintaxis). */
-function modelForText(): Module | null {
-  if (!parser) return null;
-  const m = currentModel();
-  return sync.texto === 'al-dia' ? m : null;
-}
 
 /** Aplica un comando de `textcmds.ts` en un solo paso de deshacer, con los breakpoints detrás de sus líneas. */
 function applyTextEdit(e: Edit, userEvent: string) {
@@ -357,7 +285,7 @@ function applyTextEdit(e: Edit, userEvent: string) {
 function draftCommand(): boolean {
   const { from, to } = view.state.selection.main;
   const text = view.state.doc.toString();
-  const m = modelForText();
+  const m = ctl.modelForText();
   applyTextEdit((m && toggleDraft(text, m, from, to)) ?? toggleDraftLines(text, from, to), 'input.draft');
   return true;
 }
@@ -368,7 +296,7 @@ const stmtCommand =
   (v: EditorView): boolean => {
     const sel = v.state.selection.main;
     if (!sel.empty || v.state.selection.ranges.length > 1) return false;
-    const m = modelForText();
+    const m = ctl.modelForText();
     const e = m && f(v.state.doc.toString(), m, sel.head);
     if (!e) return false;
     if (e.changes.length) applyTextEdit(e, userEvent);
@@ -498,8 +426,8 @@ indentWarnButton.addEventListener('click', convertIndent);
 
 /** Contexto de nombres del texto, si el modelo está al día (`force`: sincroniza antes, para un comando). */
 function nameContext(force: boolean): NameContext | null {
-  if (force ? !modelForText() : sync.texto !== 'al-dia' || sync.textoAtrasado || sync.reparseoPendiente) return null;
-  return { text: view.state.doc.toString(), tree: syntaxTree(view.state), stmts: allStmts(model.body), info: scopes };
+  if (force ? !ctl.modelForText() : ctl.sync.texto !== 'al-dia' || ctl.sync.textoAtrasado || ctl.sync.reparseoPendiente) return null;
+  return { text: view.state.doc.toString(), tree: syntaxTree(view.state), stmts: allStmts(ctl.model.body), info: ctl.scopes };
 }
 
 function warnStatus(text: string) {
@@ -682,7 +610,7 @@ function editorExtensions(): Extension[] {
     breakpointGutter,
     basicSetup,
     python(),
-    marks,
+    syncMarks,
     reserved,
     runMarks,
     syncFromEditor,
@@ -735,7 +663,7 @@ const ws = Blockly.inject('blocks', {
   move: { scrollbars: true, drag: true, wheel: false },
 });
 // Buscador y categoría «Recientes» de la paleta (M61, M62).
-setupPalette({ ws, toolbox, applying: () => sync.aplicando });
+setupPalette({ ws, toolbox, applying: () => ctl.sync.aplicando });
 // Los paneles cambian de tamaño sin que cambie la ventana: Blockly se acomoda al suyo.
 new ResizeObserver(() => {
   if (byId('blocks').offsetWidth > 0) Blockly.svgResize(ws);
@@ -761,6 +689,35 @@ new ResizeObserver(() => {
   }
 }
 
+
+/** La sincronización texto ⇄ bloques (M17, `sync/controller.ts`). */
+const ctl = new SyncController(
+  view,
+  ws,
+  {
+    status,
+    dim: (on) => byId('blocks').classList.toggle('sync-error', on),
+    stale(on) {
+      manualSync.hidden = !on;
+      if (on)
+        status([{ text: `El programa tiene más de ${LIVE_SYNC_MAX_LINES} líneas: los bloques no se actualizan mientras escribís.`, cls: 'warn' }]);
+    },
+    report,
+    decorate: () => refreshBreakpointMarks(),
+    afterRender() {
+      // Lo que el redibujo recreó vuelve a estar colapsado si su sentencia sigue plegada.
+      if (collapsedIds.size || foldedRanges(view.state).size) applyFoldsToBlocks(true);
+    },
+    flash,
+    afterTextSync() {
+      refreshIndentWarn();
+      queueMicrotask(() => view.dispatch({ effects: refreshNames.of(null) }));
+    },
+    layoutChanged: () => scheduleLayoutSave(),
+  },
+  import.meta.env.DEV,
+);
+provide({ view, ws, ctl, dock });
 /**
  * Bloque marcado desde el texto. Es solo el efecto visual de selección: en
  * Blockly 13, `common.setSelected` además enfoca el bloque, y eso le sacaba
@@ -769,7 +726,7 @@ new ResizeObserver(() => {
 let textMarked: Blockly.BlockSvg | null = null;
 
 ws.addChangeListener((e: Blockly.Events.Abstract) => {
-  if (sync.aplicando) return;
+  if (ctl.applying) return;
   if (e.type === Blockly.Events.BLOCK_MOVE) scheduleLayoutSave();
   if (e.type === Blockly.Events.BLOCK_CHANGE && (e as Blockly.Events.BlockChange).element === 'collapsed') {
     // Colapsar no cambia el código: no hay nada que sincronizar hacia el texto, salvo el plegado.
@@ -785,158 +742,22 @@ ws.addChangeListener((e: Blockly.Events.Abstract) => {
     return;
   }
   if (e.isUiEvent) return;
-  if (sync.bloques === 'al-dia') firstEventAt = performance.now();
-  markDirty(e);
-  scheduleBlocksToText();
+  ctl.onBlocksChange(e);
 });
-/** Cuándo llegó el primer evento del lote (para el perfil). */
-let firstEventAt = 0;
-onShapeChange((b) => {
-  if (sync.aplicando) return;
-  markTopDirty(b);
-  scheduleBlocksToText();
-});
-
-/*
- * Pilas tocadas desde la última sincronización: `sync.pilas`. Un cambio de
- * campo ensucia solo su pila; crear, borrar o mover bloques ensucia todo
- * (§6.1: bloques → texto no re-serializa ni compara las pilas intactas).
- */
-/** Sentencias de cada pila (por ID de su primer bloque), de la última lectura. */
-const stackCache = new Map<string, Stmt[]>();
-
-function markTopDirty(b: Blockly.Block | null) {
-  sync.pilas.marcar(b?.getRootBlock()?.id ?? null);
-}
-
-function markDirty(e: Blockly.Events.Abstract) {
-  if (e.type === Blockly.Events.BLOCK_CHANGE) markTopDirty(ws.getBlockById((e as Blockly.Events.BlockChange).blockId ?? ''));
-  else sync.pilas.todas();
-}
-
-/**
- * Blockly entrega sus eventos en lote; la sincronización corre en una
- * microtarea al terminar el lote, antes del próximo cuadro (un setTimeout
- * esperaría a que se dibuje, caro con la CPU lenta). Arrastrando, se reintenta
- * con un temporizador.
- */
-function scheduleBlocksToText() {
-  if (sync.bloquesCambiaron()) queueMicrotask(() => syncBlocksToText());
-}
+onShapeChange((b) => ctl.onShapeChange(b));
 
 // ------------------------------------------------------------------ texto → bloques
 
 const manualSync = document.getElementById('manual-sync') as HTMLButtonElement;
-/** El aviso de «programa grande» está a la vista (UI; el estado es `sync.texto === 'grande'`). */
-let staleShown = false;
 
-function showStale(on: boolean) {
-  staleShown = on;
-  manualSync.hidden = !on;
-  document.getElementById('blocks')!.classList.toggle('sync-error', on);
-  ws.setIsReadOnly(on);
-  if (on) {
-    status([
-      {
-        text: `El programa tiene más de ${LIVE_SYNC_MAX_LINES} líneas: los bloques no se actualizan mientras escribís.`,
-        cls: 'warn',
-      },
-    ]);
-  }
-}
+manualSync.addEventListener('click', () => ctl.syncNow());
 
-manualSync.addEventListener('click', () => {
-  lastEditAt = 0;
-  syncTextToBlocks();
-});
-
-// ------------------------------------------------------------------ perfil de la sincronización
-
-/** Duración de cada fase de la última sincronización (para el benchmark de §6.1). */
-const profile: { text: Record<string, number>; blocks: Record<string, number> } = { text: {}, blocks: {} };
-function lap<T>(where: Record<string, number>, name: string, f: () => T): T {
-  const t0 = performance.now();
-  try {
-    return f();
-  } finally {
-    where[name] = (where[name] ?? 0) + performance.now() - t0;
-  }
-}
-
-function syncTextToBlocks() {
-  flushReparse();
-  textTimer = undefined;
-  if (staleShown) showStale(false);
-  sync.textoEmpieza();
-  let r: TextoResultado = 'al-dia';
-  try {
-    r = textToBlocks();
-  } finally {
-    sync.textoTermina(r);
-  }
-  refreshIndentWarn();
-  queueMicrotask(() => view.dispatch({ effects: refreshNames.of(null) }));
-}
-
-/** Una sincronización texto → bloques; devuelve cómo terminó. */
-function textToBlocks(): TextoResultado {
-  const text = view.state.doc.toString();
-  const t0 = performance.now();
-  const P: Record<string, number> = (profile.text = {});
-  // Parseo incremental: reutiliza el árbol anterior (§2.1).
-  const tree = lap(P, 'parse', () => parser.parseIncremental(text));
-  const r = lap(P, 'B', () => toBlocks(tree, text, newId, snippet, stmtCache));
-  if (r.errors.length) {
-    const wait = ERROR_WINDOW_MS - (performance.now() - lastEditAt);
-    if (wait > 0) {
-      textTimer = setTimeout(syncTextToBlocks, wait);
-      return 'espera';
-    }
-    // Error persistente: se conserva el árbol previo, atenuado y de solo lectura.
-    document.getElementById('blocks')!.classList.add('sync-error');
-    ws.setIsReadOnly(true);
-    view.dispatch({ effects: setMarks.of({ errors: r.errors, divergences: [] }) });
-    marksShown = true;
-    const first = r.errors[0]!;
-    const line = view.state.doc.lineAt(Math.min(first.from, view.state.doc.length)).number;
-    const why = r.issues.find((i) => i.range.from === first.from)?.message;
-    status([
-      {
-        text: `Error de sintaxis en la línea ${line}${why ? `: ${why}` : ''} Los bloques quedan en solo lectura hasta corregirlo.`,
-        cls: 'error',
-      },
-    ]);
-    return 'error';
-  }
-  document.getElementById('blocks')!.classList.remove('sync-error');
-  ws.setIsReadOnly(false);
-  lap(P, 'reconcile', () => reconcile(model, r.module));
-  model = r.module;
-  parsed = lap(P, 'indexParsed', () => indexParsed(model));
-  scopes = lap(P, 'scopes', () => analyzeScopes(model, opaqueBindings));
-  lap(P, 'render', () => render());
-  // Lo que el redibujo recreó vuelve a estar colapsado si su sentencia sigue plegada.
-  if (collapsedIds.size || foldedRanges(view.state).size) applyFoldsToBlocks(true);
-  if (flashPending) {
-    flashPending = false;
-    // Si no se reutilizó nada, es un programa nuevo (un enlace, otro archivo): no destella todo.
-    if (renderer.lastStats().reused > 0) flash(renderer.lastTouched());
-  }
-  // Las marcas de error/divergencia solo se despachan si hay algo que cambiar.
-  if (r.divergences.length || marksShown) {
-    lap(P, 'marks', () => view.dispatch({ effects: setMarks.of({ errors: [], divergences: r.divergences }) }));
-  }
-  marksShown = r.divergences.length > 0;
-  report(performance.now() - t0, r.divergences.length);
-  scheduleLayoutSave();
-  return 'al-dia';
-}
 
 // ------------------------------------------------------------------ esquema (M68)
 
 /** Del esquema al texto: el cursor va a la cabecera; la selección cruzada lleva al bloque (y M70 lo muestra). */
 function goToStmt(id: string) {
-  const f = findStmt(currentModel(), id);
+  const f = findStmt(ctl.currentModel(), id);
   if (!f?.stmt.range) return;
   const at = f.stmt.range.from;
   view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
@@ -945,9 +766,9 @@ function goToStmt(id: string) {
 const outline = new Outline(byId('esquema'), goToStmt);
 
 function report(ms: number, divergences: number) {
-  outline.update(outlineOf(model));
-  const n = allStmts(model.body).length;
-  const r = renderer.lastStats();
+  outline.update(outlineOf(ctl.model));
+  const n = allStmts(ctl.model.body).length;
+  const r = ctl.renderer.lastStats();
   const parts: { text: string; cls?: string }[] = [
     { text: `Sincronizado · ${n} sentencias · ${ms.toFixed(1)} ms (redibujo: ${r.created} nuevos, ${r.patched} actualizados, ${r.reused} reutilizados)` },
   ];
@@ -961,11 +782,6 @@ function report(ms: number, divergences: number) {
   status(parts);
 }
 
-/** Posición guardada de cada pila, por ID de su primer bloque (SPEC §2.6). */
-const positions = new Map<string, { x: number; y: number }>();
-
-const renderer = new IncrementalRenderer(ws);
-
 /** Bloque con el foco del teclado en el lienzo (no el marcado desde el texto), o null. */
 function focusedBlockId(): string | null {
   if (!byId('blocks').contains(document.activeElement)) return null;
@@ -973,211 +789,7 @@ function focusedBlockId(): string | null {
   return n instanceof Blockly.BlockSvg ? n.id : null;
 }
 
-function render() {
-  // Los bloques se redibujan desde el texto: el caché de pilas ya no vale.
-  sync.pilas.todas();
-  stackCache.clear();
-  for (const b of ws.getTopBlocks(false)) positions.set(b.id, b.getRelativeToSurfaceXY());
-  withoutSync(() => {
-    const P = profile.text;
-    const stacks = lap(P, 'render.blocks', () => renderer.render(model, view.state.doc.toString()));
-    lap(P, 'render.layout', () =>
-      layout(
-        stacks.map((s) => s.kind),
-        stacks.map((s) => s.block),
-      ),
-    );
-    lap(P, 'render.warnings', () => applyWarnings());
-    lap(P, 'render.breakpoints', () => refreshBreakpointMarks());
-  });
-  scheduleCacheWarmup();
-}
 
-/**
- * Después de un redibujo, el caché de pilas queda vacío y la próxima edición
- * en los bloques serializaría todo el lienzo. Se recarga en un momento ocioso
- * (si antes llega una edición, simplemente toma el camino lento).
- */
-let warmupHandle: number | undefined;
-function scheduleCacheWarmup() {
-  const idle = (window as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  const run = () => {
-    warmupHandle = undefined;
-    if (sync.pilas.todasSucias && !ws.isDragging()) workspaceModel();
-  };
-  if (warmupHandle !== undefined) return;
-  warmupHandle = idle ? idle(run, { timeout: 1000 }) : window.setTimeout(run, 200);
-}
-
-/**
- * Las pilas se ordenan en el texto por su posición vertical. Se respetan las
- * posiciones guardadas si siguen ese orden; si no, layout automático:
- * funciones a la izquierda, código de módulo a la derecha, en orden de texto.
- */
-function layout(kinds: RunKind[], blocks: Blockly.BlockSvg[]) {
-  const saved = blocks.map((b) => positions.get(b.id));
-  const ordered = saved.every((p, i) => p && (i === 0 || p.y > saved[i - 1]!.y));
-  if (ordered) {
-    // Solo se mueve lo que cambió de lugar: medir y mover cada pila es caro (§6.1).
-    blocks.forEach((b, i) => {
-      const p = saved[i]!;
-      const cur = b.getRelativeToSurfaceXY();
-      if (cur.x !== p.x || cur.y !== p.y) b.moveTo(new Blockly.utils.Coordinate(p.x, p.y));
-    });
-    return;
-  }
-  let y = 20;
-  blocks.forEach((b, i) => {
-    b.moveTo(new Blockly.utils.Coordinate(kinds[i] === 'def' ? 20 : 460, y));
-    y = Math.max(y, b.getRelativeToSurfaceXY().y + b.getHeightWidth().height + 24);
-  });
-}
-
-// ------------------------------------------------------------------ bloques → texto
-
-/** Sentencias de pilas intactas desde la última sincronización (el impresor no las compara). */
-let trusted = new Set<string>();
-
-function workspaceModel(): Module {
-  const tops = ws.getTopBlocks(true).filter((b) => !b.isInsertionMarker());
-  const body: Stmt[] = [];
-  trusted = new Set();
-  for (const b of tops) {
-    const cached = sync.pilas.limpia(b.id) ? stackCache.get(b.id) : undefined;
-    if (cached) {
-      body.push(...cached);
-      for (const stmt of allStmts(cached)) trusted.add(stmt.id);
-      continue;
-    }
-    // Un bloque de valor suelto es un borrador (SPEC §2.5): se muestra deshabilitado.
-    if (!b.previousConnection && b.isEnabled()) sync.aplicar(() => b.setDisabledReason(true, MANUALLY_DISABLED));
-    const st = Blockly.serialization.blocks.save(b, { addCoordinates: false, saveIds: true }) as unknown as BState;
-    const stmts = stackBody(st);
-    stackCache.set(b.id, stmts);
-    body.push(...stmts);
-  }
-  sync.pilas.leidas();
-  return { body };
-}
-
-function syncBlocksToText(override?: Module) {
-  sync.bloquesEmpieza();
-  try {
-    blocksToText(override);
-  } finally {
-    if (sync.bloques === 'imprimiendo') sync.bloquesTermina();
-  }
-}
-
-function blocksToText(override?: Module) {
-  const tFlush = performance.now();
-  const flushed = sync.reparseoPendiente;
-  flushReparse();
-  const flushMs = performance.now() - tFlush;
-  if (ws.isDragging()) {
-    sync.bloquesArrastrando();
-    clearTimeout(blocksTimer);
-    blocksTimer = setTimeout(() => syncBlocksToText(override), 50);
-    return;
-  }
-  if (sync.textoAtrasado) {
-    // El texto cambió después de este cambio del lienzo (los eventos de Blockly llegan un
-    // cuadro más tarde) y todavía no se sincronizó: manda el texto (§2.2). Imprimir el lienzo
-    // contra el texto nuevo, con los rangos viejos, lo rompía. Se descarta el cambio del lienzo
-    // y los bloques se redibujan desde el texto.
-    clearTimeout(textTimer);
-    queueMicrotask(() => {
-      if (sync.textoAtrasado && sync.texto !== 'grande') syncTextToBlocks();
-    });
-    return;
-  }
-  const text = view.state.doc.toString();
-  const t0 = performance.now();
-  const P: Record<string, number> = (profile.blocks = {});
-  if (firstEventAt) P['espera evento→sync'] = t0 - firstEventAt;
-  // Parte de esa espera: el re-parseo de la edición anterior, si no había terminado.
-  if (flushed) P['re-parseo pendiente'] = flushMs;
-  const wsModel = override ?? lap(P, 'workspaceModel', () => attachRanges(workspaceModel(), parsed));
-  const next = lap(P, 'print', () => printModule(wsModel, text, parsed, override ? undefined : trusted));
-  const change = lap(P, 'diff', () => minimalChange(text, next));
-  if (!change) {
-    adoptBlockIds(wsModel, text);
-    return;
-  }
-  lap(P, 'dispatch', () => view.dispatch({ changes: change, annotations: [fromBlocks.of(true), Transaction.addToHistory.of(true)] }));
-  P['→ transacción'] = performance.now() - t0;
-  // El re-parseo que actualiza rangos e IDs se hace después de que el
-  // navegador pinte la transacción (§6.1); si antes llega otra sincronización,
-  // la completa primero (flushReparse), así nunca se imprime con rangos viejos.
-  const trustedNow = override ? new Set<string>() : trusted;
-  sync.diferirReparseo(() => reparseAfterBlocks(next, wsModel, trustedNow, t0, !!override));
-  requestAnimationFrame(() => setTimeout(flushReparse, 0));
-}
-
-/**
- * El lienzo cambió sin cambiar el texto, por ejemplo al intercambiar dos
- * sentencias idénticas: el modelo del texto toma los IDs del lienzo, así cada
- * línea sigue apuntando a su bloque (breakpoints, resaltado del depurador).
- */
-function adoptBlockIds(wsModel: Module, text: string) {
-  const ids = (m: Module) => allStmts(m.body).map((s) => s.id).join('\n');
-  if (ids(wsModel) === ids(model)) return;
-  reconcile(wsModel, model);
-  parsed = indexParsed(model);
-  scopes = analyzeScopes(model, opaqueBindings);
-  renderer.remember(model, text);
-  withoutSync(applyWarnings);
-}
-
-/** Completa el re-parseo pendiente después de una edición en los bloques. */
-function flushReparse() {
-  sync.completarReparseo();
-}
-
-/** `changedModel`: `wsModel` no es el del lienzo sino uno modificado (renombrar), así que el lienzo se redibuja. */
-function reparseAfterBlocks(next: string, wsModel: Module, trustedNow: Set<string>, t0: number, changedModel = false) {
-  const P = profile.blocks;
-  const tree = lap(P, 'parse', () => parser.parseIncremental(next));
-  const r = lap(P, 'B', () => toBlocks(tree, next, newId, snippet, stmtCache));
-  lap(P, 'reconcile', () => reconcile(wsModel, r.module));
-  const sameShape = !changedModel && lap(P, 'sameShape', () => sameShapeAs(r.module, wsModel, trustedNow));
-  model = r.module;
-  parsed = lap(P, 'indexParsed', () => indexParsed(model));
-  scopes = lap(P, 'scopes', () => analyzeScopes(model, opaqueBindings));
-  // Solo se redibuja si el texto normalizó algo (p. ej. `___`, `...`).
-  if (sameShape) {
-    lap(P, 'remember', () => renderer.remember(model, next));
-    lap(P, 'warnings', () => withoutSync(applyWarnings));
-  } else lap(P, 'render', () => render());
-  report(performance.now() - t0, r.divergences.length);
-}
-
-/**
- * ¿El modelo re-parseado tiene la misma forma que el del lienzo? Las
- * sentencias de pilas intactas son iguales por construcción: solo se
- * comparan las demás.
- */
-function sameShapeAs(parsedModel: Module, wsModel: Module, trustedIds: Set<string>): boolean {
-  if (parsedModel.body.length !== wsModel.body.length) return false;
-  return parsedModel.body.every((s, i) => {
-    const w = wsModel.body[i]!;
-    if (s.id !== w.id || s.kind !== w.kind) return false;
-    // Intacta, salvo lo que depende de la vecina: las líneas en blanco previas
-    // (p. ej. el separador entre borradores contiguos).
-    if (trustedIds.has(s.id)) return (s.blankBefore ?? 0) === (w.blankBefore ?? 0);
-    return JSON.stringify(strip({ body: [s] })) === JSON.stringify(strip({ body: [w] }));
-  });
-}
-
-function strip(m: Module): unknown {
-  return JSON.parse(JSON.stringify(m, (k, v) => (k === 'range' ? undefined : v)), (_k, v) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v,
-  );
-}
-
-// ------------------------------------------------------------------ variables y alcance (SPEC §1.5)
-
-/** Cambia el lienzo desde la sincronización: sin eventos de Blockly ni sincronización inversa. */
 // ------------------------------------------------------------------ plegado ⇄ colapsado (M56)
 
 /** Un plegado hecho desde el lienzo: el oyente del texto no lo devuelve. */
@@ -1210,13 +822,13 @@ function foldRangeOf(s: Stmt): { from: number; to: number } | null {
 /** Colapsa en el lienzo las sentencias plegadas en el texto, y expande las que se desplegaron. */
 function applyFoldsToBlocks(afterRender = false) {
   // Con el texto adelantado al modelo, lo hace el próximo redibujo.
-  if (!afterRender && (sync.texto !== 'al-dia' || sync.textoAtrasado)) return;
+  if (!afterRender && (ctl.sync.texto !== 'al-dia' || ctl.sync.textoAtrasado)) return;
   const want = new Set<string>();
   const folded = foldedRanges(view.state);
   if (folded.size || collapsedIds.size) {
     const byLine = new Map<number, Stmt>();
     if (folded.size)
-      for (const s of allStmts(model.body)) {
+      for (const s of allStmts(ctl.model.body)) {
         const h = headerLines(s);
         // En preorden, la sentencia más interna pisa a la que la contiene.
         if (h) for (let n = h[0]; n <= h[1]; n++) byLine.set(n, s);
@@ -1226,7 +838,7 @@ function applyFoldsToBlocks(afterRender = false) {
       if (s) want.add(s.id);
     });
   }
-  withoutSync(() => {
+  ctl.withoutSync(() => {
     for (const id of new Set([...collapsedIds, ...want])) {
       const b = ws.getBlockById(id);
       if (b && b.isCollapsed() !== want.has(id)) b.setCollapsed(want.has(id));
@@ -1237,8 +849,8 @@ function applyFoldsToBlocks(afterRender = false) {
 
 /** Colapsar o expandir un bloque pliega o despliega su sentencia en el texto. */
 function foldFromBlock(id: string, on: boolean) {
-  if (!modelForText()) return;
-  const s = parsed.get(stmtIdOf(id));
+  if (!ctl.modelForText()) return;
+  const s = ctl.parsed.get(stmtIdOf(id));
   // Solo los bloques de sentencias (no los de expresiones, `<id>~…`).
   if (!s || s.id !== id) return;
   const r = foldRangeOf(s);
@@ -1256,48 +868,21 @@ function foldFromBlock(id: string, on: boolean) {
   if (effects.length) view.dispatch({ effects, annotations: foldFromBlocks.of(true) });
 }
 
-function withoutSync(f: () => void) {
-  sync.aplicar(() => {
-    Blockly.Events.disable();
-    try {
-      f();
-    } finally {
-      Blockly.Events.enable();
-    }
-  });
-}
 
 /** La sentencia conocida (del último parseo) más cercana que contiene a `b`. */
 function knownStmt(b: Blockly.Block | null): string | null {
   for (let x = b; x; x = x.getParent()) {
     const id = stmtIdOf(x.id);
-    if (scopes.scopeOf.has(id)) return id;
+    if (ctl.scopes.scopeOf.has(id)) return id;
   }
   return null;
 }
 
-/** Último aviso puesto en cada bloque. */
-const warned = new WeakMap<Blockly.Block, string | null>();
-
-/** Aviso de §1.5: asignar en una función un nombre global crea una variable local nueva. */
-function applyWarnings() {
-  for (const b of ws.getAllBlocks(false)) {
-    if (!b.previousConnection) continue;
-    const shadow = scopes.shadowing.get(b.id);
-    const text = shadow
-      ? `Esto crea una variable local nueva: ${shadow.map((n) => `«${n}»`).join(', ')} también existe fuera de la función, pero acá adentro es otra variable.`
-      : null;
-    // Solo se toca el bloque si el aviso cambió (§6.1): un bloque nuevo no tiene aviso.
-    if ((warned.get(b) ?? null) === text) continue;
-    b.setWarningText(text);
-    warned.set(b, text);
-  }
-}
 
 setNameServices({
   visible(b) {
     const id = knownStmt(b);
-    return id ? visibleNames(scopes, id) : [...(scopes.names.get(MODULE_SCOPE) ?? [])].sort();
+    return id ? visibleNames(ctl.scopes, id) : [...(ctl.scopes.names.get(MODULE_SCOPE) ?? [])].sort();
   },
   rename(b, from) {
     void renameVariable(knownStmt(b), from);
@@ -1312,19 +897,13 @@ setNameServices({
 async function renameVariable(at: string | null, from: string): Promise<boolean> {
   const to = await askText(`Renombrar «${from}»`, 'Nombre nuevo (solo en su ámbito):', from, (v) => badIdentifier(v));
   if (!to || to === from) return false;
-  const visible = at ? visibleNames(scopes, at) : [...(scopes.names.get(MODULE_SCOPE) ?? [])];
+  const visible = at ? visibleNames(ctl.scopes, at) : [...(ctl.scopes.names.get(MODULE_SCOPE) ?? [])];
   if (visible.includes(to)) {
     const p = document.createElement('p');
     p.textContent = `Ya hay un «${to}» visible desde acá. Si seguís, las dos variables pasan a ser la misma y el programa puede cambiar lo que hace.`;
     if (!(await ask(`«${to}» ya existe`, [p], 'Renombrar igual'))) return false;
   }
-  flushReparse();
-  sync.pilas.todas(); // renameInScope modifica el modelo: nada de pilas en caché
-  const wsModel = attachRanges(workspaceModel(), parsed);
-  const info = analyzeScopes(wsModel, opaqueBindings);
-  const scope = (at && bindingScope(info, at, from)) ?? MODULE_SCOPE;
-  renameInScope(wsModel, info, scope, from, to);
-  syncBlocksToText(wsModel);
+  ctl.rename(at, from, to);
   return true;
 }
 
@@ -1332,7 +911,7 @@ async function renameVariable(at: string | null, from: string): Promise<boolean>
 
 /** Línea (1-based) donde empieza la sentencia del bloque, si se conoce. */
 function blockLine(b: Blockly.Block): number | null {
-  const s = parsed.get(b.id);
+  const s = ctl.parsed.get(b.id);
   if (!s?.range) return null;
   return view.state.doc.lineAt(Math.min(s.range.from, view.state.doc.length)).number;
 }
@@ -1380,7 +959,7 @@ const WRAP_LABELS: Record<Wrapper, string> = {
 
 /** Envolver en… (M65): elige la construcción y cuántas sentencias, y las envuelve en un paso de deshacer. */
 async function wrapBlock(id: string) {
-  const m0 = modelForText();
+  const m0 = ctl.modelForText();
   const f0 = m0 && findStmt(m0, id);
   if (!f0) return;
   const kind = document.createElement('select');
@@ -1400,7 +979,7 @@ async function wrapBlock(id: string) {
   queueMicrotask(() => kind.focus());
   let edit: Edit | null = null;
   const ok = await ask('Envolver en…', [label('Construcción', kind), label('Cuántas sentencias (esta y las que siguen)', count)], 'Envolver', () => {
-    const m = modelForText();
+    const m = ctl.modelForText();
     if (!m) return 'El texto tiene errores o se está sincronizando: probá de nuevo en un momento.';
     edit = wrapStmts(view.state.doc.toString(), m, id, Number(count.value) || 1, kind.value as Wrapper, fileIndentUnit(view.state));
     return edit ? null : 'No se puede: la sentencia comparte la línea con otra (;).';
@@ -1410,7 +989,7 @@ async function wrapBlock(id: string) {
 
 /** Extraer a una función (M67): el nombre y cuántas sentencias; un paso de deshacer. */
 async function extractBlock(id: string) {
-  const m0 = modelForText();
+  const m0 = ctl.modelForText();
   const f0 = m0 && findStmt(m0, id);
   if (!f0) return;
   const field = (id: string, type: string, value: string) => {
@@ -1440,9 +1019,9 @@ async function extractBlock(id: string) {
     const n = name.value.trim();
     const bad = badIdentifier(n);
     if (bad) return bad;
-    const m = modelForText();
+    const m = ctl.modelForText();
     if (!m) return 'El texto tiene errores o se está sincronizando: probá de nuevo en un momento.';
-    const r = extractFunction(view.state.doc.toString(), m, id, Number(count.value) || 1, n, fileIndentUnit(view.state), opaqueBindings);
+    const r = extractFunction(view.state.doc.toString(), m, id, Number(count.value) || 1, n, fileIndentUnit(view.state), ctl.opaqueBindings);
     if (!r.ok) return r.error;
     edit = r.edit;
     return null;
@@ -1452,14 +1031,14 @@ async function extractBlock(id: string) {
 
 /** Quitar el if, for, while o try conservando el cuerpo (M66). */
 function unwrapBlock(id: string) {
-  const m = modelForText();
+  const m = ctl.modelForText();
   const e = m && unwrapStmt(view.state.doc.toString(), m, id);
   if (e) applyTextEdit(e, 'input.desenvolver');
 }
 
 setStmtServices((b): MenuItem[] => {
   if (!b.isEnabled() || ws.isReadOnly()) return [];
-  const m = modelForText();
+  const m = ctl.modelForText();
   const f = m && findStmt(m, b.id);
   if (!f) return [];
   const items: MenuItem[] = [
@@ -1475,18 +1054,14 @@ setStmtServices((b): MenuItem[] => {
 
 let selecting = false;
 
-function stmtIdOf(blockId: string): string {
-  return blockId.split('~')[0]!;
-}
-
 function selectTextOf(blockId: string | null) {
   if (!blockId || selecting) return;
   // Con el texto adelantado al modelo (una edición o un deshacer todavía sin
   // sincronizar), los rangos son de otro texto y pueden quedar afuera. No se
   // sincroniza acá: esto corre dentro de un evento de Blockly, y redibujar en
   // medio de una operación del lienzo lo deja inconsistente.
-  if (sync.textoAtrasado || sync.reparseoPendiente) return;
-  const s = parsed.get(stmtIdOf(blockId));
+  if (ctl.sync.textoAtrasado || ctl.sync.reparseoPendiente) return;
+  const s = ctl.parsed.get(stmtIdOf(blockId));
   if (!s?.range || s.range.to > view.state.doc.length) return;
   selecting = true;
   view.dispatch({ selection: { anchor: s.range.from, head: s.range.to }, scrollIntoView: true });
@@ -1496,7 +1071,7 @@ function selectTextOf(blockId: string | null) {
 /** Bloque de la sentencia más interna que contiene `pos`. */
 function blockAt(pos: number): Blockly.BlockSvg | null {
   let best: Stmt | null = null;
-  for (const stmt of allStmts(model.body)) {
+  for (const stmt of allStmts(ctl.model.body)) {
     if (stmt.range && stmt.range.from <= pos && pos <= stmt.range.to) best = stmt;
   }
   return best && (ws.getBlockById(best.id) as Blockly.BlockSvg | null);
@@ -1516,13 +1091,13 @@ function selectBlockAt(pos: number) {
 function toggleTextBlocks() {
   const id = focusedBlockId();
   if (byId('blocks').contains(document.activeElement)) {
-    const s = id ? parsed.get(stmtIdOf(id)) : undefined;
+    const s = id ? ctl.parsed.get(stmtIdOf(id)) : undefined;
     view.focus();
     if (s?.range) view.dispatch({ selection: { anchor: s.range.from }, scrollIntoView: true });
     return;
   }
   dock.show('bloques');
-  flushReparse();
+  ctl.flush();
   const b = blockAt(view.state.selection.main.head);
   const fm = Blockly.getFocusManager();
   if (b && !b.isDisposed()) {
@@ -1607,7 +1182,7 @@ function closeHoleEditor(refocus: boolean) {
 
 /** Abre el editor chico sobre el hueco `c` (doble clic o Enter). */
 function openHoleEditor(c: Blockly.RenderedConnection) {
-  if (ws.isReadOnly() || !parser) return;
+  if (ws.isReadOnly() || !ctl.parser) return;
   holeTarget = c;
   const at = Blockly.utils.svgMath.wsToScreenCoordinates(ws, new Blockly.utils.Coordinate(c.x, c.y));
   holeEditor.style.left = `${Math.max(0, at.x)}px`;
@@ -1627,7 +1202,7 @@ holeInput.addEventListener('keydown', (e) => {
     e.preventDefault();
     const c = holeTarget;
     if (!c || !isEmptyHole(c)) return closeHoleEditor(false);
-    const r = parseHoleExpr(holeInput.value, parser, newId);
+    const r = parseHoleExpr(holeInput.value, ctl.parser!, ctl.newId);
     if (!r.ok) {
       holeError.textContent = r.error;
       return;
@@ -1737,8 +1312,8 @@ Blockly.ShortcutRegistry.registry.register({
     if (n instanceof Blockly.BlockSvg && n.type === 'py_name') field = n.getField('NAME');
     if (!field?.name || !NAME_FIELD.test(field.name)) return false;
     const name = String(field.getValue());
-    const s = parsed.get(stmtIdOf(field.getSourceBlock()!.id));
-    if (!s?.range || sync.texto !== 'al-dia') return false;
+    const s = ctl.parsed.get(stmtIdOf(field.getSourceBlock()!.id));
+    if (!s?.range || ctl.sync.texto !== 'al-dia') return false;
     // La aparición de ese nombre en el texto de la sentencia.
     let pos = -1;
     syntaxTree(view.state).iterate({
@@ -1774,7 +1349,7 @@ function showSelected(b: Blockly.BlockSvg | null) {
  * sincronizado (M56), el texto se pliega igual.
  */
 function focusCurrentFunction() {
-  const m = currentModel();
+  const m = ctl.currentModel();
   const pos = view.state.selection.main.head;
   const here = m.body.find((s) => s.range && s.range.from <= pos && pos <= s.range.to);
   for (const s of m.body) {
@@ -1832,20 +1407,6 @@ async function saveNow(): Promise<void> {
     .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
 }
 
-/**
- * Clave estable de cada pila (válida entre sesiones, a diferencia de los IDs
- * de bloque): tipo + hash de la cabecera de su primera sentencia, más el
- * número de aparición para desambiguar repetidas (SPEC §2.4, §2.6).
- */
-function stackKeys(m: Module): { id: string; key: string }[] {
-  const seen = new Map<string, number>();
-  return moduleRuns(m).map((r) => {
-    const k = stmtKey(r.stmts[0]!);
-    const n = (seen.get(k) ?? 0) + 1;
-    seen.set(k, n);
-    return { id: r.stmts[0]!.id, key: `${k}#${n}` };
-  });
-}
 
 function scheduleLayoutSave() {
   if (!storage || !shownKey) return;
@@ -1858,15 +1419,7 @@ function saveLayoutNow() {
   if (layoutTimer === undefined || !storage || !shownKey) return;
   clearTimeout(layoutTimer);
   layoutTimer = undefined;
-  const positions: Record<string, { x: number; y: number }> = {};
-  for (const { id, key } of stackKeys(model)) {
-    const b = ws.getBlockById(id);
-    if (b && !b.getParent()) {
-      const p = b.getRelativeToSurfaceXY();
-      positions[key] = { x: p.x, y: p.y };
-    }
-  }
-  void storage.saveLayout(shownKey, { positions });
+  void storage.saveLayout(shownKey, { positions: ctl.layout() });
 }
 
 // ------------------------------------------------------------------ ejecución y depuración (SPEC §4)
@@ -1958,15 +1511,6 @@ function onRunState(s: RunState) {
   }
 }
 
-/** El modelo al día con el texto: si hay una sincronización pendiente, se hace ya. */
-function currentModel(): Module {
-  flushReparse();
-  if (sync.textoAtrasado && parser) {
-    clearTimeout(textTimer);
-    syncTextToBlocks();
-  }
-  return model;
-}
 
 // eslint-disable-next-line prefer-const
 let runner: Runner | undefined;
@@ -1974,7 +1518,7 @@ runner = new Runner({
   view,
   ws,
   runtime: runtimePromise,
-  model: currentModel,
+  model: () => ctl.currentModel(),
   onState: onRunState,
   showSelected,
   showPanel: (t) => dock.show(t),
@@ -2178,69 +1722,6 @@ onHistoryChange();
 /** Ítem de menú que repite un botón: mismo efecto y mismo estado habilitado. */
 const viaButton = (b: HTMLButtonElement) => ({ action: () => b.click(), enabled: () => !b.disabled });
 
-const helpDialog = document.getElementById('help-dialog') as HTMLDialogElement;
-/** Diálogo con un título y nodos armados a mano (nunca HTML). */
-function showDialog(title: string, nodes: Node[]) {
-  document.getElementById('help-title')!.textContent = title;
-  document.getElementById('help-body')!.replaceChildren(...nodes);
-  helpDialog.showModal();
-}
-/** Una combinación de teclas, con cada tecla en un `<kbd>`. */
-function keysElement(s: string): HTMLElement {
-  const span = document.createElement('span');
-  span.className = 'keys';
-  for (const p of keyParts(s)) {
-    if ('key' in p) {
-      const k = document.createElement('kbd');
-      k.textContent = p.key;
-      span.append(k);
-    } else span.append(p.text);
-  }
-  return span;
-}
-
-/** Ayuda › Atajos de teclado: una tabla por categoría, con las teclas como teclas. */
-function showShortcuts() {
-  const nodes: Node[] = [];
-  for (const g of SHORTCUT_GROUPS) {
-    const h = document.createElement('h3');
-    h.textContent = g.title;
-    const table = document.createElement('table');
-    table.className = 'shortcuts';
-    for (const [keys, what] of g.rows) {
-      const tr = table.insertRow();
-      const k = document.createElement('th');
-      k.scope = 'row';
-      k.append(keysElement(keys));
-      tr.append(k);
-      tr.insertCell().textContent = what;
-    }
-    nodes.push(h, table);
-  }
-  showDialog('Atajos de teclado', nodes);
-  helpDialog.classList.add('wide');
-  helpDialog.addEventListener('close', () => helpDialog.classList.remove('wide'), { once: true });
-}
-
-/** Muestra la ayuda: un título y filas de dos columnas. */
-function showHelp(title: string, rows: [string, string][], note?: string) {
-  const table = document.createElement('table');
-  for (const [a, b] of rows) {
-    const tr = table.insertRow();
-    const k = document.createElement('th');
-    k.scope = 'row';
-    k.textContent = a;
-    tr.append(k);
-    tr.insertCell().textContent = b;
-  }
-  const nodes: Node[] = [table];
-  if (note) {
-    const p = document.createElement('p');
-    p.textContent = note;
-    nodes.push(p);
-  }
-  showDialog(title, nodes);
-}
 
 // ------------------------------------------------------------------ consigna (Markdown) y enlaces
 
@@ -2811,12 +2292,6 @@ async function datosEntrega(alumno: Alumno): Promise<DatosEntrega | string> {
   return { banco: cat.banco, guia: { id: g.id, nombre: g.nombre }, alumno, fecha: new Date(), ejercicios };
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  if (cls) e.className = cls;
-  return e;
-}
 
 /** Archivo › Entregar la guía… (§6): el diálogo y el zip para la tarea del campus. */
 async function entregarGuia() {
@@ -3373,18 +2848,9 @@ function stash() {
 
 /** Deja la sincronización como al arrancar: el archivo nuevo se sincroniza desde cero. */
 function resetSync() {
-  clearTimeout(textTimer);
-  textTimer = undefined;
-  clearTimeout(blocksTimer);
-  sync.reiniciar();
-  model = { body: [] };
-  parsed = new Map();
-  stackCache.clear();
-  positions.clear();
-  marksShown = false;
+  ctl.reset();
   showSelected(null);
   bpMarked = new Set();
-  if (staleShown) showStale(false);
 }
 
 /** Muestra en el editor el archivo activo de `workspace` (lo carga de IndexedDB si hace falta). */
@@ -3411,7 +2877,7 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   void refreshGuide();
   void refreshCasos();
   onHistoryChange?.();
-  if (parser) await syncWithLayout(token);
+  if (ctl.parser) await syncWithLayout(token);
 }
 
 /** Destella los bloques que cambió una edición en el texto (M06). */
@@ -3432,21 +2898,10 @@ const flashTimers = new WeakMap<Element, number>();
 /** Primer parseo del archivo: las posiciones guardadas se asocian a las pilas por clave estable. */
 async function syncWithLayout(token: number) {
   const key = shownKey;
-  flashPending = false;
+  ctl.cancelFlash();
   const layoutSaved = await storage?.loadLayout(key).catch(() => null);
   if (token !== switchToken || key !== shownKey) return;
-  if (layoutSaved) {
-    const text = view.state.doc.toString();
-    const first = toBlocks(parser.parseIncremental(text), text, newId, snippet).module;
-    for (const { id, key: k } of stackKeys(first)) {
-      const p = layoutSaved.positions[k];
-      if (p) positions.set(id, p);
-    }
-    // El primer modelo ya tiene IDs: la reconciliación los conserva.
-    model = first;
-  }
-  lastEditAt = 0;
-  syncTextToBlocks();
+  ctl.load(layoutSaved?.positions ?? null);
 }
 
 /** Cambia al archivo `clave` del proyecto. */
@@ -3824,71 +3279,6 @@ tabsEl.addEventListener('keydown', (e) => {
   to?.focus();
 });
 
-// ------------------------------------------------------------------ diálogo para pedir un dato
-
-const askDialog = document.getElementById('ask-dialog') as HTMLDialogElement;
-const askForm = document.getElementById('ask-form') as HTMLFormElement;
-const askError = document.getElementById('ask-error')!;
-const askOk = document.getElementById('ask-ok') as HTMLButtonElement;
-document.getElementById('ask-cancel')!.addEventListener('click', () => askDialog.close('cancel'));
-
-/** Muestra el diálogo con `body`; resuelve true si se aceptó. `check` puede rechazar con un mensaje. */
-function ask(title: string, body: Node[], okLabel: string, check: () => string | null = () => null): Promise<boolean> {
-  // Uno por vez: abrir otro encima sumaría un segundo `submit` al mismo formulario.
-  if (askDialog.open) return Promise.resolve(false);
-  document.getElementById('ask-title')!.textContent = title;
-  document.getElementById('ask-body')!.replaceChildren(...body);
-  askError.textContent = '';
-  askOk.textContent = okLabel;
-  askDialog.returnValue = '';
-  return new Promise((resolve) => {
-    const onSubmit = (e: SubmitEvent) => {
-      // El diálogo se cierra a mano: con `method="dialog"`, Firefox pone en
-      // `returnValue` el valor del botón ('') después de este evento, y el
-      // diálogo parecería cancelado.
-      e.preventDefault();
-      const err = check();
-      if (err) {
-        askError.textContent = err;
-        return;
-      }
-      askDialog.close('ok');
-    };
-    askForm.addEventListener('submit', onSubmit);
-    askDialog.addEventListener(
-      'close',
-      () => {
-        askForm.removeEventListener('submit', onSubmit);
-        resolve(askDialog.returnValue === 'ok');
-        view.focus();
-      },
-      { once: true },
-    );
-    askDialog.showModal();
-  });
-}
-
-async function askText(title: string, label: string, initial: string, validate: (v: string) => string | null): Promise<string | null> {
-  const l = document.createElement('label');
-  l.textContent = label;
-  const field = document.createElement('input');
-  field.id = 'ask-field';
-  field.type = 'text';
-  field.value = initial;
-  field.autocomplete = 'off';
-  field.spellcheck = false;
-  field.addEventListener('input', () => (askError.textContent = ''));
-  l.append(field);
-  queueMicrotask(() => {
-    field.focus();
-    // Se selecciona el nombre sin la extensión, como en los exploradores de archivos.
-    const dot = initial.lastIndexOf('.');
-    field.setSelectionRange(0, dot > 0 ? dot : initial.length);
-  });
-  const ok = await ask(title, [l], 'Aceptar', () => validate(field.value.trim()));
-  return ok ? field.value.trim() : null;
-}
-
 /** Megabytes con un decimal, en castellano. */
 const mb = (n: number) => `${(n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB`;
 
@@ -3953,13 +3343,6 @@ async function eraseEverything() {
   location.reload();
 }
 
-function askConfirm(title: string, text: string, okLabel: string): Promise<boolean> {
-  const p = document.createElement('p');
-  p.textContent = text;
-  queueMicrotask(() => document.getElementById('ask-cancel')!.focus());
-  return ask(title, [p], okLabel);
-}
-
 // ------------------------------------------------------------------ arranque
 
 async function start() {
@@ -3979,7 +3362,7 @@ async function start() {
   persistWorkspace();
   shownKey = '';
   await loadActive(++switchToken, { showConsigna: true });
-  parser = await PyParser.create({ grammar: grammarUrl, locateRuntime: () => runtimeUrl });
+  ctl.parser = await PyParser.create({ grammar: grammarUrl, locateRuntime: () => runtimeUrl });
   await syncWithLayout(switchToken);
   markEditorReady();
   // Un enlace con el programa o la consigna (#codigo=…&consigna=…).
@@ -3996,31 +3379,24 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     pruebasEditor: () => pruebasEditor,
     Blockly,
     /** Workspace leído como modelo vs. modelo del último parseo (sin rangos). */
-    snapshot: () => {
-      flushReparse();
-      sync.pilas.todas();
-      return { blocks: JSON.stringify(strip(workspaceModel())), text: JSON.stringify(strip(model)) };
-    },
+    /** Workspace leído como modelo vs. modelo del último parseo (sin rangos). */
+    snapshot: () => ctl.snapshot(),
     /**
      * El workspace impreso desde cero (sin caché de pilas ni sentencias de
      * confianza): tiene que dar el texto actual si la sincronización está al día.
      */
-    reprint: () => {
-      flushReparse();
-      sync.pilas.todas();
-      return printModule(attachRanges(workspaceModel(), parsed), view.state.doc.toString(), parsed);
-    },
+    reprint: () => ctl.reprint(),
     history: { undo: () => undo(view), redo: () => redo(view), depth: () => [undoDepth(view.state), redoDepth(view.state)] },
-    stats: () => renderer.lastStats(),
+    stats: () => ctl.renderer.lastStats(),
     versions: () => storage?.versions(workspace.activo) ?? Promise.resolve([]),
     project: () => structuredClone(workspace),
     isExternal: () => external,
     setTheme: (t: Theme) => applyTheme(t),
     setBreakpoint: (line: number, on = true) => setBreakpoint(view, line, on),
     breakpoints: () => breakpointLines(view.state),
-    blocksStale: () => sync.texto === 'grande',
-    syncState: () => ({ texto: sync.texto, bloques: sync.bloques, reparseo: sync.reparseoPendiente }),
-    profile: () => JSON.parse(JSON.stringify(profile)),
+    blocksStale: () => ctl.sync.texto === 'grande',
+    syncState: () => ({ texto: ctl.sync.texto, bloques: ctl.sync.bloques, reparseo: ctl.sync.reparseoPendiente }),
+    profile: () => JSON.parse(JSON.stringify(ctl.profile)),
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
     runtimePromise,
