@@ -106,7 +106,11 @@ function focusedOrder(node: Blockly.IFocusableNode | null): number {
         : null;
   if (!owner) return 0;
   let k = 0;
-  for (const top of ws.getTopBlocks(true)) for (const b of top.getDescendants(true)) if ((k++, b === owner)) return k;
+  for (const top of ws.getTopBlocks(true))
+    for (const b of top.getDescendants(true)) {
+      k++;
+      if (b === owner) return k;
+    }
   return 0;
 }
 
@@ -187,7 +191,7 @@ export function initCanvasKeys() {
         // Por el elemento: el nodo con el foco no siempre es el mismo objeto que `input.connection`.
         const curEl = cur?.getFocusableElement();
         const i = curEl ? holes.findIndex((h) => h.node.getFocusableElement() === curEl) : -1;
-        let next;
+        let next: (typeof holes)[number];
         if (i >= 0) next = holes[(i + (back ? -1 : 1) + holes.length) % holes.length]!;
         else {
           const at = focusedOrder(cur);

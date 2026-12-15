@@ -5,13 +5,13 @@
  * Pyodide para las visitas siguientes (§6.1). Se publica bajo una ruta
  * (`/hijitus/`), como en GitHub Pages.
  */
-import { launchBrowser, BROWSER } from './browser.js';
+import { launchBrowser, } from './browser.js';
 import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser } from 'playwright-core';
+import type { Browser } from 'playwright-core';
 import { build } from 'vite';
 
 // En un directorio propio: con la base de GitHub Pages, este build pisaría el `dist/` que sirve

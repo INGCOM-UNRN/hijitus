@@ -3,10 +3,10 @@
  * el HTML; los colores de los bloques los verifica test/palette.test.ts) y
  * navegación por teclado en Blockly.
  */
-import { launchBrowser, BROWSER } from './browser.js';
+import { launchBrowser, } from './browser.js';
 import { createRequire } from 'node:module';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 const require = createRequire(import.meta.url);

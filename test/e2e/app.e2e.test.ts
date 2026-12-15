@@ -2,9 +2,9 @@
  * Prueba de punta a punta en un navegador sin interfaz (SPEC §6.3).
  * Requiere Chrome instalado (o CHROME_PATH). Captura en E2E_SCREENSHOT.
  */
-import { launchBrowser, BROWSER } from './browser.js';
+import { launchBrowser, } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type ViteDevServer } from 'vite';
 
@@ -121,7 +121,7 @@ describe('IDE en el navegador', () => {
     });
     await settle(100);
     const t = await text();
-    expect(t).toMatch(/for i in range\(n\):\n    nota = float\(input\("Nota: "\)\)\n\n\ndef/);
+    expect(t).toMatch(/for i in range\(n\):\n {4}nota = float\(input\("Nota: "\)\)\n\n\ndef/);
     expect(t.trimEnd().endsWith('notas.append(nota)')).toBe(true);
   });
 

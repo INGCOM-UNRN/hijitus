@@ -375,7 +375,8 @@ export class SyncController {
     const { view } = this;
     const text = view.state.doc.toString();
     const t0 = performance.now();
-    const P: Record<string, number> = (this.profile.text = {});
+    const P: Record<string, number> = {};
+    this.profile.text = P;
     // Parseo incremental: reutiliza el árbol anterior (§2.1).
     const tree = lap(P, 'parse', () => this.parser!.parseIncremental(text));
     const r = lap(P, 'B', () => toBlocks(tree, text, this.newId, this.snippet, this.stmtCache));
@@ -571,7 +572,8 @@ export class SyncController {
     }
     const text = view.state.doc.toString();
     const t0 = performance.now();
-    const P: Record<string, number> = (this.profile.blocks = {});
+    const P: Record<string, number> = {};
+    this.profile.blocks = P;
     if (this.firstEventAt) P['espera evento→sync'] = t0 - this.firstEventAt;
     // Parte de esa espera: el re-parseo de la edición anterior, si no había terminado.
     if (flushed) P['re-parseo pendiente'] = flushMs;

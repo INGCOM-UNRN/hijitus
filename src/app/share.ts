@@ -109,7 +109,7 @@ export async function readShareHash(hash: string): Promise<Shared | null> {
   // Guías (§4.1): solo en texto plano.
   for (const k of ['banco', 'guia'] as const) {
     const v = params.get(k);
-    if (v !== null && v.trim()) {
+    if (v?.trim()) {
       if (v.length > 2000) throw new Error(`el enlace trae un ${k} demasiado largo`);
       out[k] = v.trim();
     }

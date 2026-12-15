@@ -273,12 +273,13 @@ function parseParagraph(lines: string[]): Inline[] {
 // ---------------------------------------------------------------- en línea
 
 const ESCAPABLE = '\\`*_{}[]()#+-.!|~<>"\'';
-const LINK = /^!?\[((?:[^\[\]\\]|\\.)*)\]\(\s*(<[^>]*>|[^\s)]*)(?:\s+"([^"]*)")?\s*\)/;
+const LINK = /^!?\[((?:[^[\]\\]|\\.)*)\]\(\s*(<[^>]*>|[^\s)]*)(?:\s+"([^"]*)")?\s*\)/;
 const AUTOLINK = /^<((?:https?:\/\/|mailto:)[^>\s]+)>/;
 
 /** Solo http, https y mailto: nada de `javascript:` ni `data:`. */
 export function safeHref(url: string): string | null {
   const u = url.trim();
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: un enlace con caracteres de control se rechaza.
   return /^(https?:\/\/|mailto:)/i.test(u) && !/[\u0000-\u001f\s]/.test(u) ? u : null;
 }
 

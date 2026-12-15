@@ -322,7 +322,10 @@ class Converter {
     }
     const text = c.text.trimEnd();
     if (target.trailing === undefined && target.kind !== 'comment') target.trailing = text;
-    else (target.inner ??= []).push(text);
+    else {
+      target.inner ??= [];
+      target.inner.push(text);
+    }
     for (const p of path) if (p.range && p.range.to < c.endIndex) p.range = { from: p.range.from, to: c.endIndex };
   }
 

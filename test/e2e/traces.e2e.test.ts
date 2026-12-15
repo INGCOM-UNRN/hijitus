@@ -10,9 +10,9 @@
  * valor devuelto), `E` excepción sin atrapar (con su tipo); después, el
  * texto resaltado y, entre corchetes, el tipo del bloque resaltado.
  */
-import { launchBrowser, BROWSER } from './browser.js';
+import { launchBrowser, } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 type Command = 'over' | 'into' | 'out' | 'cont';

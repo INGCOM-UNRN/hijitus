@@ -7,7 +7,7 @@
  */
 import { launchBrowser, BROWSER } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
+import type { Browser, BrowserContext, CDPSession, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;

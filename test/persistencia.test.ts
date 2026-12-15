@@ -10,7 +10,12 @@ function flags() {
 describe('requestPersistence', () => {
   it('pide una sola vez y guarda la respuesta', async () => {
     let calls = 0;
-    const api = { persist: async () => (calls++, true) };
+    const api = {
+      persist: async () => {
+        calls++;
+        return true;
+      },
+    };
     const f = flags();
     expect(await requestPersistence(api, f)).toBe('concedido');
     expect(await requestPersistence(api, f)).toBeNull();
@@ -20,7 +25,12 @@ describe('requestPersistence', () => {
 
   it('si el navegador no responde, no lo vuelve a pedir (Firefox pregunta)', async () => {
     let calls = 0;
-    const api = { persist: () => (calls++, new Promise<boolean>(() => {})) };
+    const api = {
+      persist: () => {
+        calls++;
+        return new Promise<boolean>(() => {});
+      },
+    };
     const f = flags();
     void requestPersistence(api, f);
     expect(await requestPersistence(api, f)).toBeNull();

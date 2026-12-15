@@ -1,7 +1,7 @@
 /**
  * Piezas de CodeMirror para la ejecución y la depuración (SPEC §4.2, §4.4).
  */
-import { EditorState, RangeSet, StateEffect, StateField, type ChangeSet, type Extension } from '@codemirror/state';
+import { type EditorState, RangeSet, StateEffect, StateField, type ChangeSet, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, GutterMarker, gutter, type DecorationSet } from '@codemirror/view';
 import type { Range } from '../sync/model.js';
 

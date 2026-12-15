@@ -380,7 +380,7 @@ export function validDrawOp(v: unknown): DrawOp | null {
       return x === null || y === null || r === null ? null : { op: 'circulo', x, y, radio: r, color: color(o.color), relleno: o.relleno === true };
     }
     case 'texto': {
-      const [x, y, t] = [n('x'), n('y'), finite(o['tamaño'], 4, 200)];
+      const [x, y, t] = [n('x'), n('y'), finite(o.tamaño, 4, 200)];
       if (x === null || y === null || typeof o.texto !== 'string') return null;
       const op: DrawOp = { op: 'texto', x, y, texto: o.texto.slice(0, 500), color: color(o.color), tamaño: t ?? 16 };
       if (o.alinear === 'left' || o.alinear === 'center' || o.alinear === 'right') op.alinear = o.alinear;

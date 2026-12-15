@@ -3,7 +3,7 @@
  * confiable, así que todo lo que llega del Worker se valida antes de usarse.
  */
 import { describe, expect, it } from 'vitest';
-import { BP_MAX, BPS, BPS_BYTES, readBreakpoints, validate, validDrawOp, writeBreakpoints } from '../src/runtime/protocol.js';
+import { BP_MAX, BPS_BYTES, readBreakpoints, validate, validDrawOp, writeBreakpoints } from '../src/runtime/protocol.js';
 
 const POS = { line: 1, endLine: 1, col: 0, endCol: 3 };
 
@@ -117,7 +117,7 @@ describe('validDrawOp: operaciones del lienzo', () => {
   it('texto: recorta a 500 caracteres, acota el tamaño y solo acepta tres alineaciones', () => {
     const op = validDrawOp({ op: 'texto', x: 1, y: 2, texto: 'a'.repeat(600), tamaño: 1000, alinear: 'justify' }) as Record<string, unknown>;
     expect(op.texto).toHaveLength(500);
-    expect(op['tamaño']).toBe(200);
+    expect(op.tamaño).toBe(200);
     expect('alinear' in op).toBe(false);
     expect(validDrawOp({ op: 'texto', x: 1, y: 2, texto: 'a', alinear: 'center' })).toMatchObject({ alinear: 'center', tamaño: 16 });
     expect(validDrawOp({ op: 'texto', x: 1, y: 2, texto: 5 })).toBeNull();

@@ -4,7 +4,7 @@
  */
 import { launchBrowser } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;
@@ -28,6 +28,7 @@ async function run(code: string) {
   return page.evaluate(() => {
     const out = document.getElementById('console-out')!;
     const de = (c: string) => [...out.querySelectorAll(`.${c}`)].map((e) => e.textContent).join('');
+    // biome-ignore lint/performance/useDomNodeTextContent: el texto como se ve (`textContent` también junta lo oculto).
     return { text: out.innerText, explain: de('explain'), traza: de('traza'), err: de('err') };
   });
 }

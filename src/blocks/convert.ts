@@ -16,6 +16,7 @@ export interface BState {
   id?: string;
   x?: number;
   y?: number;
+  // biome-ignore lint/suspicious/noExplicitAny: el mismo tipo que `Blockly.serialization.blocks.State`.
   extraState?: any;
   /** Motivos de deshabilitado (un bloque deshabilitado es un borrador, SPEC §2.5). */
   disabledReasons?: string[];
@@ -23,6 +24,7 @@ export interface BState {
   /** Metadatos del borrador, en el primer bloque del tramo. */
   data?: string;
   icons?: { comment?: { text: string; pinned?: boolean } };
+  // biome-ignore lint/suspicious/noExplicitAny: el mismo tipo que `Blockly.serialization.blocks.State`.
   fields?: Record<string, any>;
   inputs?: Record<string, { block?: BState }>;
   next?: { block?: BState };
@@ -278,6 +280,7 @@ export function stmtState(s: Stmt): BState {
   if (s.blankBefore) meta.blankBefore = s.blankBefore;
   const st: BState = { type: '', id: s.id };
   const inputs: Record<string, { block?: BState }> = {};
+  // biome-ignore lint/suspicious/noExplicitAny: el mismo tipo que `Blockly.serialization.blocks.State`.
   const fields: Record<string, any> = {};
   let extra: Record<string, unknown> = {};
   const put = (k: string, e: Expr | null) => {

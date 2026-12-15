@@ -80,6 +80,7 @@ export interface ResultadoCaso {
 const TOLERANCIA = 1e-9;
 
 /** Python `str.rstrip()` sin argumentos: espacios en blanco de Unicode y los de control de ASCII. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: los separadores \x1c-\x1f y \x85 son espacio para `str.split()` de Python.
 const rstrip = (s: string) => s.replace(/[\s\x1c-\x1f\x85]+$/u, "");
 
 /** Las líneas sin los espacios del final ni las líneas en blanco del final. */
@@ -118,6 +119,7 @@ function tokensIguales(a: string, b: string): boolean {
 }
 
 /** Python `str.split()` sin argumentos. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: lo mismo que `rstrip`, para `str.split()`.
 const partir = (s: string) => s.split(/[\s\x1c-\x1f\x85]+/u).filter(Boolean);
 
 /** ¿La salida obtenida coincide con la esperada en ese modo? */

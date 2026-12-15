@@ -2,7 +2,7 @@
  * Los menús de los bloques (M17): renombrar una variable en su ámbito (§1.5),
  * envolver y desenvolver (M65, M66) y extraer a una función (M67).
  */
-import * as Blockly from 'blockly/core';
+import type * as Blockly from 'blockly/core';
 import { setNameServices, setStmtServices, type MenuItem } from '../blocks/defs.js';
 import { stmtIdOf } from './sync/controller.js';
 import { ctl, view, ws } from './ctx.js';

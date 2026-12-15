@@ -3,9 +3,9 @@
  * ruta indirecta no puede leer IndexedDB ni hacer fetch fuera del origen
  * estático cuando corre en el iframe aislado.
  */
-import { launchBrowser, BROWSER } from './browser.js';
+import { launchBrowser, } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;

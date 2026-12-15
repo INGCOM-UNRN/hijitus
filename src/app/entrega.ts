@@ -86,6 +86,7 @@ export interface EntregaJson {
 /** Sin saltos de línea ni caracteres de control (van en un comentario de una línea). */
 export const limpio = (s: string) =>
   s
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: justamente los saca.
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .trim()
     .slice(0, 120);

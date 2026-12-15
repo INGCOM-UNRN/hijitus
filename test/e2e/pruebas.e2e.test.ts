@@ -5,7 +5,7 @@
  */
 import { launchBrowser } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -30,7 +30,6 @@ const setYaml = (t: string) =>
     const view = (window as any).__hijitus.pruebasEditor().view;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
   }, t);
-const resumen = () => page.locator('#casos .casos-resumen').innerText();
 
 const PROGRAMA = `def es_par(n):
     return n % 2 == 0

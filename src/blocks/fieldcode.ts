@@ -84,7 +84,13 @@ export class FieldCode extends Blockly.Field<string> {
         doc: this.original,
         extensions: [
           keymap.of([
-            { key: 'Mod-Enter', run: () => (commit(), true) },
+            {
+              key: 'Mod-Enter',
+              run: () => {
+                commit();
+                return true;
+              },
+            },
             {
               key: 'Escape',
               run: () => {

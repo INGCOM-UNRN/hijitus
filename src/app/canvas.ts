@@ -5,7 +5,7 @@
 import * as Blockly from 'blockly/core';
 import * as Es from 'blockly/msg/es';
 import { MSG_ES } from '../blocks/msg-es.js';
-import { Annotation, StateEffect } from '@codemirror/state';
+import { Annotation, type StateEffect } from '@codemirror/state';
 import { foldable, foldedRanges, foldEffect, unfoldEffect } from '@codemirror/language';
 import { redo, undo } from '@codemirror/commands';
 import { defineBlocks, onShapeChange, setBreakpointServices, toolbox } from '../blocks/defs.js';

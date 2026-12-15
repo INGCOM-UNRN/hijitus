@@ -68,7 +68,7 @@ export const shareButton = document.getElementById('share') as HTMLButtonElement
  * recargar la página no pise lo que el alumno escriba.
  */
 export async function applyShareHash() {
-  let shared;
+  let shared: Awaited<ReturnType<typeof readShareHash>>;
   try {
     shared = await readShareHash(location.hash);
   } catch (e) {

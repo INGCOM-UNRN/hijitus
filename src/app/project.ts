@@ -242,7 +242,7 @@ export function neighbor(ws: Workspace, clave: string, dir: 1 | -1): FileEntry {
   const open = openFiles(ws);
   const i = open.findIndex((f) => f.clave === clave);
   const n = open.length;
-  return open[(((i < 0 ? 0 : i) + dir) % n + n) % n]!;
+  return open[((Math.max(i, 0) + dir) % n + n) % n]!;
 }
 
 /** Valida lo que viene de IndexedDB: un registro dañado no debe romper el arranque. */

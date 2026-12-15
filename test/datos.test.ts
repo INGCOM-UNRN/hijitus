@@ -17,8 +17,14 @@ function fakes(dbs: string[] | null, blocked = false) {
       },
       ...(dbs ? { databases: async () => dbs.map((name) => ({ name })) } : {}),
     },
-    caches: { keys: async () => ['a', 'b'], delete: async (k: string) => (log.push(`cache:${k}`), true) },
-    serviceWorker: { getRegistrations: async () => [{ unregister: async () => (log.push('sw'), true) }] },
+    caches: { keys: async () => ['a', 'b'], delete: async (k: string) => {
+      log.push(`cache:${k}`);
+      return true;
+    } },
+    serviceWorker: { getRegistrations: async () => [{ unregister: async () => {
+      log.push('sw');
+      return true;
+    } }] },
     localStorage: { clear: () => void log.push('local') },
     sessionStorage: { clear: () => void log.push('session') },
   };

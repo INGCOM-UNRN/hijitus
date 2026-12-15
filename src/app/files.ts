@@ -275,7 +275,7 @@ export async function closeFileTab(clave = workspace.activo): Promise<void> {
 /** Agrega un archivo al proyecto con `text` y lo abre. */
 export async function createFile(nombre: string, text: string, meta: FileMeta, ejercicio?: Ejercicio): Promise<boolean> {
   if (!canSwitch()) return false;
-  let added;
+  let added: ReturnType<typeof addFile>;
   try {
     added = addFile(workspace, nombre, undefined, ejercicio);
   } catch (e) {

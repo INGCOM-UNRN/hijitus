@@ -2,9 +2,9 @@
  * F0(c): Modos B y C, sin aislamiento entre orígenes (SPEC §3.2, §7.1).
  * El servidor de Vite corre con HIJITUS_NO_COI=1 (sin COOP/COEP).
  */
-import { launchBrowser, BROWSER } from './browser.js';
+import { launchBrowser, } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type BrowserContext, type Page } from 'playwright-core';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
 let server: ViteDevServer;

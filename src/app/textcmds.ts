@@ -233,7 +233,7 @@ export function applyChanges(text: string, changes: readonly Change[]): string {
 /** La sentencia compuesta cuya primera línea es `line`, si la hay. */
 function compoundAt(m: Module, L: Lines, line: number): (Located & { stmt: Stmt; span: Span }) | null {
   const loc = stmtsAt(m, L, line, line);
-  if (!loc || loc.stmts.length !== 1) return null;
+  if (loc?.stmts.length !== 1) return null;
   const s = loc.stmts[0]!;
   const sp = spanOf(L, s);
   if (!sp || sp.first !== line || childBodies(s).length === 0) return null;
@@ -400,7 +400,7 @@ export function reindentPaste(pasted: string, target: string, unit: string): str
   const interior = stringInteriorLines(text);
   const code = lines.map((l, k) => !interior[k] && l.trim() !== '');
   const width = (l: string) => col(leading(l), 8);
-  const others = lines.filter((l, k) => k > 0 && code[k]).map(width);
+  const others = lines.filter((_l, k) => k > 0 && code[k]).map(width);
   const firstBare = code[0] && leading(lines[0]!) === '' && others.length > 0;
   // La unidad de lo pegado: la menor diferencia entre sus niveles (con uno solo, 4).
   const levelsIn = [...new Set(firstBare ? others : lines.filter((_, k) => code[k]).map(width))].sort((x, y) => x - y);

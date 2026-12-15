@@ -134,7 +134,7 @@ export class SandboxSlot implements ExecSlot {
       // Solo mensajes de este iframe (origen opaco: 'null') y con el esquema esperado (§5).
       if (e.source !== this.iframe.contentWindow || e.origin !== 'null') return;
       const d = e.data as { src?: string; hello?: EnvMode; msg?: unknown } | null;
-      if (!d || d.src !== 'hijitus-sandbox') return;
+      if (d?.src !== 'hijitus-sandbox') return;
       if (d.hello === 'A' || d.hello === 'C') {
         this.env = d.hello;
         return;

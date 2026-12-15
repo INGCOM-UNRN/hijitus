@@ -2,9 +2,9 @@
  * F0(b): pausa con Atomics.wait + sys.monitoring en Pyodide (SPEC §7.1, §4).
  * Maneja el runtime a través de `window.__hijitus.runtime` (solo en desarrollo).
  */
-import { launchBrowser, BROWSER } from './browser.js';
+import { launchBrowser, } from './browser.js';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { readFileSync } from 'node:fs';
 import { lineasEntrada, llamadaDe, veredicto, veredictoDe, type Modo } from '../../src/app/casos.js';
@@ -456,7 +456,10 @@ describe('runtime en Pyodide (Modo A)', () => {
         reserve: false,
         memoryLimitBytes: 250 * 2 ** 20,
         memoryPollMs: 50,
-        measureMemory: async () => (mb += 100) * 2 ** 20,
+        measureMemory: async () => {
+          mb += 100;
+          return mb * 2 ** 20;
+        },
       });
       await rt.ready;
       const seen: string[] = [];

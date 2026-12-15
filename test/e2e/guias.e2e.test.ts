@@ -7,7 +7,7 @@
  */
 import { launchBrowser } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -32,7 +32,6 @@ const setText = (t: string) =>
   }, t);
 const synced = () => page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
 const project = () => page.evaluate(() => (window as any).__hijitus.project() as { id: string; nombre: string; archivos: { nombre: string }[] });
-const activeTab = () => page.locator('#file-tabs [aria-selected="true"]').innerText();
 /** Filas de la lista: marca + título. */
 const rows = () => page.locator('#guia .guia-ej').evaluateAll((bs) => bs.map((b) => `${b.querySelector('.marca')!.textContent} ${b.querySelector('.titulo')!.textContent}`));
 /**
@@ -62,16 +61,17 @@ beforeAll(async () => {
       res.writeHead(200, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*' });
       res.end(body);
     };
-    let m: RegExpExecArray | null;
+    const md = /^\/enunciados-python\/consignas\/[\w-]+\/([\w-]+)\.hijitus\.md$/.exec(p);
+    const js = /^\/enunciados-python\/consignas\/[\w-]+\/([\w-]+)\.json$/.exec(p);
     if (p === '/enunciados-python/paquetes/catalogo.json') send('application/json', CATALOGO);
-    else if ((m = /^\/enunciados-python\/consignas\/[\w-]+\/([\w-]+)\.hijitus\.md$/.exec(p)))
+    else if (md)
       send(
         'text/markdown; charset=utf-8',
-        `---\nbanco: enunciados-python\nsitio: ${raiz}\nid: ${m[1]}\ntitulo: ${TITULOS[m[1]!]}\nentrega: https://campus.example/mod/assign/view.php?id=7\n---\n\n# ${TITULOS[m[1]!]}\n\nConsigna de ${m[1]}.\n`,
+        `---\nbanco: enunciados-python\nsitio: ${raiz}\nid: ${md[1]}\ntitulo: ${TITULOS[md[1]!]}\nentrega: https://campus.example/mod/assign/view.php?id=7\n---\n\n# ${TITULOS[md[1]!]}\n\nConsigna de ${md[1]}.\n`,
       );
-    else if ((m = /^\/enunciados-python\/consignas\/[\w-]+\/([\w-]+)\.json$/.exec(p))) send(
+    else if (js) send(
         'application/json',
-        JSON.stringify({ archivos_starter: { 'starter.py': `# ${m[1]}\n` }, comparar: 'lineas', casos: [{ nombre: '01', entrada: '2\n3\n', salida: '5\n' }] }),
+        JSON.stringify({ archivos_starter: { 'starter.py': `# ${js[1]}\n` }, comparar: 'lineas', casos: [{ nombre: '01', entrada: '2\n3\n', salida: '5\n' }] }),
       );
     else {
       res.writeHead(404, { 'Access-Control-Allow-Origin': '*' });

@@ -13,7 +13,7 @@ import { ChangeSet, type Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
-import { Cmd, type DrawOp, type ErrorInfo, type Frame, type PyPos, type RunMode, type Subexpr, type Value } from '../runtime/protocol.js';
+import type { Cmd, DrawOp, ErrorInfo, Frame, PyPos, RunMode, Subexpr, Value } from '../runtime/protocol.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
 import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
@@ -314,7 +314,8 @@ export class Runner {
   async probarCasos(casos: Caso[], modo: Modo): Promise<ResultadoCaso[] | null> {
     if (this.state !== 'idle' || !this.rt || this.refuseHoles()) return null;
     this.frozenDoc = this.d.view.state.doc;
-    const code = (this.frozenText = this.frozenDoc.toString());
+    const code = this.frozenDoc.toString();
+    this.frozenText = code;
     this.clearConsole();
     this.setReplBuffer([]);
     this.lock(true);
@@ -851,7 +852,14 @@ export class Runner {
       return;
     }
     const labels = new Map<number, string>();
-    const label = (id: number) => labels.get(id) ?? (labels.set(id, `#${labels.size + 1}`), labels.get(id)!);
+    const label = (id: number) => {
+      let l = labels.get(id);
+      if (l === undefined) {
+        l = `#${labels.size + 1}`;
+        labels.set(id, l);
+      }
+      return l;
+    };
     const fmt = (v: Value): string => {
       switch (v.t) {
         case 'str':

@@ -54,7 +54,7 @@ describe('modelo ⇄ JSON de Blockly', () => {
   });
 
   it('deshabilitar una sentencia con un string multilínea prefija cada línea (§2.5)', async () => {
-    const src = 'def f():\n    x = 1\n    for d in "ab":\n        t = \"\"\"no\nconvertible\"\"\"\n        print(t)\n    return x\n';
+    const src = 'def f():\n    x = 1\n    for d in "ab":\n        t = """no\nconvertible"""\n        print(t)\n    return x\n';
     const m = await blocksOf(src);
     const [def] = JSON.parse(JSON.stringify(moduleStacks(m).map((s) => s.state)));
     // El for es la segunda sentencia del cuerpo del def.
@@ -63,7 +63,7 @@ describe('modelo ⇄ JSON de Blockly', () => {
     const idx = indexParsed(m);
     const out = printModule(attachRanges(back, idx), src, idx);
     expect(out).toBe(
-      'def f():\n    x = 1\n    # [borrador] for d in "ab":\n    # [borrador]     t = \"\"\"no\n    # [borrador] convertible\"\"\"\n    # [borrador]     print(t)\n    return x\n',
+      'def f():\n    x = 1\n    # [borrador] for d in "ab":\n    # [borrador]     t = """no\n    # [borrador] convertible"""\n    # [borrador]     print(t)\n    return x\n',
     );
     // Y vuelve a leerse como el mismo borrador.
     expect(structure(await blocksOf(out))).toEqual(structure(back));

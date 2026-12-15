@@ -14,6 +14,7 @@ import { CALL_KWARGS, COMMON_METHODS } from '../sync/model.js';
 
 const HUE = { ...PALETTE_HUE, opaque: GREY.opaque, comment: GREY.comment };
 
+// biome-ignore lint/suspicious/noExplicitAny: el estado extra de Blockly (`saveExtraState`) es `any`.
 type St = Record<string, any>;
 
 /**
@@ -189,7 +190,7 @@ function define(type: string, spec: Spec) {
         if (c && !target.isConnected()) c.connect(target);
       }
     },
-    customContextMenu(this: ShapedBlock, options: any[]) {
+    customContextMenu(this: ShapedBlock, options: (Blockly.ContextMenuRegistry.ContextMenuOption | Blockly.ContextMenuRegistry.LegacyContextMenuOption)[]) {
       if (this.isInFlyout) return;
       if (spec.kind === 'stmt') {
         const has = bps.has(this);

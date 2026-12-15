@@ -129,10 +129,10 @@ describe("disposición de los paneles", () => {
     const zones = ["center", "left", "right", "top", "bottom"] as const;
     let r = base();
     let seed = 7;
-    const rnd = (n: number) => (
-      (seed = (seed * 1103515245 + 12345) % 2 ** 31),
-      seed % n
-    );
+    const rnd = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed % n;
+    };
     for (let k = 0; k < 2000; k++) {
       const a = ids[rnd(ids.length)]!;
       const b = ids[rnd(ids.length)]!;

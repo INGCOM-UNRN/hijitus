@@ -73,5 +73,5 @@ export function reservedHoles(fromBlocks: (tr: Transaction) => boolean) {
 
 /** ¿Hay algún `___` escrito a mano? */
 export function hasReserved(state: EditorState, field: StateField<DecorationSet>): boolean {
-  return state.field(field, false)?.size ? true : false;
+  return !!state.field(field, false)?.size;
 }

@@ -87,7 +87,7 @@ async function handle(e, url) {
 
 self.addEventListener('message', (e) => {
   const m = e.data;
-  if (!m || m.type !== 'hijitus-reply' || typeof m.ch !== 'string' || typeof m.seq !== 'number' || typeof m.body !== 'string') return;
+  if (m?.type !== 'hijitus-reply' || typeof m.ch !== 'string' || typeof m.seq !== 'number' || typeof m.body !== 'string') return;
   const k = key(m.ch, m.seq);
   const p = pending.get(k);
   if (p) {

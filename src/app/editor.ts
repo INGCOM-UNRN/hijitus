@@ -7,7 +7,7 @@ import * as Blockly from 'blockly/core';
 import { basicSetup, EditorView } from 'codemirror';
 import { python } from './pylang';
 import { HOLE, holesIn, reservedHoles } from './reserved';
-import { EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
+import { type EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
@@ -33,7 +33,7 @@ import { editorTheme, theme } from './theme.js';
 import { applyFoldsToBlocks, foldFromBlocks, refreshBreakpointMarks, selectBlockAt } from './canvas.js';
 import { renameVariable } from './blockcmds.js';
 import { scheduleSave } from './files.js';
-import { r, runner } from './ejecucion.js';
+import { runner } from './ejecucion.js';
 import { refreshHistory } from './menus.js';
 
 // ------------------------------------------------------------------ comandos por sentencia (M51–M54, M60)

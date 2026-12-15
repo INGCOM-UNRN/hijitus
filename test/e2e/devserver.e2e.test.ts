@@ -3,10 +3,10 @@
  * con COOP/COEP y CORS queda en Modo A y puede ejecutar archivos externos en
  * el iframe aislado (SPEC §3.2, §5).
  */
-import { launchBrowser, BROWSER } from './browser.js';
+import { launchBrowser, } from './browser.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Browser } from 'playwright-core';
+import type { Browser } from 'playwright-core';
 import { build } from 'vite';
 
 let proc: ChildProcess;
