@@ -286,7 +286,7 @@ falta).
   - AGENTS.md describe la estructura nueva.
 - **Notas:** hacerlo en varios commits `refactor`, un módulo por vez, con la suite e2e en verde en cada
   uno.
-- **Estado:** pendiente
+- **Estado:** en curso. Primer paso: el `SyncController` (`src/app/sync/controller.ts`).
 
 #### M18 · Máquina de estados de la sincronización
 

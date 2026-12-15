@@ -10,62 +10,28 @@
  *   CodeMirror (§2.2). Deshacer es siempre el de CodeMirror.
  */
 import * as Blockly from 'blockly/core';
-import * as Es from 'blockly/msg/es';
-import { MSG_ES } from '../blocks/msg-es.js';
-import { EditorView, basicSetup } from 'codemirror';
+import { basicSetup, EditorView } from 'codemirror';
 import { python } from './pylang';
-import { HOLE, hasReserved, holesIn, RESERVED_MESSAGE, reservedHoles } from './reserved';
-import { Annotation, Compartment, EditorState, Prec, StateEffect, type ChangeSet, type Extension } from '@codemirror/state';
+import { hasReserved, RESERVED_MESSAGE, reservedHoles } from './reserved';
+import { EditorState, type ChangeSet, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
-import { Decoration, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { foldable, foldedRanges, foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
+import { foldEffect, unfoldEffect } from '@codemirror/language';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
-
-import {
-  defineBlocks,
-  onShapeChange,
-  setBreakpointServices,
-  setNameServices,
-  setStmtServices,
-  toolbox,
-  type MenuItem,
-} from '../blocks/defs.js';
-import { setInteriorFn } from '../blocks/convert.js';
-import type { Module, Stmt } from '../sync/model.js';
-import { allStmts, childBodies } from '../sync/model.js';
+import { onShapeChange } from '../blocks/defs.js';
+import { allStmts } from '../sync/model.js';
 import { PyParser } from '../sync/parser.js';
-import { minimalChange, stringInteriorLines } from '../sync/print.js';
-import { requestPersistence, storageStatus, Storage } from './storage.js';
+import { minimalChange } from '../sync/print.js';
+import { requestPersistence, Storage, storageStatus } from './storage.js';
 import { eraseAll } from './datos.js';
-import { fromBlocks, LIVE_SYNC_MAX_LINES, stmtIdOf, SyncController, syncMarks } from './sync/controller.js';
+import { fromBlocks, LIVE_SYNC_MAX_LINES, SyncController, syncMarks } from './sync/controller.js';
 import { provide, status } from './ctx.js';
 import { ask, askConfirm, askText, el, helpDialog, showDialog, showHelp, showShortcuts } from './dialogs.js';
 import { formatPython } from './format.js';
-import { breakpointGutter, breakpointLines, changesBreakpoints, relocateBreakpoints, runMarks, setBreakpoint } from './debugui.js';
-import {
-  duplicateStmt,
-  findStmt,
-  indentForBlankLine,
-  mixedIndent,
-  moveStmt,
-  normalizeIndent,
-  reindentPaste,
-  toggleDraft,
-  toggleDraftLines,
-  unwrappable,
-  unwrapStmt,
-  wrapStmts,
-  WRAPPERS,
-  type Edit,
-  type Wrapper,
-} from './textcmds.js';
-import { indentUnit } from '../sync/generate.js';
-import { setupPalette } from './paleta.js';
-import { parseHoleExpr } from './hueco.js';
+import { breakpointGutter, breakpointLines, changesBreakpoints, runMarks, setBreakpoint } from './debugui.js';
+import { findStmt } from './textcmds.js';
 import { Outline, outlineOf } from './outline.js';
-import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { renderMarkdown, safeHref, splitFrontMatter } from './markdown.js';
@@ -76,27 +42,24 @@ import {
   findGuide,
   guideExercises,
   guideWorkspaceId,
+  MARCAS,
   MAX_CATALOG,
   nextExercise,
   normalizeRoot,
   parseCatalog,
   siteUrl,
   starterFromFicha,
+  type Catalogo,
   type CatEjercicio,
   type CatGuia,
-  type Catalogo,
   type Estado,
   type Filters,
-  MARCAS,
 } from './catalog.js';
 import { renderGuide, type GuideMode, type GuideView } from './guide.js';
 import { casosDeFicha, MODOS, type Caso, type Modo, type ResultadoCaso } from './casos.js';
 import { renderCasos } from './casosui.js';
 import { aCasos, cargar, EJEMPLO_PRUEBAS, pruebasDeFicha, resumenPruebas } from './pruebas.js';
 import { PruebasEditor } from './pruebasui.js';
-
-/** La versión de este build (vite.config.ts): SemVer, con `+<commit>` si no es la publicada. */
-const VERSION = __HIJITUS_VERSION__;
 import { sha256 } from './sha.js';
 import {
   armarEntrega,
@@ -112,28 +75,28 @@ import {
 import {
   activeFile,
   addFile,
+  closeTab,
   copyName,
   exerciseFileName,
   fileNameError,
   findExercise,
   guideWorkspace,
-  legacyWorkspace,
   LEGACY_KEY,
-  closeTab,
+  legacyWorkspace,
+  MAX_PRUEBAS,
   neighbor,
   newKey,
-  openFiles,
-  reopenTab,
   newWorkspace,
+  openFiles,
   practiceId,
   practiceWorkspace,
+  pruebasFileName,
   removeFile,
   renameFile,
+  reopenTab,
   sanitizeFileName,
   uniqueFileName,
   updateFile,
-  MAX_PRUEBAS,
-  pruebasFileName,
   zipName,
   type Ejercicio,
   type FileEntry,
@@ -141,11 +104,33 @@ import {
 } from './project.js';
 import { makeZip } from './zip.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
-import { Cmd, byteColToUtf16 } from '../runtime/protocol.js';
-import { MODULE_SCOPE, visibleNames } from '../sync/scope.js';
-import { extractFunction } from '../sync/refactor.js';
+import { byteColToUtf16, Cmd } from '../runtime/protocol.js';
 import { Dock } from './dock.js';
 import { group, split } from './docklayout.js';
+import { applyTheme, editorTheme, initTheme, onThemeChange, theme, themeButton, themeExtension, type Theme } from './theme.js';
+import { draftCommand, indentGuides, initEditor, refreshIndentWarn, refreshNames, scopedNames, textCommands } from './editor.js';
+import {
+  applyFoldsToBlocks,
+  canvasSelected,
+  createBlocksWorkspace,
+  expandAll,
+  flash,
+  focusCurrentFunction,
+  foldFromBlock,
+  foldFromBlocks,
+  foldsAfterRender,
+  initCanvas,
+  refreshBreakpointMarks,
+  resetCanvasMarks,
+  selectBlockAt,
+  showSelected,
+  toggleTextBlocks,
+} from './canvas.js';
+import { initCanvasKeys } from './canvaskeys.js';
+import { initBlockCmds } from './blockcmds.js';
+
+/** La versión de este build (vite.config.ts): SemVer, con `+<commit>` si no es la publicada. */
+const VERSION = __HIJITUS_VERSION__;
 
 // ------------------------------------------------------------------ paneles (antes que nada: mueven los elementos)
 
@@ -234,9 +219,7 @@ let switchToken = 0;
 const tabsEl = document.getElementById('file-tabs')!;
 const editorPanel = document.getElementById('editor-panel')!;
 
-
 // ------------------------------------------------------------------ CodeMirror
-
 
 /** `___` escrito a mano: aviso de identificador reservado (§2.5). */
 const reserved = reservedHoles((tr) => tr.annotation(fromBlocks) === true);
@@ -261,345 +244,7 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   }
 });
 
-// ------------------------------------------------------------------ tema (SPEC §6.2)
-
-type Theme = 'light' | 'dark';
-const THEME_KEY = 'hijitus-theme';
-const savedTheme = localStorage.getItem(THEME_KEY);
-let theme: Theme =
-  savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-document.documentElement.dataset.theme = theme;
-const editorTheme = new Compartment();
-
-// ------------------------------------------------------------------ comandos por sentencia (M51–M54, M60)
-
-
-/** Aplica un comando de `textcmds.ts` en un solo paso de deshacer, con los breakpoints detrás de sus líneas. */
-function applyTextEdit(e: Edit, userEvent: string) {
-  const changes = view.state.changes(e.changes);
-  const bp = relocateBreakpoints(view.state, changes, new Map(e.lineMap));
-  view.dispatch({ changes, selection: { anchor: e.anchor, head: e.head }, effects: bp ? [bp] : [], scrollIntoView: true, userEvent });
-}
-
-/** Ctrl+Shift+/ o Ctrl+Alt+D (M51): las sentencias seleccionadas pasan a borrador, o vuelven. */
-function draftCommand(): boolean {
-  const { from, to } = view.state.selection.main;
-  const text = view.state.doc.toString();
-  const m = ctl.modelForText();
-  applyTextEdit((m && toggleDraft(text, m, from, to)) ?? toggleDraftLines(text, from, to), 'input.draft');
-  return true;
-}
-
-/** Alt+↑/↓ (M52) y Alt+Shift+↓ (M53) en la cabecera de una sentencia compuesta; si no, rige lo de siempre (por línea). */
-const stmtCommand =
-  (f: (text: string, m: Module, pos: number) => Edit | null, userEvent: string) =>
-  (v: EditorView): boolean => {
-    const sel = v.state.selection.main;
-    if (!sel.empty || v.state.selection.ranges.length > 1) return false;
-    const m = ctl.modelForText();
-    const e = m && f(v.state.doc.toString(), m, sel.head);
-    if (!e) return false;
-    if (e.changes.length) applyTextEdit(e, userEvent);
-    return true;
-  };
-
-/** Tab / Shift+Tab (M54): el hueco `___` siguiente o anterior. Sin huecos, Tab hace lo de siempre. */
-const holeCommand =
-  (dir: 1 | -1) =>
-  (v: EditorView): boolean => {
-    const holes = holesIn(v.state, 0, v.state.doc.length);
-    if (!holes.length) return false;
-    const sel = v.state.selection.main;
-    const onHole = holes.includes(sel.from) && sel.to === sel.from + HOLE.length;
-    const next =
-      dir === 1
-        ? (holes.find((h) => (onHole ? h > sel.from : h >= sel.head)) ?? holes[0]!)
-        : ([...holes].reverse().find((h) => (onHole ? h < sel.from : h + HOLE.length <= sel.head)) ?? holes[holes.length - 1]!);
-    v.dispatch({ selection: { anchor: next, head: next + HOLE.length }, scrollIntoView: true });
-    return true;
-  };
-
-/**
- * Pegar re-sangrando (M60): en una línea vacía (o solo con sangría), lo pegado
- * queda al nivel de esa línea y en la unidad del archivo. En la mitad de una
- * línea, o adentro de un string o un comentario, se pega tal cual.
- */
-function pasteReindented(event: ClipboardEvent, v: EditorView): boolean {
-  const data = event.clipboardData?.getData('text/plain');
-  if (!data || v.state.selection.ranges.length > 1) return false;
-  const sel = v.state.selection.main;
-  const line = v.state.doc.lineAt(sel.from);
-  const before = v.state.sliceDoc(line.from, sel.from);
-  const after = v.state.sliceDoc(sel.to, v.state.doc.lineAt(sel.to).to);
-  if (before.trim() || after.trim()) return false;
-  if (!data.includes('\n') && !/^[ \t]/.test(data)) return false;
-  const node = syntaxTree(v.state).resolveInner(sel.from, -1);
-  if (/String|Comment/.test(node.name)) return false;
-  const text = v.state.doc.toString();
-  const unit = indentUnit(text);
-  const target = before || indentForBlankLine(text, line.number, unit);
-  const out = reindentPaste(data, target, unit);
-  v.dispatch({ changes: { from: line.from, to: sel.to, insert: out }, selection: { anchor: line.from + out.length }, scrollIntoView: true, userEvent: 'input.paste' });
-  event.preventDefault();
-  return true;
-}
-
-// ------------------------------------------------------------------ sangría (M55)
-
-/** Unidad de sangría del archivo, mirando el principio (ahí casi siempre está el primer bloque). */
-function fileIndentUnit(state: EditorState): string {
-  const doc = state.doc;
-  return indentUnit(doc.sliceString(0, doc.line(Math.min(doc.lines, 300)).to));
-}
-
-const guideMark = Decoration.mark({ class: 'cm-indent-guides' });
-
-/** Guías de sangría: la sangría de cada línea visible lleva rayas cada unidad (el ancho va en `--indent-cols`). */
-const indentGuides = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-    cols = '';
-    constructor(v: EditorView) {
-      this.decorations = this.build(v);
-    }
-    update(u: ViewUpdate) {
-      if (u.docChanged || u.viewportChanged) this.decorations = this.build(u.view);
-    }
-    build(v: EditorView): DecorationSet {
-      const unit = fileIndentUnit(v.state);
-      this.cols = String(unit === '\t' ? v.state.tabSize : unit.replace(/\t/g, ' '.repeat(v.state.tabSize)).length);
-      const marks = [];
-      for (const { from, to } of v.visibleRanges) {
-        for (let pos = from; pos <= to; ) {
-          const line = v.state.doc.lineAt(pos);
-          const n = /^[ \t]*/.exec(line.text)![0].length;
-          // Solo si hay código después: una línea en blanco no lleva guías.
-          if (n > 0 && n < line.length) marks.push(guideMark.range(line.from, line.from + n));
-          pos = line.to + 1;
-        }
-      }
-      return Decoration.set(marks);
-    }
-  },
-  {
-    decorations: (p) => p.decorations,
-    // Por el facet: CodeMirror reescribe los atributos del contenido y borraría un estilo puesto a mano.
-    provide: (plugin) => EditorView.contentAttributes.of((v) => ({ style: `--indent-cols: ${v.plugin(plugin)?.cols || 4}` })),
-  },
-);
-
-const indentWarn = byId('indent-warn');
-const indentWarnButton = indentWarn.querySelector('button')!;
-
-/** Muestra u oculta el aviso de tabs y espacios mezclados (después de cada sincronización texto → bloques). */
-function refreshIndentWarn() {
-  const text = view.state.doc.toString();
-  const mixed = text.includes('\t') && mixedIndent(text);
-  indentWarn.hidden = !mixed;
-  if (!mixed) return;
-  const unit = fileIndentUnit(view.state);
-  indentWarnButton.textContent = unit === '\t' ? 'Convertir todo a tabulaciones' : `Convertir todo a ${unit.length} espacios`;
-}
-
-/** Lleva toda la sangría a la unidad del archivo, en un solo paso de deshacer y tocando solo la sangría. */
-function convertIndent() {
-  const doc = view.state.doc;
-  const out = normalizeIndent(doc.toString(), fileIndentUnit(view.state)).split('\n');
-  if (out.length !== doc.lines) return;
-  const changes = [];
-  for (let i = 1; i <= doc.lines; i++) {
-    const line = doc.line(i);
-    const now = out[i - 1]!;
-    if (now === line.text) continue;
-    const a = /^[ \t]*/.exec(line.text)![0].length;
-    const b = /^[ \t]*/.exec(now)![0].length;
-    // Normalmente cambia solo la sangría; si no, la línea entera.
-    if (now.slice(b) === line.text.slice(a)) changes.push({ from: line.from, to: line.from + a, insert: now.slice(0, b) });
-    else changes.push({ from: line.from, to: line.to, insert: now });
-  }
-  if (changes.length) view.dispatch({ changes, userEvent: 'input.indent' });
-  view.focus();
-}
-indentWarnButton.addEventListener('click', convertIndent);
-
-// ------------------------------------------------------------------ nombres por ámbito (M57–M59)
-
-/** Contexto de nombres del texto, si el modelo está al día (`force`: sincroniza antes, para un comando). */
-function nameContext(force: boolean): NameContext | null {
-  if (force ? !ctl.modelForText() : ctl.sync.texto !== 'al-dia' || ctl.sync.textoAtrasado || ctl.sync.reparseoPendiente) return null;
-  return { text: view.state.doc.toString(), tree: syntaxTree(view.state), stmts: allStmts(ctl.model.body), info: ctl.scopes };
-}
-
-function warnStatus(text: string) {
-  status([{ text, cls: 'warn' }]);
-}
-
-/** F12 o Ctrl+clic (M57): a la definición del nombre en `pos`, en el texto y en el lienzo. */
-function goToDefinition(pos: number, fromCanvas = false): boolean {
-  const c = nameContext(true);
-  if (!c) {
-    warnStatus('Para ir a la definición, el programa no tiene que tener errores de sintaxis.');
-    return true;
-  }
-  const r = nameAt(c, pos);
-  if (!r) return false;
-  const d = definitionOf(c, r);
-  if (!d) {
-    warnStatus(`«${r.name}» no está definido en este programa${BUILTIN_NAMES.has(r.name) ? ': es parte de Python' : ''}.`);
-    return true;
-  }
-  view.dispatch({ selection: { anchor: d.at.from, head: d.at.to }, scrollIntoView: true });
-  const b = ws.getBlockById(d.stmt) as Blockly.BlockSvg | null;
-  if (b) {
-    ws.centerOnBlock(b.id, true);
-    if (fromCanvas) Blockly.getFocusManager().focusNode(b);
-  }
-  if (!fromCanvas) view.focus();
-  return true;
-}
-
-const BUILTIN_NAMES = new Set(
-  'print input int float str bool len range list dict set tuple abs min max sum round sorted reversed enumerate zip open type isinstance map filter any all chr ord divmod pow'.split(
-    ' ',
-  ),
-);
-
-/** F2 en el texto (M59): renombrar la variable del cursor en su ámbito. */
-function renameAtCursor(): boolean {
-  const c = nameContext(true);
-  const r = c && nameAt(c, view.state.selection.main.head);
-  if (!c || !r) return false;
-  const key = scopeKey(c, r);
-  if (key === null || key === FREE) {
-    warnStatus(`«${r.name}» no está definido en este programa: no hay nada que renombrar.`);
-    return true;
-  }
-  if (key.includes('@')) {
-    // Variable de una comprensión o una lambda: el modelo no la ve, se renombra en el texto.
-    const occ = occurrences(c, r);
-    void askText(`Renombrar «${r.name}»`, 'Nombre nuevo (solo en su ámbito):', r.name, badIdentifier).then((to) => {
-      if (!to || to === r.name || view.state.doc.toString() !== c.text) return;
-      view.dispatch({ changes: occ.map((o) => ({ from: o.from, to: o.to, insert: to })), userEvent: 'input.rename' });
-      view.focus();
-    });
-    return true;
-  }
-  void renameVariable(stmtAt(c.stmts, r.from)?.id ?? null, r.name).then(() => view.focus());
-  return true;
-}
-
-/** Refresca el resaltado de apariciones (después de una sincronización). */
-const refreshNames = StateEffect.define<null>();
-const occurrenceMark = Decoration.mark({ class: 'cm-name-occurrence' });
-/** Campos de nombres de los bloques (`NAME`, `CALLEE`, `T0`, `P0`, `N0`…). */
-const NAME_FIELD = /^(NAME|CALLEE|[TPN]\d+)$/;
-let markedFields: Blockly.Field[] = [];
-
-/** Marca en el lienzo los campos con el nombre `name` de las sentencias `stmtIds`. */
-function markBlockNames(name: string | null, stmtIds: Set<string>) {
-  for (const f of markedFields) f.getSvgRoot()?.classList.remove('hijitus-name-occurrence');
-  markedFields = [];
-  if (!name) return;
-  for (const id of stmtIds) {
-    const b = ws.getBlockById(id);
-    if (!b) continue;
-    // Solo los bloques de esa sentencia (sus expresiones), no los de su cuerpo.
-    for (const d of b.getDescendants(false)) {
-      if (stmtIdOf(d.id) !== id) continue;
-      for (const input of d.inputList)
-        for (const f of input.fieldRow)
-          if (f.name && NAME_FIELD.test(f.name) && f.getValue() === name) {
-            f.getSvgRoot()?.classList.add('hijitus-name-occurrence');
-            markedFields.push(f);
-          }
-    }
-  }
-}
-
-/**
- * Apariciones del nombre del cursor en su ámbito (M58), en el texto y en los
- * bloques. Reemplaza, para las variables, a `highlightSelectionMatches`, que
- * marca el mismo texto en cualquier función.
- */
-const scopedNames = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet = Decoration.none;
-    active = false;
-    update(u: ViewUpdate) {
-      if (u.docChanged) {
-        this.set(Decoration.none, false);
-        markBlockNames(null, new Set());
-        return;
-      }
-      if (u.selectionSet || u.transactions.some((tr) => tr.effects.some((e) => e.is(refreshNames)))) this.compute(u.view);
-    }
-    set(d: DecorationSet, active: boolean) {
-      this.decorations = d;
-      this.active = active;
-    }
-    compute(v: EditorView) {
-      const sel = v.state.selection;
-      const c = sel.ranges.length === 1 ? nameContext(false) : null;
-      const r = c && nameAt(c, sel.main.head);
-      // Con una selección, solo si es exactamente el nombre (un doble clic).
-      if (!c || !r || (!sel.main.empty && (sel.main.from !== r.from || sel.main.to !== r.to))) {
-        this.set(Decoration.none, false);
-        markBlockNames(null, new Set());
-        return;
-      }
-      const occ = occurrences(c, r);
-      this.set(Decoration.set(occ.map((o) => occurrenceMark.range(o.from, o.to))), !sel.main.empty);
-      const ids = new Set<string>();
-      for (const o of occ) {
-        const s = stmtAt(c.stmts, o.from);
-        if (s) ids.add(s.id);
-      }
-      markBlockNames(r.name, ids);
-    }
-  },
-  {
-    decorations: (p) => p.decorations,
-    // Con un nombre seleccionado, el resaltado de `highlightSelectionMatches` no se muestra.
-    provide: (plugin) => EditorView.editorAttributes.of((v) => (v.plugin(plugin)?.active ? { class: 'cm-scoped-names' } : null)),
-  },
-);
-
-const textCommands: Extension = [
-  Prec.highest(
-    keymap.of([
-      { key: 'Alt-ArrowUp', run: stmtCommand((t, m, p) => moveStmt(t, m, p, -1), 'move.line') },
-      { key: 'Alt-ArrowDown', run: stmtCommand((t, m, p) => moveStmt(t, m, p, 1), 'move.line') },
-      { key: 'Shift-Alt-ArrowDown', run: stmtCommand(duplicateStmt, 'input.copyline') },
-      { key: 'Tab', run: holeCommand(1) },
-      { key: 'Shift-Tab', run: holeCommand(-1) },
-      { key: 'F12', run: (v) => goToDefinition(v.state.selection.main.head) },
-      { key: 'F2', run: renameAtCursor },
-    ]),
-  ),
-  Prec.highest(
-    EditorView.domEventHandlers({
-      keydown(e) {
-        // Ctrl+Shift+/ por la tecla física (antes que el keymap, que lo tomaría como Ctrl+/,
-        // comentar). En los teclados en español `/` es Shift+7: ahí Ctrl+Shift+7 sigue siendo
-        // comentar, y el borrador es Ctrl+Alt+D (sin AltGr).
-        const slash = (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'Slash';
-        const altD = e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyD';
-        if (!slash && !altD) return false;
-        e.preventDefault();
-        return draftCommand();
-      },
-      paste: pasteReindented,
-      mousedown(e, v) {
-        // Ctrl+clic (Cmd+clic) sobre un nombre: a su definición (M57). En otro lado, el cursor múltiple de siempre.
-        if (e.button !== 0 || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return false;
-        const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
-        if (pos === null || !goToDefinition(pos)) return false;
-        e.preventDefault();
-        return true;
-      },
-    }),
-  ),
-];
+initEditor();
 
 /** Extensiones del editor: cada archivo tiene su `EditorState`, con las mismas. */
 function editorExtensions(): Extension[] {
@@ -626,70 +271,8 @@ const view = new EditorView({
 
 // ------------------------------------------------------------------ Blockly
 
-Blockly.setLocale(Es as unknown as Record<string, string>);
-// Lo que `msg/es` todavía no traduce: navegación por teclado y lector de pantalla (M43).
-Object.assign(Blockly.Msg, MSG_ES);
-defineBlocks();
-setInteriorFn(stringInteriorLines);
-
-/** Tema oscuro de Blockly; los colores de los bloques son los de la paleta (AA). */
-const darkBlocks = Blockly.Theme.defineTheme('hijitus-dark', {
-  name: 'hijitus-dark',
-  base: Blockly.Themes.Classic,
-  componentStyles: {
-    workspaceBackgroundColour: '#1d2127',
-    toolboxBackgroundColour: '#262b33',
-    toolboxForegroundColour: '#e6e9ee',
-    flyoutBackgroundColour: '#262b33',
-    flyoutForegroundColour: '#e6e9ee',
-    flyoutOpacity: 1,
-    scrollbarColour: '#5a6372',
-    scrollbarOpacity: 0.7,
-    insertionMarkerColour: '#ffffff',
-    insertionMarkerOpacity: 0.3,
-    cursorColour: '#d0d0d0',
-  },
-});
-const blocksTheme = (t: Theme) => (t === 'dark' ? darkBlocks : Blockly.Themes.Classic);
-
-const ws = Blockly.inject('blocks', {
-  theme: blocksTheme(theme),
-  toolbox,
-  renderer: 'zelos',
-  // Medios desde el mismo origen: con COEP no se pueden cargar de otro (§3.2).
-  media: `${import.meta.env.BASE_URL}blockly-media/`,
-  trashcan: true,
-  zoom: { controls: true, wheel: true, startScale: 0.8 },
-  move: { scrollbars: true, drag: true, wheel: false },
-});
-// Buscador y categoría «Recientes» de la paleta (M61, M62).
-setupPalette({ ws, toolbox, applying: () => ctl.sync.aplicando });
-// Los paneles cambian de tamaño sin que cambie la ventana: Blockly se acomoda al suyo.
-new ResizeObserver(() => {
-  if (byId('blocks').offsetWidth > 0) Blockly.svgResize(ws);
-}).observe(byId('blocks'));
-
-// Deshacer unificado (SPEC §2.2.5): Ctrl+Z en los bloques deshace en CodeMirror.
-{
-  const reg = Blockly.ShortcutRegistry.registry;
-  const K = Blockly.utils.KeyCodes;
-  const key = (k: number, mods: number[]) => reg.createSerializedKey(k, mods);
-  const shortcuts = [
-    { name: 'undo', cmd: undo, keys: [key(K.Z, [K.CTRL]), key(K.Z, [K.META])] },
-    { name: 'redo', cmd: redo, keys: [key(K.Z, [K.CTRL, K.SHIFT]), key(K.Z, [K.META, K.SHIFT]), key(K.Y, [K.CTRL])] },
-  ];
-  for (const { name, cmd, keys } of shortcuts) {
-    reg.unregister(name);
-    reg.register({
-      name,
-      preconditionFn: (w) => !w.isReadOnly(),
-      callback: () => cmd(view),
-      keyCodes: keys,
-    });
-  }
-}
-
-
+provide({ view });
+const ws = createBlocksWorkspace();
 /** La sincronización texto ⇄ bloques (M17, `sync/controller.ts`). */
 const ctl = new SyncController(
   view,
@@ -704,10 +287,7 @@ const ctl = new SyncController(
     },
     report,
     decorate: () => refreshBreakpointMarks(),
-    afterRender() {
-      // Lo que el redibujo recreó vuelve a estar colapsado si su sentencia sigue plegada.
-      if (collapsedIds.size || foldedRanges(view.state).size) applyFoldsToBlocks(true);
-    },
+    afterRender: foldsAfterRender,
     flash,
     afterTextSync() {
       refreshIndentWarn();
@@ -717,13 +297,9 @@ const ctl = new SyncController(
   },
   import.meta.env.DEV,
 );
-provide({ view, ws, ctl, dock });
-/**
- * Bloque marcado desde el texto. Es solo el efecto visual de selección: en
- * Blockly 13, `common.setSelected` además enfoca el bloque, y eso le sacaba
- * el foco al editor de texto con cada movimiento del cursor.
- */
-let textMarked: Blockly.BlockSvg | null = null;
+provide({ ws, ctl, dock });
+initCanvas();
+initBlockCmds();
 
 ws.addChangeListener((e: Blockly.Events.Abstract) => {
   if (ctl.applying) return;
@@ -735,23 +311,20 @@ ws.addChangeListener((e: Blockly.Events.Abstract) => {
     return;
   }
   if (e.type === Blockly.Events.SELECTED) {
-    const id = (e as Blockly.Events.Selected).newElementId ?? null;
-    // Una selección hecha en el lienzo (mouse o teclado) reemplaza la marcada desde el texto.
-    if (textMarked && textMarked.id !== id) showSelected(null);
-    selectTextOf(id);
+    canvasSelected((e as Blockly.Events.Selected).newElementId ?? null);
     return;
   }
   if (e.isUiEvent) return;
   ctl.onBlocksChange(e);
 });
 onShapeChange((b) => ctl.onShapeChange(b));
+initCanvasKeys();
 
 // ------------------------------------------------------------------ texto → bloques
 
 const manualSync = document.getElementById('manual-sync') as HTMLButtonElement;
 
 manualSync.addEventListener('click', () => ctl.syncNow());
-
 
 // ------------------------------------------------------------------ esquema (M68)
 
@@ -781,593 +354,6 @@ function report(ms: number, divergences: number) {
   if (saveState) parts.push({ text: saveState === 'guardado' ? 'Guardado en este navegador' : saveState });
   status(parts);
 }
-
-/** Bloque con el foco del teclado en el lienzo (no el marcado desde el texto), o null. */
-function focusedBlockId(): string | null {
-  if (!byId('blocks').contains(document.activeElement)) return null;
-  const n = Blockly.getFocusManager().getFocusedNode();
-  return n instanceof Blockly.BlockSvg ? n.id : null;
-}
-
-
-// ------------------------------------------------------------------ plegado ⇄ colapsado (M56)
-
-/** Un plegado hecho desde el lienzo: el oyente del texto no lo devuelve. */
-const foldFromBlocks = Annotation.define<boolean>();
-/** Bloques colapsados por un plegado del texto (o que plegaron el texto al colapsarse). */
-let collapsedIds = new Set<string>();
-
-/** Líneas de la cabecera de una sentencia compuesta: de la primera (con sus decoradores) a la anterior a su cuerpo. */
-function headerLines(s: Stmt): [number, number] | null {
-  const first = childBodies(s)[0]?.[0];
-  if (!s.range || !first?.range) return null;
-  const doc = view.state.doc;
-  const a = doc.lineAt(s.range.from).number;
-  const b = doc.lineAt(first.range.from).number - 1;
-  return b >= a ? [a, b] : null;
-}
-
-/** El rango que CodeMirror plegaría para la sentencia `s` (el de su cabecera). */
-function foldRangeOf(s: Stmt): { from: number; to: number } | null {
-  const h = headerLines(s);
-  if (!h) return null;
-  for (let n = h[0]; n <= h[1]; n++) {
-    const line = view.state.doc.line(n);
-    const r = foldable(view.state, line.from, line.to);
-    if (r) return r;
-  }
-  return null;
-}
-
-/** Colapsa en el lienzo las sentencias plegadas en el texto, y expande las que se desplegaron. */
-function applyFoldsToBlocks(afterRender = false) {
-  // Con el texto adelantado al modelo, lo hace el próximo redibujo.
-  if (!afterRender && (ctl.sync.texto !== 'al-dia' || ctl.sync.textoAtrasado)) return;
-  const want = new Set<string>();
-  const folded = foldedRanges(view.state);
-  if (folded.size || collapsedIds.size) {
-    const byLine = new Map<number, Stmt>();
-    if (folded.size)
-      for (const s of allStmts(ctl.model.body)) {
-        const h = headerLines(s);
-        // En preorden, la sentencia más interna pisa a la que la contiene.
-        if (h) for (let n = h[0]; n <= h[1]; n++) byLine.set(n, s);
-      }
-    folded.between(0, view.state.doc.length, (from) => {
-      const s = byLine.get(view.state.doc.lineAt(from).number);
-      if (s) want.add(s.id);
-    });
-  }
-  ctl.withoutSync(() => {
-    for (const id of new Set([...collapsedIds, ...want])) {
-      const b = ws.getBlockById(id);
-      if (b && b.isCollapsed() !== want.has(id)) b.setCollapsed(want.has(id));
-    }
-  });
-  collapsedIds = want;
-}
-
-/** Colapsar o expandir un bloque pliega o despliega su sentencia en el texto. */
-function foldFromBlock(id: string, on: boolean) {
-  if (!ctl.modelForText()) return;
-  const s = ctl.parsed.get(stmtIdOf(id));
-  // Solo los bloques de sentencias (no los de expresiones, `<id>~…`).
-  if (!s || s.id !== id) return;
-  const r = foldRangeOf(s);
-  if (!r) return;
-  const effects: StateEffect<unknown>[] = [];
-  let already = false;
-  foldedRanges(view.state).between(r.from, r.from, (from, to) => {
-    if (from !== r.from) return;
-    already = true;
-    if (!on) effects.push(unfoldEffect.of({ from, to }));
-  });
-  if (on && !already) effects.push(foldEffect.of(r));
-  if (on) collapsedIds.add(id);
-  else collapsedIds.delete(id);
-  if (effects.length) view.dispatch({ effects, annotations: foldFromBlocks.of(true) });
-}
-
-
-/** La sentencia conocida (del último parseo) más cercana que contiene a `b`. */
-function knownStmt(b: Blockly.Block | null): string | null {
-  for (let x = b; x; x = x.getParent()) {
-    const id = stmtIdOf(x.id);
-    if (ctl.scopes.scopeOf.has(id)) return id;
-  }
-  return null;
-}
-
-
-setNameServices({
-  visible(b) {
-    const id = knownStmt(b);
-    return id ? visibleNames(ctl.scopes, id) : [...(ctl.scopes.names.get(MODULE_SCOPE) ?? [])].sort();
-  },
-  rename(b, from) {
-    void renameVariable(knownStmt(b), from);
-  },
-});
-
-/**
- * Renombrar `from` en su ámbito visto desde la sentencia `at` (§1.5), desde el
- * menú de un bloque o con F2 en el texto (M59). Pide el nombre nuevo y, si
- * choca con otro nombre visible, confirmación. Un solo paso de deshacer.
- */
-async function renameVariable(at: string | null, from: string): Promise<boolean> {
-  const to = await askText(`Renombrar «${from}»`, 'Nombre nuevo (solo en su ámbito):', from, (v) => badIdentifier(v));
-  if (!to || to === from) return false;
-  const visible = at ? visibleNames(ctl.scopes, at) : [...(ctl.scopes.names.get(MODULE_SCOPE) ?? [])];
-  if (visible.includes(to)) {
-    const p = document.createElement('p');
-    p.textContent = `Ya hay un «${to}» visible desde acá. Si seguís, las dos variables pasan a ser la misma y el programa puede cambiar lo que hace.`;
-    if (!(await ask(`«${to}» ya existe`, [p], 'Renombrar igual'))) return false;
-  }
-  ctl.rename(at, from, to);
-  return true;
-}
-
-// ------------------------------------------------------------------ breakpoints desde los bloques (SPEC §4.4)
-
-/** Línea (1-based) donde empieza la sentencia del bloque, si se conoce. */
-function blockLine(b: Blockly.Block): number | null {
-  const s = ctl.parsed.get(b.id);
-  if (!s?.range) return null;
-  return view.state.doc.lineAt(Math.min(s.range.from, view.state.doc.length)).number;
-}
-
-/** Un breakpoint se ve en ambas vistas: en el margen del texto y como contorno del bloque. */
-/** Bloques marcados con breakpoint: así solo se toca el DOM de los que cambian. */
-let bpMarked = new Set<Blockly.BlockSvg>();
-
-function refreshBreakpointMarks() {
-  const lines = new Set(breakpointLines(view.state));
-  const next = new Set<Blockly.BlockSvg>();
-  // Sin breakpoints (lo habitual al editar) no hace falta recorrer los bloques.
-  if (lines.size) {
-    for (const b of ws.getAllBlocks(false)) {
-      if (!b.previousConnection) continue;
-      const l = blockLine(b);
-      if (l !== null && lines.has(l)) next.add(b);
-    }
-  }
-  for (const b of bpMarked) if (!next.has(b)) b.getSvgRoot()?.classList.remove('hijitus-breakpoint');
-  for (const b of next) if (!bpMarked.has(b)) b.getSvgRoot().classList.add('hijitus-breakpoint');
-  bpMarked = next;
-}
-
-setBreakpointServices({
-  has(b) {
-    const l = blockLine(b);
-    return l === null ? null : breakpointLines(view.state).includes(l);
-  },
-  toggle(b) {
-    const l = blockLine(b);
-    if (l !== null) setBreakpoint(view, l, !breakpointLines(view.state).includes(l));
-  },
-});
-
-// ------------------------------------------------------------------ envolver y desenvolver (M65, M66)
-
-const WRAP_LABELS: Record<Wrapper, string> = {
-  if: 'if ___:',
-  for: 'for x in ___:',
-  while: 'while ___:',
-  def: 'def funcion():',
-  try: 'try: … except ___:',
-};
-
-/** Envolver en… (M65): elige la construcción y cuántas sentencias, y las envuelve en un paso de deshacer. */
-async function wrapBlock(id: string) {
-  const m0 = ctl.modelForText();
-  const f0 = m0 && findStmt(m0, id);
-  if (!f0) return;
-  const kind = document.createElement('select');
-  kind.id = 'wrap-kind';
-  for (const k of WRAPPERS) kind.add(new Option(WRAP_LABELS[k], k));
-  const count = document.createElement('input');
-  count.id = 'wrap-count';
-  count.type = 'number';
-  count.min = '1';
-  count.max = String(f0.body.length - f0.index);
-  count.value = '1';
-  const label = (text: string, field: HTMLElement) => {
-    const l = document.createElement('label');
-    l.append(text, field);
-    return l;
-  };
-  queueMicrotask(() => kind.focus());
-  let edit: Edit | null = null;
-  const ok = await ask('Envolver en…', [label('Construcción', kind), label('Cuántas sentencias (esta y las que siguen)', count)], 'Envolver', () => {
-    const m = ctl.modelForText();
-    if (!m) return 'El texto tiene errores o se está sincronizando: probá de nuevo en un momento.';
-    edit = wrapStmts(view.state.doc.toString(), m, id, Number(count.value) || 1, kind.value as Wrapper, fileIndentUnit(view.state));
-    return edit ? null : 'No se puede: la sentencia comparte la línea con otra (;).';
-  });
-  if (ok && edit) applyTextEdit(edit, 'input.envolver');
-}
-
-/** Extraer a una función (M67): el nombre y cuántas sentencias; un paso de deshacer. */
-async function extractBlock(id: string) {
-  const m0 = ctl.modelForText();
-  const f0 = m0 && findStmt(m0, id);
-  if (!f0) return;
-  const field = (id: string, type: string, value: string) => {
-    const i = document.createElement('input');
-    i.id = id;
-    i.type = type;
-    i.value = value;
-    i.autocomplete = 'off';
-    i.spellcheck = false;
-    return i;
-  };
-  const name = field('extract-name', 'text', 'nueva_funcion');
-  const count = field('extract-count', 'number', '1');
-  count.min = '1';
-  count.max = String(f0.body.length - f0.index);
-  const label = (text: string, f: HTMLElement) => {
-    const l = document.createElement('label');
-    l.append(text, f);
-    return l;
-  };
-  queueMicrotask(() => {
-    name.focus();
-    name.select();
-  });
-  let edit: Edit | null = null;
-  const ok = await ask('Extraer a una función', [label('Nombre', name), label('Cuántas sentencias (esta y las que siguen)', count)], 'Extraer', () => {
-    const n = name.value.trim();
-    const bad = badIdentifier(n);
-    if (bad) return bad;
-    const m = ctl.modelForText();
-    if (!m) return 'El texto tiene errores o se está sincronizando: probá de nuevo en un momento.';
-    const r = extractFunction(view.state.doc.toString(), m, id, Number(count.value) || 1, n, fileIndentUnit(view.state), ctl.opaqueBindings);
-    if (!r.ok) return r.error;
-    edit = r.edit;
-    return null;
-  });
-  if (ok && edit) applyTextEdit(edit, 'input.extraer');
-}
-
-/** Quitar el if, for, while o try conservando el cuerpo (M66). */
-function unwrapBlock(id: string) {
-  const m = ctl.modelForText();
-  const e = m && unwrapStmt(view.state.doc.toString(), m, id);
-  if (e) applyTextEdit(e, 'input.desenvolver');
-}
-
-setStmtServices((b): MenuItem[] => {
-  if (!b.isEnabled() || ws.isReadOnly()) return [];
-  const m = ctl.modelForText();
-  const f = m && findStmt(m, b.id);
-  if (!f) return [];
-  const items: MenuItem[] = [
-    { text: 'Envolver en…', enabled: true, callback: () => void wrapBlock(b.id) },
-    { text: 'Extraer a una función…', enabled: true, callback: () => void extractBlock(b.id) },
-  ];
-  const w = unwrappable(f.stmt);
-  if (w) items.push({ text: `Quitar el ${w} (conservar el cuerpo)`, enabled: true, callback: () => unwrapBlock(b.id) });
-  return items;
-});
-
-// ------------------------------------------------------------------ selección cruzada
-
-let selecting = false;
-
-function selectTextOf(blockId: string | null) {
-  if (!blockId || selecting) return;
-  // Con el texto adelantado al modelo (una edición o un deshacer todavía sin
-  // sincronizar), los rangos son de otro texto y pueden quedar afuera. No se
-  // sincroniza acá: esto corre dentro de un evento de Blockly, y redibujar en
-  // medio de una operación del lienzo lo deja inconsistente.
-  if (ctl.sync.textoAtrasado || ctl.sync.reparseoPendiente) return;
-  const s = ctl.parsed.get(stmtIdOf(blockId));
-  if (!s?.range || s.range.to > view.state.doc.length) return;
-  selecting = true;
-  view.dispatch({ selection: { anchor: s.range.from, head: s.range.to }, scrollIntoView: true });
-  selecting = false;
-}
-
-/** Bloque de la sentencia más interna que contiene `pos`. */
-function blockAt(pos: number): Blockly.BlockSvg | null {
-  let best: Stmt | null = null;
-  for (const stmt of allStmts(ctl.model.body)) {
-    if (stmt.range && stmt.range.from <= pos && pos <= stmt.range.to) best = stmt;
-  }
-  return best && (ws.getBlockById(best.id) as Blockly.BlockSvg | null);
-}
-
-function selectBlockAt(pos: number) {
-  if (selecting) return;
-  const b = blockAt(pos);
-  if (b) showSelected(b);
-}
-
-/**
- * Ctrl+Alt+B (M43): del texto al bloque de la línea del cursor, y del bloque
- * con el foco a su sentencia en el texto. Sin mouse, es la forma de pasar de
- * una vista a la otra sin recorrer los paneles con Tab.
- */
-function toggleTextBlocks() {
-  const id = focusedBlockId();
-  if (byId('blocks').contains(document.activeElement)) {
-    const s = id ? ctl.parsed.get(stmtIdOf(id)) : undefined;
-    view.focus();
-    if (s?.range) view.dispatch({ selection: { anchor: s.range.from }, scrollIntoView: true });
-    return;
-  }
-  dock.show('bloques');
-  ctl.flush();
-  const b = blockAt(view.state.selection.main.head);
-  const fm = Blockly.getFocusManager();
-  if (b && !b.isDisposed()) {
-    showSelected(null);
-    fm.focusNode(b);
-  } else fm.focusTree(ws);
-}
-
-/**
- * Huecos del lienzo (M54): entradas de valor vacías y nombres `___` de los
- * bloques habilitados, en orden de lectura. Son los que el texto emite como `___`.
- */
-function canvasHoles(): { node: Blockly.IFocusableNode; block: number }[] {
-  const out: { node: Blockly.IFocusableNode; block: number }[] = [];
-  let k = 0;
-  for (const top of ws.getTopBlocks(true)) {
-    for (const b of top.getDescendants(true)) {
-      k++;
-      if (!b.isEnabled() || b.getInheritedDisabled() || b.isInsertionMarker()) continue;
-      for (const input of b.inputList) {
-        // Solo los campos de nombres (`NAME`, `T0`…): un string que dice "___" no es un hueco.
-        for (const f of input.fieldRow) if (f.getValue() === HOLE && /^(NAME|T\d+)$/.test(f.name ?? '')) out.push({ node: f, block: k });
-        if (input.type === Blockly.inputs.inputTypes.VALUE && input.connection && !input.connection.targetBlock())
-          out.push({ node: input.connection as Blockly.RenderedConnection, block: k });
-      }
-    }
-  }
-  return out;
-}
-
-// ------------------------------------------------------------------ escribir en un hueco (M64)
-
-/** ¿`c` es un hueco de valor vacío de un bloque habilitado? */
-function isEmptyHole(c: unknown): c is Blockly.RenderedConnection {
-  if (!(c instanceof Blockly.RenderedConnection) || c.type !== Blockly.ConnectionType.INPUT_VALUE || c.targetBlock()) return false;
-  const b = c.getSourceBlock();
-  return !b.isInFlyout && b.isEnabled() && !b.getInheritedDisabled() && !b.isInsertionMarker();
-}
-
-/** El hueco vacío bajo el punto `p` del lienzo (en coordenadas del workspace), si hay. */
-function holeAtPoint(p: Blockly.utils.Coordinate): Blockly.RenderedConnection | null {
-  let best: Blockly.RenderedConnection | null = null;
-  let bestD = Infinity;
-  for (const b of ws.getAllBlocks(false)) {
-    for (const input of b.inputList) {
-      const c = input.connection;
-      if (!isEmptyHole(c)) continue;
-      // La conexión está en el borde izquierdo del hueco, a media altura (zelos).
-      const dx = p.x - c.x;
-      const dy = p.y - c.y;
-      if (dx < -6 || dx > 48 || Math.abs(dy) > 20) continue;
-      const d = Math.abs(dx - 16) + Math.abs(dy);
-      if (d < bestD) [best, bestD] = [c, d];
-    }
-  }
-  return best;
-}
-
-const holeEditor = document.createElement('div');
-holeEditor.id = 'hole-editor';
-holeEditor.hidden = true;
-const holeInput = document.createElement('input');
-holeInput.id = 'hole-input';
-holeInput.type = 'text';
-holeInput.autocomplete = 'off';
-holeInput.spellcheck = false;
-holeInput.setAttribute('aria-label', 'Expresión para el hueco (Enter la pone, Esc cancela)');
-const holeError = document.createElement('div');
-holeError.id = 'hole-error';
-holeError.setAttribute('role', 'alert');
-holeEditor.append(holeInput, holeError);
-document.body.append(holeEditor);
-let holeTarget: Blockly.RenderedConnection | null = null;
-
-function closeHoleEditor(refocus: boolean) {
-  if (holeEditor.hidden) return;
-  holeEditor.hidden = true;
-  const c = holeTarget;
-  holeTarget = null;
-  if (refocus && c && !c.getSourceBlock().isDisposed()) Blockly.getFocusManager().focusNode(c);
-}
-
-/** Abre el editor chico sobre el hueco `c` (doble clic o Enter). */
-function openHoleEditor(c: Blockly.RenderedConnection) {
-  if (ws.isReadOnly() || !ctl.parser) return;
-  holeTarget = c;
-  const at = Blockly.utils.svgMath.wsToScreenCoordinates(ws, new Blockly.utils.Coordinate(c.x, c.y));
-  holeEditor.style.left = `${Math.max(0, at.x)}px`;
-  holeEditor.style.top = `${Math.max(0, at.y - 14)}px`;
-  holeInput.value = '';
-  holeError.textContent = '';
-  holeEditor.hidden = false;
-  holeInput.focus();
-}
-
-holeInput.addEventListener('keydown', (e) => {
-  e.stopPropagation();
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    closeHoleEditor(true);
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    const c = holeTarget;
-    if (!c || !isEmptyHole(c)) return closeHoleEditor(false);
-    const r = parseHoleExpr(holeInput.value, ctl.parser!, ctl.newId);
-    if (!r.ok) {
-      holeError.textContent = r.error;
-      return;
-    }
-    // Un solo grupo de eventos: la sincronización lo vuelve un solo cambio del texto (un paso de deshacer).
-    Blockly.Events.setGroup(true);
-    let nb: Blockly.BlockSvg;
-    try {
-      nb = Blockly.serialization.blocks.append(r.state as Blockly.serialization.blocks.State, ws) as Blockly.BlockSvg;
-      c.connect(nb.outputConnection!);
-    } finally {
-      Blockly.Events.setGroup(false);
-    }
-    holeTarget = null;
-    holeEditor.hidden = true;
-    Blockly.getFocusManager().focusNode(nb);
-  }
-});
-holeInput.addEventListener('input', () => (holeError.textContent = ''));
-// Al salir del campo se cierra; si para entonces se volvió a abrir (Esc y Enter seguidos), no.
-holeInput.addEventListener('blur', () => setTimeout(() => document.activeElement !== holeInput && closeHoleEditor(false)));
-ws.addChangeListener((e: Blockly.Events.Abstract) => {
-  if (e.type === Blockly.Events.VIEWPORT_CHANGE) closeHoleEditor(false);
-});
-
-byId('blocks').addEventListener('dblclick', (e) => {
-  const p = Blockly.utils.svgMath.screenToWsCoordinates(ws, new Blockly.utils.Coordinate(e.clientX, e.clientY));
-  const c = holeAtPoint(p);
-  if (!c) return;
-  e.preventDefault();
-  openHoleEditor(c);
-});
-
-Blockly.ShortcutRegistry.registry.register(
-  {
-    name: 'hijitus-escribir-hueco',
-    preconditionFn: (w) => !w.isReadOnly() && !w.isFlyout && isEmptyHole(Blockly.getFocusManager().getFocusedNode()),
-    callback: () => {
-      const c = Blockly.getFocusManager().getFocusedNode();
-      if (!isEmptyHole(c)) return false;
-      openHoleEditor(c);
-      return true;
-    },
-    keyCodes: [Blockly.utils.KeyCodes.ENTER],
-    // Antes que perform_action: lo registrado después va primero.
-    allowCollision: true,
-  },
-  true,
-);
-
-/** Orden de lectura del bloque que tiene el foco (el dueño, si es un campo o una conexión). */
-function focusedOrder(node: Blockly.IFocusableNode | null): number {
-  const owner =
-    node instanceof Blockly.BlockSvg
-      ? node
-      : node instanceof Blockly.Field || node instanceof Blockly.RenderedConnection
-        ? (node.getSourceBlock() as Blockly.BlockSvg | null)
-        : null;
-  if (!owner) return 0;
-  let k = 0;
-  for (const top of ws.getTopBlocks(true)) for (const b of top.getDescendants(true)) if ((k++, b === owner)) return k;
-  return 0;
-}
-
-// Tab / Shift+Tab en el lienzo (M54): el hueco siguiente o anterior. Sin huecos, Tab sale del lienzo, como siempre.
-for (const back of [false, true]) {
-  const { TAB, SHIFT } = Blockly.utils.KeyCodes;
-  Blockly.ShortcutRegistry.registry.register({
-    name: back ? 'hijitus-hueco-anterior' : 'hijitus-hueco-siguiente',
-    preconditionFn: (w) => !w.isReadOnly() && !w.isFlyout,
-    callback: (_w, e) => {
-      const holes = canvasHoles();
-      if (!holes.length) return false;
-      const fm = Blockly.getFocusManager();
-      const cur = fm.getFocusedNode();
-      // Por el elemento: el nodo con el foco no siempre es el mismo objeto que `input.connection`.
-      const curEl = cur?.getFocusableElement();
-      const i = curEl ? holes.findIndex((h) => h.node.getFocusableElement() === curEl) : -1;
-      let next;
-      if (i >= 0) next = holes[(i + (back ? -1 : 1) + holes.length) % holes.length]!;
-      else {
-        const at = focusedOrder(cur);
-        next = back ? ([...holes].reverse().find((h) => h.block <= at) ?? holes[holes.length - 1]!) : (holes.find((h) => h.block >= at) ?? holes[0]!);
-      }
-      e.preventDefault();
-      fm.focusNode(next.node);
-      // Blockly trae el bloque al frente en el cuadro siguiente moviendo su SVG, y el
-      // elemento movido pierde el foco: con Tab apretado seguido, el foco se iba a <body>.
-      const el = next.node.getFocusableElement();
-      // Este cuadro se pide después que el de Blockly, así que corre después.
-      requestAnimationFrame(() => {
-        if (document.activeElement !== el && el.isConnected && fm.getFocusedNode() === next.node) el.focus();
-      });
-      return true;
-    },
-    keyCodes: [back ? Blockly.ShortcutRegistry.registry.createSerializedKey(TAB, [SHIFT]) : TAB],
-  });
-}
-
-// F12 en el lienzo (M57): sobre un campo con un nombre (o un bloque de variable), a su definición.
-Blockly.ShortcutRegistry.registry.register({
-  name: 'hijitus-definicion',
-  preconditionFn: (w) => !w.isFlyout,
-  callback: () => {
-    const n = Blockly.getFocusManager().getFocusedNode();
-    let field: Blockly.Field | null = n instanceof Blockly.Field ? n : null;
-    if (n instanceof Blockly.BlockSvg && n.type === 'py_name') field = n.getField('NAME');
-    if (!field?.name || !NAME_FIELD.test(field.name)) return false;
-    const name = String(field.getValue());
-    const s = ctl.parsed.get(stmtIdOf(field.getSourceBlock()!.id));
-    if (!s?.range || ctl.sync.texto !== 'al-dia') return false;
-    // La aparición de ese nombre en el texto de la sentencia.
-    let pos = -1;
-    syntaxTree(view.state).iterate({
-      from: s.range.from,
-      to: s.range.to,
-      enter: (x) => {
-        if (pos < 0 && x.name === 'VariableName' && view.state.sliceDoc(x.from, x.to) === name) pos = x.from;
-        return pos < 0;
-      },
-    });
-    return pos >= 0 && goToDefinition(pos, true);
-  },
-  keyCodes: [Blockly.utils.KeyCodes.F12],
-});
-
-function showSelected(b: Blockly.BlockSvg | null) {
-  if (textMarked === b) return;
-  if (textMarked && !textMarked.isDisposed()) textMarked.removeSelect();
-  textMarked = b;
-  if (!b) return;
-  // Lo que Blockly tenga seleccionado deja de verse como tal: hay una sola selección a la vista.
-  const real = Blockly.common.getSelected();
-  if (real && real !== b && real instanceof Blockly.BlockSvg && !real.isDisposed()) real.removeSelect();
-  b.addSelect();
-  // Si quedó fuera de la vista, el lienzo se desplaza hasta su cabecera (M70): sin zoom ni
-  // animación, y nunca mientras se arrastra. Con el panel oculto no hay vista que mover.
-  if (!ws.isDragging() && byId('blocks').offsetWidth > 0) ws.scrollBoundsIntoView(b.getBoundingRectangleWithoutChildren());
-}
-
-/**
- * Ver › Enfocar la función actual (M69): colapsa las sentencias compuestas de
- * arriba del todo salvo la que contiene el cursor del texto. Con el plegado
- * sincronizado (M56), el texto se pliega igual.
- */
-function focusCurrentFunction() {
-  const m = ctl.currentModel();
-  const pos = view.state.selection.main.head;
-  const here = m.body.find((s) => s.range && s.range.from <= pos && pos <= s.range.to);
-  for (const s of m.body) {
-    if (!childBodies(s).length) continue;
-    const b = ws.getBlockById(s.id);
-    if (b && b.isCollapsed() !== (s !== here)) b.setCollapsed(s !== here);
-  }
-  const b = here && ws.getBlockById(here.id);
-  if (b instanceof Blockly.BlockSvg) ws.scrollBoundsIntoView(b.getBoundingRectangleWithoutChildren());
-}
-
-/** Ver › Expandir todo (M69). */
-function expandAll() {
-  for (const b of ws.getAllBlocks(false)) if (b.isCollapsed()) b.setCollapsed(false);
-}
-
-// Al tocar el lienzo, manda la selección de Blockly (con foco, como siempre).
-document.getElementById('blocks')!.addEventListener('pointerdown', () => showSelected(null), true);
 
 // ------------------------------------------------------------------ persistencia (SPEC §2.6, §6.2)
 
@@ -1406,7 +392,6 @@ async function saveNow(): Promise<void> {
     })
     .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
 }
-
 
 function scheduleLayoutSave() {
   if (!storage || !shownKey) return;
@@ -1510,7 +495,6 @@ function onRunState(s: RunState) {
     modeLabel.append(' · ', a);
   }
 }
-
 
 // eslint-disable-next-line prefer-const
 let runner: Runner | undefined;
@@ -1619,19 +603,7 @@ formatButton.addEventListener('click', async () => {
 
 // ------------------------------------------------------------------ cambio de tema
 
-const themeButton = document.getElementById('theme') as HTMLButtonElement;
-function applyTheme(t: Theme) {
-  theme = t;
-  document.documentElement.dataset.theme = t;
-  view.dispatch({ effects: editorTheme.reconfigure(t === 'dark' ? accessibleDark : []) });
-  pruebasEditor?.setTheme(t === 'dark' ? accessibleDark : []);
-  ws.setTheme(blocksTheme(t));
-  themeButton.setAttribute('aria-pressed', String(t === 'dark'));
-  localStorage.setItem(THEME_KEY, t);
-}
-themeButton.addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
-// Botón de alternar: el nombre es fijo ("Tema oscuro") y aria-pressed dice si está activo.
-themeButton.setAttribute('aria-pressed', String(theme === 'dark'));
+initTheme();
 
 // ------------------------------------------------------------------ archivos externos (SPEC §5)
 
@@ -1721,7 +693,6 @@ onHistoryChange();
 
 /** Ítem de menú que repite un botón: mismo efecto y mismo estado habilitado. */
 const viaButton = (b: HTMLButtonElement) => ({ action: () => b.click(), enabled: () => !b.disabled });
-
 
 // ------------------------------------------------------------------ consigna (Markdown) y enlaces
 
@@ -2005,7 +976,6 @@ async function openExercise(
 
 // ------------------------------------------------------------------ Probar casos (§4.4)
 
-
 /** ¿El código con ese sha256 es el que pasó todos los casos en el último «Probar casos»? */
 function pasaConSha(e: Ejercicio, sha: string): boolean {
   const p = e.probado;
@@ -2164,8 +1134,8 @@ const pruebasBtn = document.getElementById('pruebas-editar') as HTMLButtonElemen
 const pruebasEstado = document.getElementById('pruebas-estado')!;
 const pruebasEjemplo = document.getElementById('pruebas-ejemplo') as HTMLButtonElement;
 const pruebasWrap = document.getElementById('pruebas-editor-wrap')!;
-const pruebasTheme = () => (theme === 'dark' ? accessibleDark : []);
-pruebasEditor = new PruebasEditor(pruebasWrap, onPruebasChange, pruebasTheme());
+pruebasEditor = new PruebasEditor(pruebasWrap, onPruebasChange, themeExtension());
+onThemeChange((ext) => pruebasEditor?.setTheme(ext));
 
 function showPruebasEstado(texto: string) {
   const r0 = resumenPruebas(texto);
@@ -2180,7 +1150,7 @@ function syncPruebasEditor(f: FileEntry) {
   clearTimeout(pruebasTimer);
   pruebasPendiente?.();
   pruebasClave = f.clave;
-  pruebasEditor.setText(f.pruebas ?? '', pruebasTheme());
+  pruebasEditor.setText(f.pruebas ?? '', themeExtension());
   showPruebasEstado(f.pruebas ?? '');
 }
 
@@ -2291,7 +1261,6 @@ async function datosEntrega(alumno: Alumno): Promise<DatosEntrega | string> {
   }
   return { banco: cat.banco, guia: { id: g.id, nombre: g.nombre }, alumno, fecha: new Date(), ejercicios };
 }
-
 
 /** Archivo › Entregar la guía… (§6): el diálogo y el zip para la tarea del campus. */
 async function entregarGuia() {
@@ -2674,7 +1643,6 @@ shareButton.addEventListener('click', async () => {
   field.focus();
 });
 
-
 const menus: Menu[] = [
   {
     label: 'Archivo',
@@ -2849,8 +1817,7 @@ function stash() {
 /** Deja la sincronización como al arrancar: el archivo nuevo se sincroniza desde cero. */
 function resetSync() {
   ctl.reset();
-  showSelected(null);
-  bpMarked = new Set();
+  resetCanvasMarks();
 }
 
 /** Muestra en el editor el archivo activo de `workspace` (lo carga de IndexedDB si hace falta). */
@@ -2879,21 +1846,6 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   onHistoryChange?.();
   if (ctl.parser) await syncWithLayout(token);
 }
-
-/** Destella los bloques que cambió una edición en el texto (M06). */
-const FLASH_MS = 900;
-function flash(blocks: Blockly.BlockSvg[]) {
-  for (const b of blocks) {
-    const g = b.getSvgRoot();
-    // Si ya destellaba, se reinicia la animación.
-    g.classList.remove('hijitus-destello');
-    void g.getBoundingClientRect();
-    g.classList.add('hijitus-destello');
-    clearTimeout(flashTimers.get(g));
-    flashTimers.set(g, window.setTimeout(() => g.classList.remove('hijitus-destello'), FLASH_MS));
-  }
-}
-const flashTimers = new WeakMap<Element, number>();
 
 /** Primer parseo del archivo: las posiciones guardadas se asocian a las pilas por clave estable. */
 async function syncWithLayout(token: number) {
