@@ -89,12 +89,15 @@ describe('lienzo con teclado (M43)', () => {
     await key('Enter', 300);
     await waitText('x = 5\nprint(x)\n');
 
-    // Insertar un bloque desde la caja de herramientas.
+    // Insertar un bloque desde la caja de herramientas: la primera categoría es Recientes (vacía
+    // todavía); en Control, el primero es el for preparado (M63) y el segundo, el `if`.
     await key('t', 200);
+    await key('ArrowDown', 200);
     await key('ArrowRight', 200);
+    await key('ArrowDown', 200);
     await key('Enter', 300);
     await key('Enter', 600);
-    // El primero de la caja es el `if`: queda como una pila nueva, con su hueco y su cuerpo vacío.
+    // Queda como una pila nueva, con su hueco y su cuerpo vacío.
     expect(await text()).toBe('if ___:\n    ...\nx = 5\nprint(x)\n');
     expect(await focused()).toMatch(/^bloque:py_if:/);
 
