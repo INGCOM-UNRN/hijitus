@@ -267,6 +267,22 @@ describe('regresiones encontradas por las ediciones aleatorias', () => {
     return o;
   };
 
+  it('un cambio del lienzo que llega después de reemplazar el texto no lo pisa: manda el texto', async () => {
+    await setDoc('a = 1\nb = 2\nc = 3\n');
+    await settle(600);
+    // Blockly entrega el evento del campo en un cuadro posterior: para entonces, el texto ya es otro.
+    await page.evaluate(() => {
+      const h = (window as any).__hijitus;
+      const n = h.ws.getAllBlocks(true).find((b: any) => b.type === 'py_number');
+      n.setFieldValue('9', 'RAW');
+      h.view.dispatch({ changes: { from: 0, to: h.view.state.doc.length, insert: 'def f():\n    return 5\n' } });
+    });
+    await settle(800);
+    const o = await snapshotOk();
+    expect(o.text).toBe('def f():\n    return 5\n');
+    expect(o.status).toMatch(/^Sincronizado/);
+  });
+
   it('intercambiar dos sentencias de un cuerpo conserva los dos bloques y no cuelga el lienzo', async () => {
     // Con los IDs conservados (M52), la cola vieja de la segunda contiene a la
     // primera: el redibujo cerraba un ciclo y Blockly quedaba en un bucle.

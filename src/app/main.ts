@@ -1043,6 +1043,17 @@ function blocksToText(override?: Module) {
     blocksTimer = setTimeout(() => syncBlocksToText(override), 50);
     return;
   }
+  if (sync.textoAtrasado) {
+    // El texto cambió después de este cambio del lienzo (los eventos de Blockly llegan un
+    // cuadro más tarde) y todavía no se sincronizó: manda el texto (§2.2). Imprimir el lienzo
+    // contra el texto nuevo, con los rangos viejos, lo rompía. Se descarta el cambio del lienzo
+    // y los bloques se redibujan desde el texto.
+    clearTimeout(textTimer);
+    queueMicrotask(() => {
+      if (sync.textoAtrasado && sync.texto !== 'grande') syncTextToBlocks();
+    });
+    return;
+  }
   const text = view.state.doc.toString();
   const t0 = performance.now();
   const P: Record<string, number> = (profile.blocks = {});
