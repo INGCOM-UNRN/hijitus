@@ -80,7 +80,7 @@ falta).
   - la corrida por defecto sigue debajo de 5 minutos en Chrome.
 - **Estado:** pendiente
 
-#### M04 · Menos sentencias opacas
+#### M04 · Menos sentencias opacas ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** medir qué construcciones del corpus caen en opaco y darle bloque a las más frecuentes (hoy,
@@ -99,7 +99,7 @@ falta).
   sintaxis a propósito de los ejercicios de depurar; corpus escrito a mano de 33 de 518 (6,4 %) a
   17 de 533 (3,2 %).
 
-#### M05 · Motivo de cada opaco
+#### M05 · Motivo de cada opaco ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** el bloque opaco dice qué parte impide convertirlo («`lambda` no tiene bloque»).
@@ -113,7 +113,7 @@ falta).
   nodo sale de `src/sync/opacity.ts`. Pruebas: `test/opacos.test.ts` y «el tooltip de un opaco dice
   por qué…» en `app.e2e.test.ts`.
 
-#### M06 · Destello del bloque que cambió
+#### M06 · Destello del bloque que cambió ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 3 · **Depende de:** —
 - **Qué:** después de una edición en el texto, los bloques recreados o parcheados destellan un
@@ -151,7 +151,7 @@ falta).
 
 ### Calidad y pruebas
 
-#### M09 · Linter
+#### M09 · Linter ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** Biome, o ESLint con `typescript-eslint` en modo con tipos (`no-floating-promises`,
@@ -190,7 +190,7 @@ falta).
   - la UI no cambia con los mensajes válidos (las e2e del depurador siguen pasando).
 - **Estado:** pendiente
 
-#### M11 · Fallas de WebKit
+#### M11 · Fallas de WebKit ✅?
 
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 1 · **Depende de:** —
 - **Qué:** que la suite e2e pase completa en WebKit. Fallas en la corrida 48837338683:
@@ -281,7 +281,7 @@ falta).
 
 ### Arquitectura
 
-#### M17 · Separar `main.ts`
+#### M17 · Separar `main.ts`  ✅?
 
 - **Prioridad / esfuerzo:** alta · L · **Ola:** 2 · **Depende de:** M09
 - **Qué:** sacar de `main.ts` (3.000 líneas) al menos:
@@ -315,7 +315,7 @@ falta).
   entera en verde en cada uno. M09 (el linter)
   todavía no estaba: los imports sin usar se controlaron con `tsc --noUnusedLocals`.
 
-#### M18 · Máquina de estados de la sincronización
+#### M18 · Máquina de estados de la sincronización  ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 2 · **Depende de:** M17
 - **Qué:** reemplazar las banderas sueltas (`rendering`, `pendingReparse`, `dirtyTops`, `blocksStale`)
@@ -344,7 +344,7 @@ falta).
   - una prueba verifica el tope de tamaño del JS inicial.
 - **Estado:** pendiente
 
-#### M20 · AGENTS.md al día
+#### M20 · AGENTS.md al día ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** corregir el estado («Fase en curso: F0(a)») y partir las secciones largas en documentos por
@@ -596,7 +596,7 @@ falta).
 
 ### Accesibilidad y dispositivos
 
-#### M43 · Lienzo con teclado
+#### M43 · Lienzo con teclado ✅
 
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** navegación por teclado de Blockly (plugin `@blockly/keyboard-navigation` o el soporte de
@@ -613,7 +613,7 @@ falta).
   Prueba: `test/e2e/teclado.e2e.test.ts` (edición completa, foco después de un redibujo, etiquetas en
   español y axe sobre el lienzo), en Chrome y Firefox.
 
-#### M44 · Tablets
+#### M44 · Tablets ✅?
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** M11
 - **Qué:** arrastre, zoom con dos dedos y menú contextual con pulsación larga en el lienzo.
@@ -665,7 +665,7 @@ falta).
   - la prueba de seguridad verifica que un `<script>` inyectado no corre.
 - **Estado:** pendiente
 
-#### M49 · Almacenamiento persistente
+#### M49 · Almacenamiento persistente ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** pedir `navigator.storage.persist()` al guardar el primer proyecto, y mostrar en Ayuda si se
@@ -676,7 +676,7 @@ falta).
   visita, sin informar la respuesta), y Ayuda › Tus datos en este navegador. Pruebas:
   `test/persistencia.test.ts` y `test/e2e/datos.e2e.test.ts`.
 
-#### M50 · «Borrar todos mis datos»
+#### M50 · «Borrar todos mis datos» ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** un ítem en Ayuda que borra IndexedDB, `localStorage`, `sessionStorage` y la caché del
@@ -695,7 +695,7 @@ Las ediciones de esta sección son transacciones de CodeMirror: un solo paso de 
 sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, mover (Alt+↑/↓), copiar
 (Alt+Shift+↓), comentar (Ctrl+/), ampliar la selección (Ctrl+I) y plegar.
 
-#### M51 · Convertir en borrador y volver
+#### M51 · Convertir en borrador y volver ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+Shift+/ convierte las sentencias seleccionadas en líneas `# [borrador]` y, si ya lo
@@ -712,7 +712,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   conserva porque `reconcile` empareja un borrador de una sentencia con esa sentencia (`pairOutsideGaps`).
   Pruebas: `test/textcmds.test.ts`, `test/sync.test.ts` y `test/e2e/editor.e2e.test.ts`.
 
-#### M52 · Mover una sentencia entera
+#### M52 · Mover una sentencia entera ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Alt+↑/↓ sobre la cabecera de una sentencia compuesta mueve la sentencia con su cuerpo y
@@ -726,7 +726,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   `relocateBreakpoints` (`debugui.ts`) lleva los breakpoints con la sentencia, y `reconcile` conserva
   los IDs de las dos sentencias intercambiadas. Con un error de sintaxis rige el movimiento por línea.
 
-#### M53 · Duplicar una sentencia entera
+#### M53 · Duplicar una sentencia entera ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M52
 - **Qué:** Alt+Shift+↓ sobre la cabecera de una sentencia compuesta la duplica con su cuerpo, como
@@ -736,7 +736,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   deshacer (e2e).
 - **Estado:** hecha. `duplicateStmt` en `textcmds.ts`; e2e en `editor.e2e.test.ts`.
 
-#### M54 · Saltar entre huecos con Tab
+#### M54 · Saltar entre huecos con Tab ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** si hay huecos `___` en el texto, Tab selecciona el siguiente y Shift+Tab el anterior; en el
@@ -751,7 +751,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   editor y se sale con Ctrl+Alt+B (al lienzo), como dice Ayuda › Atajos de teclado. En el lienzo es un atajo de
   `Blockly.ShortcutRegistry` sobre entradas vacías y nombres `___` (`canvasHoles` en `canvaskeys.ts`).
 
-#### M55 · Guías de sangría y aviso de tabs y espacios mezclados
+#### M55 · Guías de sangría y aviso de tabs y espacios mezclados ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** líneas verticales tenues en cada nivel de sangría. Si el archivo mezcla tabs y espacios, la
@@ -767,7 +767,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   con un `TabError`, que es cuando más sirve. Las guías no son texto: axe no las audita, y el color es
   tenue a propósito.
 
-#### M56 · Plegado sincronizado con el lienzo
+#### M56 · Plegado sincronizado con el lienzo ✅
 
 - **Prioridad / esfuerzo:** baja · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** plegar un `def` en el texto colapsa su bloque, y colapsar el bloque pliega el texto.
@@ -781,7 +781,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   `def`). `render.ts` no cambió: el colapsado se vuelve a aplicar desde los plegados del texto después de
   cada redibujo.
 
-#### M57 · Ir a la definición
+#### M57 · Ir a la definición ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** F12 o Ctrl+clic sobre un nombre lleva al `def` o a la primera asignación en su ámbito, en el
@@ -795,7 +795,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   nombre del cursor, con las comprensiones y las lambdas, y `goToDefinition` en `editor.ts`. Pruebas:
   `test/scope.test.ts`, `test/names.test.ts` y `editor.e2e`.
 
-#### M58 · Apariciones por ámbito
+#### M58 · Apariciones por ámbito ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** con el cursor sobre una variable se resaltan sus apariciones en el mismo ámbito (y en los
@@ -806,7 +806,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 - **Estado:** hecha. `occurrences` en `names.ts` y el plugin `scopedNames` en `editor.ts`. Se resalta solo con el
   texto sincronizado (no fuerza la sincronización con cada movimiento del cursor, por §6.1).
 
-#### M59 · Renombrar con F2 desde el texto
+#### M59 · Renombrar con F2 desde el texto ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** M58
 - **Qué:** F2 sobre una variable en el editor abre el diálogo de renombrar y usa `renameInScope`,
@@ -820,7 +820,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   propio en lugar de `window.prompt`, y confirmación si el nombre choca). Se encontró y corrigió que
   renombrar no redibujaba los bloques. Una variable de comprensión o de lambda se renombra en el texto.
 
-#### M60 · Pegar re-sangrando
+#### M60 · Pegar re-sangrando ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** el código pegado se re-sangra al nivel de la línea del cursor y a la unidad del archivo.
@@ -836,7 +836,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 
 Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una transacción mínima.
 
-#### M61 · Buscador en la paleta
+#### M61 · Buscador en la paleta ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un campo arriba de la caja de herramientas. Escribir `append` o `while` muestra los bloques
@@ -853,7 +853,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   Enter agrega el primero, Escape limpia y ↓ pasa a los resultados. Pruebas: `test/paleta.test.ts`,
   `bloques.e2e` y `a11y.e2e`.
 
-#### M62 · Categoría «Recientes»
+#### M62 · Categoría «Recientes» ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** una categoría con los últimos ocho tipos de bloque usados, guardada en `localStorage`.
@@ -864,7 +864,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   paleta que se crea en el lienzo (soltado, buscado o pegado), no lo que crea la sincronización. Se
   guardan los bloques (con sus preparados, M63), no solo los tipos, en `hijitus-recientes`.
 
-#### M63 · Bloques preparados en la paleta
+#### M63 · Bloques preparados en la paleta ✅v
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** variantes armadas de los bloques más usados: `for x in range(___)`, `print(___)`,
@@ -874,7 +874,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** hecha. `PRESETS` en `defs.ts`. El `if __name__ == "__main__":` ya estaba (el bloque `py_main`
   con `main()` adentro). Prueba en `bloques.e2e`.
 
-#### M64 · Escribir una expresión en un hueco
+#### M64 · Escribir una expresión en un hueco ✅
 
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** doble clic (o Enter) en un hueco vacío abre un editor chico. Lo que se escribe (`len(xs) - 1`)
@@ -893,7 +893,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   se agregan y conectan en un grupo de eventos, así que la sincronización deja un solo cambio del
   texto. Prueba en `bloques.e2e`.
 
-#### M65 · Envolver en…
+#### M65 · Envolver en… ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** el menú contextual de un bloque de sentencia ofrece «Envolver en if / for / while / def /
@@ -911,7 +911,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   porque la reconciliación compara la lista aplanada de sentencias. `envolver` está en las
   `BLOCK_OPS` de `sincronizacion.e2e` (y en `KEEP_IDS`).
 
-#### M66 · Desenvolver
+#### M66 · Desenvolver ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** «Quitar el if (conservar el cuerpo)» en el menú de las sentencias compuestas: el cuerpo
@@ -928,7 +928,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   está en las `BLOCK_OPS` de `sincronizacion.e2e`. Esa prueba ya no cuenta como bloque un `...`
   que queda solo en su cuerpo, porque ahí es el cuerpo vacío (§2.5).
 
-#### M67 · Extraer una función
+#### M67 · Extraer una función ✅
 
 - **Prioridad / esfuerzo:** baja · M · **Ola:** 6 · **Depende de:** M65
 - **Qué:** sobre una sentencia y las que le siguen, «Extraer a una función…» crea un `def` con ese
@@ -951,7 +951,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   la misma salida y el mismo tipo de error en CPython (`tools/pyrun.py`). El menú del bloque ofrece
   «Extraer a una función…» (nombre y cuántas sentencias), en un paso de deshacer (`bloques.e2e`).
 
-#### M68 · Esquema del programa
+#### M68 · Esquema del programa ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un panel nuevo del dock con las funciones (anidadas, sangradas) y el código principal. Un
@@ -969,7 +969,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   bloque. Una función que no entra en el modelo (con `*args`, decoradores…) es opaca y no aparece.
   Pruebas en `bloques.e2e`, `a11y.e2e` y `paneles.e2e`.
 
-#### M69 · Colapsar todo salvo la función actual
+#### M69 · Colapsar todo salvo la función actual ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en Ver, «Enfocar la función actual» colapsa en el lienzo todas las pilas salvo la que
@@ -980,7 +980,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   compuestos de arriba del todo; con el plegado sincronizado (M56) el texto se pliega igual.
   Prueba en `bloques.e2e`.
 
-#### M70 · Centrar el lienzo en el bloque seleccionado
+#### M70 · Centrar el lienzo en el bloque seleccionado ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cuando el cursor del texto selecciona un bloque que está fuera de la vista, el lienzo se
