@@ -14,8 +14,9 @@ Por ola:
   bloque que cambió (M06) y el lienzo con teclado (M43). En curso: tablets (M44).
 - **4. Docente y banco** (0 de 5): la vista docente del progreso (M42) está bloqueada.
 - **5. Largo plazo** (0 de 6).
-- **6. Calidad de vida** (20 de 50): los grupos del editor de texto (M51–M60) y del editor de bloques
-  (M61–M70).
+- **6. Calidad de vida** (21 de 50): los grupos del editor de texto (M51–M60) y del editor de bloques
+  (M61–M70), y las preferencias en un diálogo (M99). Sigue el tamaño de letra único y el modo proyector
+  (M98), que suma el tamaño a ese diálogo.
 
 Lo que ve el alumno o el docente está en `CHANGELOG.md`, sección «Sin publicar».
 
