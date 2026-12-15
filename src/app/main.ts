@@ -38,6 +38,7 @@ import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, relocateBreakpoints, runMarks, setBreakpoint } from './debugui.js';
 import { duplicateStmt, indentForBlankLine, mixedIndent, moveStmt, normalizeIndent, reindentPaste, toggleDraft, toggleDraftLines, type Edit } from './textcmds.js';
 import { indentUnit } from '../sync/generate.js';
+import { keyParts, SHORTCUT_GROUPS } from './shortcuts.js';
 import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
@@ -1894,6 +1895,43 @@ function showDialog(title: string, nodes: Node[]) {
   document.getElementById('help-body')!.replaceChildren(...nodes);
   helpDialog.showModal();
 }
+/** Una combinación de teclas, con cada tecla en un `<kbd>`. */
+function keysElement(s: string): HTMLElement {
+  const span = document.createElement('span');
+  span.className = 'keys';
+  for (const p of keyParts(s)) {
+    if ('key' in p) {
+      const k = document.createElement('kbd');
+      k.textContent = p.key;
+      span.append(k);
+    } else span.append(p.text);
+  }
+  return span;
+}
+
+/** Ayuda › Atajos de teclado: una tabla por categoría, con las teclas como teclas. */
+function showShortcuts() {
+  const nodes: Node[] = [];
+  for (const g of SHORTCUT_GROUPS) {
+    const h = document.createElement('h3');
+    h.textContent = g.title;
+    const table = document.createElement('table');
+    table.className = 'shortcuts';
+    for (const [keys, what] of g.rows) {
+      const tr = table.insertRow();
+      const k = document.createElement('th');
+      k.scope = 'row';
+      k.append(keysElement(keys));
+      tr.append(k);
+      tr.insertCell().textContent = what;
+    }
+    nodes.push(h, table);
+  }
+  showDialog('Atajos de teclado', nodes);
+  helpDialog.classList.add('wide');
+  helpDialog.addEventListener('close', () => helpDialog.classList.remove('wide'), { once: true });
+}
+
 /** Muestra la ayuda: un título y filas de dos columnas. */
 function showHelp(title: string, rows: [string, string][], note?: string) {
   const table = document.createElement('table');
@@ -2871,40 +2909,6 @@ shareButton.addEventListener('click', async () => {
   field.focus();
 });
 
-const SHORTCUTS: [string, string][] = [
-  ['F5', 'Ejecutar, o Continuar en una pausa'],
-  ['Shift+F5', 'Terminar la ejecución'],
-  ['F10', 'Paso'],
-  ['F11', 'Entrar en la función'],
-  ['Shift+F11', 'Salir de la función'],
-  ['Ctrl+Z / Ctrl+Y', 'Deshacer / Rehacer (también desde los bloques)'],
-  ['Ctrl+O', 'Abrir uno o varios .py (se agregan al proyecto)'],
-  ['Ctrl+S', 'Descargar el archivo activo'],
-  ['Ctrl+Alt+N', 'Nuevo archivo'],
-  ['Ctrl+Alt+RePág / AvPág', 'Archivo anterior / siguiente'],
-  ['F2 / Supr (en una pestaña)', 'Renombrar / eliminar el archivo'],
-  ['Shift+Alt+F', 'Formatear'],
-  ['Ctrl+Shift+/ o Ctrl+Alt+D', 'Convertir las sentencias seleccionadas en borrador, o volver a código'],
-  ['Alt+↑ / Alt+↓', 'Mover la línea; en la cabecera de un if, for, while, def o try, la sentencia entera'],
-  ['Alt+Shift+↓', 'Duplicar la línea; en una cabecera, la sentencia entera'],
-  ['F12 o Ctrl+clic', 'Ir a la definición del nombre (en el texto y en los bloques)'],
-  ['F2', 'En el texto, renombrar la variable del cursor en su ámbito'],
-  ['Tab / Shift+Tab', 'Ir al hueco ___ siguiente / anterior (en el texto y en los bloques). Con huecos, Tab no sale del editor: Ctrl+Alt+B pasa al lienzo'],
-  ['Ctrl+`', 'Ir a la terminal'],
-  ['Ctrl+Alt+B', 'Pasar del texto al bloque de la línea, y del bloque a su línea'],
-  ['Flechas (en los bloques)', 'Recorrer los bloques y sus partes'],
-  ['Enter (en los bloques)', 'Editar el campo, o confirmar'],
-  ['M, flechas, Enter', 'Mover el bloque (Esc cancela); Shift+M mueve la pila'],
-  ['Supr', 'Eliminar el bloque'],
-  ['D / Ctrl+C / Ctrl+V', 'Duplicar / copiar / pegar el bloque'],
-  ['Shift+F10 o Ctrl+Enter', 'Menú del bloque'],
-  ['T / W', 'Ir a la caja de herramientas / al lienzo'],
-  ['N / B', 'Pila siguiente / anterior'],
-  ['I / Shift+I', 'Anunciar el bloque / con detalle (lector de pantalla)'],
-  ['↑ / ↓ (en la terminal)', 'Líneas anteriores'],
-  ['Ctrl+C (en la terminal)', 'Descartar la entrada a medio escribir'],
-  ['Ctrl+L (en la terminal)', 'Limpiar la terminal'],
-];
 
 const menus: Menu[] = [
   {
@@ -2990,7 +2994,7 @@ const menus: Menu[] = [
   {
     label: 'Ayuda',
     items: [
-      { label: 'Atajos de teclado', action: () => showHelp('Atajos de teclado', SHORTCUTS) },
+      { label: 'Atajos de teclado', action: () => showShortcuts() },
       { label: 'Restablecer los paneles', action: () => dock.reset() },
       { label: 'Tus datos en este navegador…', action: () => void showDataHelp() },
       { label: 'Borrar todos mis datos…', action: () => void eraseEverything() },

@@ -25,6 +25,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 - **editor**: F12 o Ctrl+clic sobre un nombre lleva a su definición en su ámbito (la variable local antes que la global), en el texto y en los bloques; F12 también funciona sobre un bloque de variable
 - **editor**: con el cursor sobre una variable se resaltan sus apariciones en el mismo ámbito, en el texto y en los bloques, y no las del mismo nombre en otra función
 - **editor**: F2 sobre una variable la renombra en su ámbito, como el menú del bloque; si el nombre nuevo ya existe, pide confirmación
+- **ui**: Ayuda › Atajos de teclado agrupa los atajos por categoría (ejecutar y depurar, archivos, edición del texto, bloques, paneles, terminal) y muestra cada tecla como una tecla
 
 ### Corregido
 

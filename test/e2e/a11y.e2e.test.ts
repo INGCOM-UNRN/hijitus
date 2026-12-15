@@ -63,6 +63,18 @@ describe('accesibilidad', () => {
     }
   });
 
+  it('Ayuda › Atajos de teclado (las teclas como teclas): contraste AA en ambos temas', async () => {
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.locator('#menubar [role="menuitem"]', { hasText: /^Ayuda$/ }).click();
+      await page.locator('[role="menu"]:visible [role="menuitem"]', { hasText: 'Atajos de teclado' }).click();
+      await page.locator('#help-dialog').waitFor({ state: 'visible' });
+      await page.waitForTimeout(200);
+      expect(await contrastViolations(), t).toEqual([]);
+      await page.click('#help-dialog button');
+    }
+  });
+
   it('el tema elegido se recuerda al recargar', async () => {
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');

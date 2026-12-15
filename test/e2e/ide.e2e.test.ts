@@ -205,6 +205,9 @@ describe('barra de menús y herramientas', () => {
     await page.click('[role="menu"]:visible >> text=Atajos de teclado');
     await page.locator('#help-dialog').waitFor({ state: 'visible' });
     expect(await page.locator('#help-dialog').innerText()).toContain('Shift+F11');
+    // Por categorías, y cada tecla como tecla.
+    expect(await page.locator('#help-dialog h3').allInnerTexts()).toEqual(['Ejecutar y depurar', 'Archivos', 'Edición del texto', 'Bloques', 'Paneles', 'Terminal']);
+    expect(await page.locator('#help-dialog tr', { hasText: 'Salir de la función' }).locator('kbd').allInnerTexts()).toEqual(['Shift', 'F11']);
     await page.click('#help-dialog button');
     expect(await page.locator('#help-dialog').isVisible()).toBe(false);
     expect(await state()).toBe('idle');
