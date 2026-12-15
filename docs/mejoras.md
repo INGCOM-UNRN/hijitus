@@ -858,7 +858,13 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - una expresión válida entra como bloques; una inválida no cambia nada y lo dice;
   - una sentencia (`x = 1`) en un hueco de valor se rechaza con un mensaje;
   - es un solo paso de deshacer (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `parseHoleExpr` en `src/app/hueco.ts` (puro, `test/hueco.test.ts`) convierte el texto
+  con el parser y `toBlocks` de la sincronización: lo inválido, lo vacío, más de una expresión y
+  las sentencias se rechazan con un mensaje, y lo que está fuera del subconjunto queda opaco. El
+  editor (`#hole-editor` en `main.ts`) se abre con doble clic sobre el hueco (`holeAtPoint`) o con
+  Enter con el foco en él (atajo `hijitus-escribir-hueco`, antes que `perform_action`). Los bloques
+  se agregan y conectan en un grupo de eventos, así que la sincronización deja un solo cambio del
+  texto. Prueba en `bloques.e2e`.
 
 #### M65 · Envolver en…
 

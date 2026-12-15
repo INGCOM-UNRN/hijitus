@@ -291,3 +291,65 @@ describe('ediciones estructurales desde el lienzo', () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe('escribir en un hueco', () => {
+  /** Posición en pantalla del hueco `input` del primer bloque `type`. */
+  const holePoint = (type: string, input: string) =>
+    page.evaluate(
+      ([t, i]) => {
+        const { ws, Blockly } = (window as any).__hijitus;
+        const b = ws.getAllBlocks(true).find((x: any) => x.type === t);
+        ws.scrollBoundsIntoView(b.getBoundingRectangleWithoutChildren());
+        const c = b.getInput(i).connection;
+        const p = Blockly.utils.svgMath.wsToScreenCoordinates(ws, new Blockly.utils.Coordinate(c.x + 14, c.y));
+        return { x: p.x, y: p.y };
+      },
+      [type, input] as const,
+    );
+
+  it('doble clic en un hueco vacío: la expresión se vuelve bloques, en un paso de deshacer (M64)', async () => {
+    await load('while ___:\n    print(1)\n', 'print');
+    const depth = await undoDepth();
+    const p = await holePoint('py_while', 'COND');
+    await page.mouse.dblclick(p.x, p.y);
+    await page.locator('#hole-input').waitFor({ state: 'visible' });
+    // Una sentencia no va: lo dice y no cambia nada.
+    await page.locator('#hole-input').fill('x = 1');
+    await page.keyboard.press('Enter');
+    expect(await page.locator('#hole-error').innerText()).toMatch(/es una sentencia/);
+    await page.locator('#hole-input').fill('1 +');
+    await page.keyboard.press('Enter');
+    expect(await page.locator('#hole-error').innerText()).toMatch(/no cambió nada/);
+    expect(await text()).toBe('while ___:\n    print(1)\n');
+    await page.locator('#hole-input').fill('n % 2 == 0');
+    await page.keyboard.press('Enter');
+    await textIs('while n % 2 == 0:\n    print(1)\n');
+    await synced();
+    expect(await page.locator('#hole-editor').isVisible()).toBe(false);
+    expect(await undoDepth()).toBe(depth + 1);
+    await page.evaluate(() => (window as any).__hijitus.history.undo());
+    await textIs('while ___:\n    print(1)\n');
+    await synced();
+    expect(errors).toEqual([]);
+  });
+
+  it('Enter con el foco en un hueco abre el editor; Esc lo cierra sin cambiar nada (M64)', async () => {
+    await load('print(___)\n', 'print');
+    await page.evaluate(() => {
+      const { ws, Blockly } = (window as any).__hijitus;
+      const b = ws.getAllBlocks(true).find((x: any) => x.type === 'py_call');
+      Blockly.getFocusManager().focusNode(b.getInput('A0').connection);
+    });
+    await page.keyboard.press('Enter');
+    await page.locator('#hole-input').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    expect(await page.locator('#hole-editor').isVisible()).toBe(false);
+    expect(await text()).toBe('print(___)\n');
+    await page.keyboard.press('Enter');
+    await page.locator('#hole-input').fill('len("hola")');
+    await page.keyboard.press('Enter');
+    await textIs('print(len("hola"))\n');
+    await synced();
+    expect(errors).toEqual([]);
+  });
+});

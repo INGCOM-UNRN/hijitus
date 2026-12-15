@@ -47,6 +47,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     rows: [
       ['Flechas', 'Recorrer los bloques y sus partes'],
       ['Enter', 'Editar el campo, o confirmar'],
+      ['Enter o doble clic', 'En un hueco vacío, escribir una expresión (se convierte en bloques)'],
       ['M, Flechas, Enter', 'Mover el bloque (Esc cancela); Shift+M mueve la pila'],
       ['Supr', 'Eliminar el bloque'],
       ['D / Ctrl+C / Ctrl+V', 'Duplicar / copiar / pegar el bloque'],

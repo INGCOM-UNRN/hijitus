@@ -1888,3 +1888,38 @@ body.dock-resizing-col * {
 .palette-search::placeholder {
   color: var(--muted);
 }
+
+/* Escribir una expresión en un hueco (M64): un campo chico sobre el hueco. */
+#hole-editor {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+#hole-editor[hidden] {
+  display: none;
+}
+#hole-input {
+  min-width: 12rem;
+  padding: 0.25rem 0.4rem;
+  font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--fg);
+  background: var(--panel);
+  border: 2px solid var(--step);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+}
+#hole-error:empty {
+  display: none;
+}
+#hole-error {
+  max-width: 20rem;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.8rem;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--error);
+  border-radius: 4px;
+}

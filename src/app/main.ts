@@ -56,6 +56,7 @@ import {
 import { indentUnit } from '../sync/generate.js';
 import { keyParts, SHORTCUT_GROUPS } from './shortcuts.js';
 import { setupPalette } from './paleta.js';
+import { parseHoleExpr } from './hueco.js';
 import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
@@ -1490,6 +1491,130 @@ function canvasHoles(): { node: Blockly.IFocusableNode; block: number }[] {
   }
   return out;
 }
+
+// ------------------------------------------------------------------ escribir en un hueco (M64)
+
+/** ¿`c` es un hueco de valor vacío de un bloque habilitado? */
+function isEmptyHole(c: unknown): c is Blockly.RenderedConnection {
+  if (!(c instanceof Blockly.RenderedConnection) || c.type !== Blockly.ConnectionType.INPUT_VALUE || c.targetBlock()) return false;
+  const b = c.getSourceBlock();
+  return !b.isInFlyout && b.isEnabled() && !b.getInheritedDisabled() && !b.isInsertionMarker();
+}
+
+/** El hueco vacío bajo el punto `p` del lienzo (en coordenadas del workspace), si hay. */
+function holeAtPoint(p: Blockly.utils.Coordinate): Blockly.RenderedConnection | null {
+  let best: Blockly.RenderedConnection | null = null;
+  let bestD = Infinity;
+  for (const b of ws.getAllBlocks(false)) {
+    for (const input of b.inputList) {
+      const c = input.connection;
+      if (!isEmptyHole(c)) continue;
+      // La conexión está en el borde izquierdo del hueco, a media altura (zelos).
+      const dx = p.x - c.x;
+      const dy = p.y - c.y;
+      if (dx < -6 || dx > 48 || Math.abs(dy) > 20) continue;
+      const d = Math.abs(dx - 16) + Math.abs(dy);
+      if (d < bestD) [best, bestD] = [c, d];
+    }
+  }
+  return best;
+}
+
+const holeEditor = document.createElement('div');
+holeEditor.id = 'hole-editor';
+holeEditor.hidden = true;
+const holeInput = document.createElement('input');
+holeInput.id = 'hole-input';
+holeInput.type = 'text';
+holeInput.autocomplete = 'off';
+holeInput.spellcheck = false;
+holeInput.setAttribute('aria-label', 'Expresión para el hueco (Enter la pone, Esc cancela)');
+const holeError = document.createElement('div');
+holeError.id = 'hole-error';
+holeError.setAttribute('role', 'alert');
+holeEditor.append(holeInput, holeError);
+document.body.append(holeEditor);
+let holeTarget: Blockly.RenderedConnection | null = null;
+
+function closeHoleEditor(refocus: boolean) {
+  if (holeEditor.hidden) return;
+  holeEditor.hidden = true;
+  const c = holeTarget;
+  holeTarget = null;
+  if (refocus && c && !c.getSourceBlock().isDisposed()) Blockly.getFocusManager().focusNode(c);
+}
+
+/** Abre el editor chico sobre el hueco `c` (doble clic o Enter). */
+function openHoleEditor(c: Blockly.RenderedConnection) {
+  if (ws.isReadOnly() || !parser) return;
+  holeTarget = c;
+  const at = Blockly.utils.svgMath.wsToScreenCoordinates(ws, new Blockly.utils.Coordinate(c.x, c.y));
+  holeEditor.style.left = `${Math.max(0, at.x)}px`;
+  holeEditor.style.top = `${Math.max(0, at.y - 14)}px`;
+  holeInput.value = '';
+  holeError.textContent = '';
+  holeEditor.hidden = false;
+  holeInput.focus();
+}
+
+holeInput.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeHoleEditor(true);
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const c = holeTarget;
+    if (!c || !isEmptyHole(c)) return closeHoleEditor(false);
+    const r = parseHoleExpr(holeInput.value, parser, newId);
+    if (!r.ok) {
+      holeError.textContent = r.error;
+      return;
+    }
+    // Un solo grupo de eventos: la sincronización lo vuelve un solo cambio del texto (un paso de deshacer).
+    Blockly.Events.setGroup(true);
+    let nb: Blockly.BlockSvg;
+    try {
+      nb = Blockly.serialization.blocks.append(r.state as Blockly.serialization.blocks.State, ws) as Blockly.BlockSvg;
+      c.connect(nb.outputConnection!);
+    } finally {
+      Blockly.Events.setGroup(false);
+    }
+    holeTarget = null;
+    holeEditor.hidden = true;
+    Blockly.getFocusManager().focusNode(nb);
+  }
+});
+holeInput.addEventListener('input', () => (holeError.textContent = ''));
+holeInput.addEventListener('blur', () => setTimeout(() => closeHoleEditor(false)));
+ws.addChangeListener((e: Blockly.Events.Abstract) => {
+  if (e.type === Blockly.Events.VIEWPORT_CHANGE) closeHoleEditor(false);
+});
+
+byId('blocks').addEventListener('dblclick', (e) => {
+  const p = Blockly.utils.svgMath.screenToWsCoordinates(ws, new Blockly.utils.Coordinate(e.clientX, e.clientY));
+  const c = holeAtPoint(p);
+  if (!c) return;
+  e.preventDefault();
+  openHoleEditor(c);
+});
+
+Blockly.ShortcutRegistry.registry.register(
+  {
+    name: 'hijitus-escribir-hueco',
+    preconditionFn: (w) => !w.isReadOnly() && !w.isFlyout && isEmptyHole(Blockly.getFocusManager().getFocusedNode()),
+    callback: () => {
+      const c = Blockly.getFocusManager().getFocusedNode();
+      if (!isEmptyHole(c)) return false;
+      openHoleEditor(c);
+      return true;
+    },
+    keyCodes: [Blockly.utils.KeyCodes.ENTER],
+    // Antes que perform_action: lo registrado después va primero.
+    allowCollision: true,
+  },
+  true,
+);
 
 /** Orden de lectura del bloque que tiene el foco (el dueño, si es un campo o una conexión). */
 function focusedOrder(node: Blockly.IFocusableNode | null): number {
