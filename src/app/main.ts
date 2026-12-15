@@ -1647,7 +1647,8 @@ holeInput.addEventListener('keydown', (e) => {
   }
 });
 holeInput.addEventListener('input', () => (holeError.textContent = ''));
-holeInput.addEventListener('blur', () => setTimeout(() => closeHoleEditor(false)));
+// Al salir del campo se cierra; si para entonces se volvió a abrir (Esc y Enter seguidos), no.
+holeInput.addEventListener('blur', () => setTimeout(() => document.activeElement !== holeInput && closeHoleEditor(false)));
 ws.addChangeListener((e: Blockly.Events.Abstract) => {
   if (e.type === Blockly.Events.VIEWPORT_CHANGE) closeHoleEditor(false);
 });
