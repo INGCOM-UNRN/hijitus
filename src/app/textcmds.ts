@@ -438,3 +438,117 @@ export function indentForBlankLine(text: string, line: number, unit: string): st
   return '';
 }
 
+
+// ------------------------------------------------------------------ M65, M66: envolver y desenvolver
+
+/** Las sentencias compuestas en las que se puede envolver (M65). */
+export const WRAPPERS = ['if', 'for', 'while', 'def', 'try'] as const;
+export type Wrapper = (typeof WRAPPERS)[number];
+
+/** Una sentencia del modelo por su ID, con el cuerpo que la contiene. */
+export function findStmt(m: Module, id: string): { stmt: Stmt; body: Stmt[]; index: number } | null {
+  const visit = (body: Stmt[]): { stmt: Stmt; body: Stmt[]; index: number } | null => {
+    for (let i = 0; i < body.length; i++) {
+      const s = body[i]!;
+      if (s.id === id) return { stmt: s, body, index: i };
+      for (const c of childBodies(s)) {
+        const r = visit(c);
+        if (r) return r;
+      }
+    }
+    return null;
+  };
+  return visit(m.body);
+}
+
+/** ¿El tramo de líneas `sp` es solo de estas sentencias? (con `;` puede compartir línea con otra). */
+function ownsLines(L: Lines, body: Stmt[], i: number, j: number, sp: Span): boolean {
+  const prev = body[i - 1] && spanOf(L, body[i - 1]!);
+  const next = body[j + 1] && spanOf(L, body[j + 1]!);
+  return (!prev || prev.last < sp.first) && (!next || next.first > sp.last);
+}
+
+/** Agrega `unit` al principio de cada línea con algo (no al interior de los strings). */
+function indentBy(lines: string[], unit: string): string[] {
+  const interior = stringInteriorLines(lines.join('\n'));
+  return lines.map((l, k) => (interior[k] || !l.trim() ? l : unit + l));
+}
+
+/**
+ * Envolver en… (M65): la sentencia `id` y las `count - 1` que la siguen en su
+ * cuerpo pasan a ser el cuerpo de un if, for, while, def o try nuevo. La
+ * condición o el iterable quedan como hueco `___`, seleccionado. Devuelve null
+ * si la sentencia no se puede envolver (no está, o comparte la línea con otra).
+ */
+export function wrapStmts(text: string, m: Module, id: string, count: number, kind: Wrapper, unit: string): Edit | null {
+  const L = new Lines(text);
+  const f = findStmt(m, id);
+  if (!f) return null;
+  const last = Math.min(f.body.length, f.index + Math.max(1, count)) - 1;
+  const a = spanOf(L, f.stmt);
+  const b = spanOf(L, f.body[last]!);
+  if (!a || !b) return null;
+  const sp = { first: a.first, last: b.last };
+  if (!ownsLines(L, f.body, f.index, last, sp)) return null;
+  const lines = L.slice(sp.first, sp.last);
+  const ind = leading(lines[0]!);
+  const header = { if: 'if ___:', for: 'for x in ___:', while: 'while ___:', def: 'def funcion():', try: 'try:' }[kind];
+  const out = [ind + header, ...indentBy(lines, unit)];
+  // Solo comentarios o borradores: el cuerpo nuevo necesita una sentencia.
+  if (!f.body.slice(f.index, last + 1).some(isCode)) out.push(ind + unit + '...');
+  if (kind === 'try') out.push(`${ind}except ___:`, `${ind}${unit}...`);
+  const changes = [{ from: L.from(sp.first), to: L.to(sp.last), insert: out.join('\n') }];
+  const lineMap = range(sp.first, sp.last).map((n): [number, number] => [n, n + 1]);
+  // Selecciona el hueco (o el nombre de la función) para escribir encima.
+  const N = new Lines(applyChanges(text, changes));
+  const holeLine = kind === 'try' ? out.length - 2 + sp.first : sp.first;
+  const hl = N.line(holeLine);
+  const word = kind === 'def' ? 'funcion' : '___';
+  const at = N.from(holeLine) + hl.indexOf(word);
+  return { changes, anchor: at, head: at + word.length, lineMap };
+}
+
+/** La palabra de la sentencia que se puede desenvolver, o null (M66). */
+export function unwrappable(s: Stmt): 'if' | 'for' | 'while' | 'try' | null {
+  switch (s.kind) {
+    case 'if':
+      return s.clauses.length === 1 && s.orelse === null ? 'if' : null;
+    case 'for':
+    case 'while':
+      return s.kind;
+    case 'try':
+      return s.handlers.length === 0 && s.orelse === null ? 'try' : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Desenvolver (M66): quita la cabecera de un if sin elif ni else, un for, un
+ * while o un try sin except, y deja su cuerpo (y el del finally) un nivel más
+ * afuera. El comentario de la cabecera queda como línea propia.
+ */
+export function unwrapStmt(text: string, m: Module, id: string): Edit | null {
+  const L = new Lines(text);
+  const f = findStmt(m, id);
+  if (!f || !unwrappable(f.stmt)) return null;
+  const s = f.stmt;
+  const sp = spanOf(L, s);
+  if (!sp || !ownsLines(L, f.body, f.index, f.index, sp)) return null;
+  const ind = leading(L.line(sp.first));
+  const out: string[] = [];
+  const lineMap: [number, number][] = [];
+  if (s.trailing) out.push(ind + s.trailing);
+  for (const body of childBodies(s)) {
+    const spans = body.map((x) => spanOf(L, x)).filter((x): x is Span => x !== null);
+    if (!spans.length) continue;
+    const first = spans[0]!.first;
+    const last = spans[spans.length - 1]!.last;
+    const lines = L.slice(first, last);
+    for (let n = first; n <= last; n++) lineMap.push([n, sp.first + out.length + n - first]);
+    out.push(...reindent(lines, leading(lines[0]!), ind));
+  }
+  if (!out.length) out.push(ind + '...');
+  const changes = [{ from: L.from(sp.first), to: L.to(sp.last), insert: out.join('\n') }];
+  return finish(text, changes, sp.first, ind.length, lineMap);
+}

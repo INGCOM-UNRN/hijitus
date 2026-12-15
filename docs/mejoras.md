@@ -30,13 +30,13 @@ falta).
 
 ## 1. Olas
 
-| Ola | Objetivo | Mejoras |
-| :- | :- | :- |
-| 1. Consolidar | Red de seguridad y deudas baratas. Sin dependencias | M02, M03, M09, M10, M11, M13, M16, M20, M45, M46, M47, M48, M49, M50 |
-| 2. Estructura | Separar `main.ts` y medir lo que hoy no se mide | M17, M18, M01, M12, M14, M15, M19, M21 |
-| 3. Producto | Lo que más pide el aula | M22, M43, M29, M30, M33, M32, M37, M35, M06, M04, M05, M24, M25, M26, M34, M44, M31 |
-| 4. Docente y banco | Herramientas para autores y correctores | M38, M39, M40, M41, M42 |
-| 5. Largo plazo | Alto costo o valor más acotado | M07, M08, M23, M27, M28, M36 |
+| Ola                | Objetivo                                                                                        | Mejoras                                                                                                                                                                                                                                                                      |
+| :----------------- | :---------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Consolidar      | Red de seguridad y deudas baratas. Sin dependencias                                             | M02, M03, M09, M10, M11, M13, M16, M20, M45, M46, M47, M48, M49, M50                                                                                                                                                                                                         |
+| 2. Estructura      | Separar `main.ts` y medir lo que hoy no se mide                                                 | M17, M18, M01, M12, M14, M15, M19, M21                                                                                                                                                                                                                                       |
+| 3. Producto        | Lo que más pide el aula                                                                         | M22, M43, M29, M30, M33, M32, M37, M35, M06, M04, M05, M24, M25, M26, M34, M44, M31                                                                                                                                                                                          |
+| 4. Docente y banco | Herramientas para autores y correctores                                                         | M38, M39, M40, M41, M42                                                                                                                                                                                                                                                      |
+| 5. Largo plazo     | Alto costo o valor más acotado                                                                  | M07, M08, M23, M27, M28, M36                                                                                                                                                                                                                                                 |
 | 6. Calidad de vida | Fricciones del uso diario. Casi todas sin dependencias: se pueden intercalar con las otras olas | Alta: M55, M75, M77, M81, M92, M64, M98. Media: M51, M52, M54, M57, M58, M59, M61, M65, M66, M68, M70, M71, M72, M73, M74, M76, M78, M79, M82, M83, M84, M87, M91, M93, M95, M96, M97. Baja: M53, M56, M60, M62, M63, M67, M69, M80, M85, M86, M88, M89, M90, M94, M99, M100 |
 
 ## 2. Fichas
@@ -44,6 +44,7 @@ falta).
 ### Sincronización y edición
 
 #### M01 · Prueba generativa de sincronización en Node
+
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 2 · **Depende de:** M17
 - **Qué:** correr las operaciones aleatorias de `test/e2e/sincronizacion.e2e.test.ts` sobre el
   `SyncController` con Blockly en jsdom, con miles de casos por corrida.
@@ -56,6 +57,7 @@ falta).
 - **Estado:** pendiente
 
 #### M02 · Corrida semanal de la prueba generativa
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** un workflow programado que corre la prueba de sincronización con semilla aleatoria y
   `E2E_SYNC_ALL=1` en Chrome.
@@ -67,6 +69,7 @@ falta).
 - **Estado:** pendiente
 
 #### M03 · Más operaciones en la prueba generativa
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** sumar operaciones al generador: crear un bloque desde la paleta, editar el código de un
   opaco, renombrar una variable desde el menú, colapsar, formatear con ruff, pegar texto.
@@ -78,6 +81,7 @@ falta).
 - **Estado:** pendiente
 
 #### M04 · Menos sentencias opacas
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** medir qué construcciones del corpus caen en opaco y darle bloque a las más frecuentes (hoy,
   por ejemplo, `s.count(x)` y las tuplas dentro de listas).
@@ -96,6 +100,7 @@ falta).
   17 de 533 (3,2 %).
 
 #### M05 · Motivo de cada opaco
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** el bloque opaco dice qué parte impide convertirlo («`lambda` no tiene bloque»).
 - **Dónde:** `toBlocks.ts` (guardar el nodo culpable en `Unsupported`), `model.ts`, `fieldcode.ts` o el
@@ -109,6 +114,7 @@ falta).
   por qué…» en `app.e2e.test.ts`.
 
 #### M06 · Destello del bloque que cambió
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 3 · **Depende de:** —
 - **Qué:** después de una edición en el texto, los bloques recreados o parcheados destellan un
   instante.
@@ -122,6 +128,7 @@ falta).
   animación. Prueba: «editar un número en el texto destella solo su bloque» en `app.e2e.test.ts`.
 
 #### M07 · Botón «Ordenar el lienzo»
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 5 · **Depende de:** —
 - **Qué:** reacomoda las pilas como el layout automático (`layout` en `main.ts`) a pedido, y se puede
   deshacer.
@@ -131,6 +138,7 @@ falta).
 - **Estado:** pendiente
 
 #### M08 · Corregir el bug de tree-sitter-python
+
 - **Prioridad / esfuerzo:** baja · M · **Ola:** 5 · **Depende de:** —
 - **Qué:** corregir la gramática para la tupla sin paréntesis seguida de una línea con `[` o `(`
   (`bugs/tree_sitter.md`) y enviar el arreglo upstream.
@@ -139,11 +147,12 @@ falta).
   - hay un PR upstream;
   - con la gramática corregida, `13_divergencias.py` no reporta divergencias;
   - se decide si se quitan las defensas de `G` (`needsTupleParens`) o se dejan.
-- **Estado:** pendiente
+- **Estado:** Ola 7
 
 ### Calidad y pruebas
 
 #### M09 · Linter
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** Biome, o ESLint con `typescript-eslint` en modo con tipos (`no-floating-promises`,
   `no-unused-vars`, `consistent-type-imports`).
@@ -156,6 +165,7 @@ falta).
 - **Estado:** pendiente
 
 #### M10 · Validación profunda de los mensajes del Worker
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** `validate` revisa el contenido de `paused` (pila, variables, valores, subexpresiones) y de
   `finished.error`, con topes de tamaño y profundidad.
@@ -169,13 +179,14 @@ falta).
 - **Estado:** pendiente
 
 #### M11 · Fallas de WebKit
+
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 1 · **Depende de:** —
 - **Qué:** que la suite e2e pase completa en WebKit. Fallas en la corrida 48837338683:
   1. bloque opaco: la edición con el CodeMirror del bloque no llega al texto;
   2. error de sintaxis persistente: ruido de CSP que el filtro no reconocía;
   3. servidor local (Modo A) y 4. archivos externos aislados: el programa en el `iframe` aislado
      nunca pide la entrada;
-  5. abrir un `.md`: WebKit informa como error de la página el bloqueo de la consigna sin CORS, que
+  4. abrir un `.md`: WebKit informa como error de la página el bloqueo de la consigna sin CORS, que
      la prueba provoca a propósito.
 - **Dónde:** `test/e2e/*.ts`, `src/runtime/sandbox.ts`, `src/blocks/fieldcode.ts`.
 - **Hecho cuando:**
@@ -200,6 +211,7 @@ falta).
     ver el job de WebKit en verde.
 
 #### M12 · Firefox lento con más de 1000 líneas
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 2 · **Depende de:** —
 - **Qué:** en esta máquina, «Sincronizar» con 1.100 líneas tarda más de 30 s en Firefox. La prueba
   «más de 1000 líneas» falla, y arrastra a la siguiente. Pasa igual antes de los cambios de diciembre
@@ -213,6 +225,7 @@ falta).
 - **Estado:** pendiente
 
 #### M13 · Umbral de tiempo de `static.e2e`
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** la visita con caché tiene que habilitar Ejecutar en menos de 4 s, y falla con la máquina
   cargada (4.283 ms).
@@ -223,6 +236,7 @@ falta).
 - **Estado:** pendiente
 
 #### M14 · Cobertura de las pruebas e2e
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 2 · **Depende de:** —
 - **Qué:** cobertura de V8 de Chrome por Playwright, convertida y unida a la de Node.
 - **Dónde:** `test/e2e/browser.ts`, `package.json` (`npm run coverage:e2e`).
@@ -232,6 +246,7 @@ falta).
 - **Estado:** pendiente
 
 #### M15 · Pruebas de mutación en `src/sync/`
+
 - **Prioridad / esfuerzo:** baja · M · **Ola:** 2 · **Depende de:** —
 - **Qué:** Stryker sobre `src/sync/` con la suite unitaria.
 - **Dónde:** `stryker.config.json`, `package.json`.
@@ -242,6 +257,7 @@ falta).
 - **Estado:** pendiente
 
 #### M16 · Casillas de SPEC §6.3
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** marcar los criterios de aceptación cumplidos, cada uno con el enlace a su prueba.
 - **Dónde:** `SPEC.md` §6.3, `test/version.test.ts` o una prueba nueva.
@@ -254,6 +270,7 @@ falta).
 ### Arquitectura
 
 #### M17 · Separar `main.ts`
+
 - **Prioridad / esfuerzo:** alta · L · **Ola:** 2 · **Depende de:** M09
 - **Qué:** sacar de `main.ts` (3.000 líneas) al menos:
   - `SyncController`: el estado de la sincronización y una interfaz chica (`onTextChange`,
@@ -272,6 +289,7 @@ falta).
 - **Estado:** pendiente
 
 #### M18 · Máquina de estados de la sincronización
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 2 · **Depende de:** M17
 - **Qué:** reemplazar las banderas sueltas (`rendering`, `pendingReparse`, `dirtyTops`, `blocksStale`)
   por estados explícitos con transiciones válidas.
@@ -288,6 +306,7 @@ falta).
   el `SyncController` de M17 lo va a usar.
 
 #### M19 · Carga diferida de módulos
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 2 · **Depende de:** M17
 - **Qué:** cargar con `import()` el depurador, la vista de memoria, Markdown y consignas, YAML de pruebas
   y la entrega cuando se usan.
@@ -299,6 +318,7 @@ falta).
 - **Estado:** pendiente
 
 #### M20 · AGENTS.md al día
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** corregir el estado («Fase en curso: F0(a)») y partir las secciones largas en documentos por
   área (`docs/arquitectura/*.md`), dejando en AGENTS.md el índice, los comandos y las invariantes.
@@ -313,6 +333,7 @@ falta).
   sección más larga tiene 25 líneas.
 
 #### M21 · Despliegue de vista previa por PR
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 2 · **Depende de:** —
 - **Qué:** cada PR publica su build en una ruta propia y comenta el enlace.
 - **Dónde:** `.github/workflows/`.
@@ -323,6 +344,7 @@ falta).
 ### Runtime y depurador
 
 #### M22 · Imports entre archivos del proyecto
+
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** `import otro` entre archivos del proyecto (R3 de `ROADMAP.md`): escribir los archivos en el
   sistema de archivos de Pyodide antes de ejecutar, y que el depurador y los tracebacks digan de qué
@@ -338,6 +360,7 @@ falta).
 - **Estado:** pendiente
 
 #### M23 · `class` con bloque propio
+
 - **Prioridad / esfuerzo:** media · L · **Ola:** 5 · **Depende de:** M04
 - **Qué:** clases simples (atributos y métodos con `self`) con bloque. Hoy van a opaco
   (`class_definition`).
@@ -350,6 +373,7 @@ falta).
 - **Estado:** pendiente
 
 #### M24 · Breakpoints condicionales y «ejecutar hasta el cursor»
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Dónde:** `debugui.ts`, `run.ts`, `harness.py`, `protocol.ts` (breakpoints con condición).
 - **Hecho cuando:**
@@ -360,6 +384,7 @@ falta).
 - **Estado:** pendiente
 
 #### M25 · Expresiones vigiladas
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** M10
 - **Qué:** una lista de expresiones que se evalúan en cada pausa, sin efectos (la misma regla que
   `_subexprs`: sin llamadas).
@@ -371,6 +396,7 @@ falta).
 - **Estado:** pendiente
 
 #### M26 · Valores sobre los bloques al pausar
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** en una pausa, las variables de la sentencia actual se muestran como globos sobre sus
   bloques.
@@ -380,6 +406,7 @@ falta).
 - **Estado:** pendiente
 
 #### M27 · Paso atrás
+
 - **Prioridad / esfuerzo:** media · L · **Ola:** 5 · **Depende de:** M18
 - **Qué:** guardar las instantáneas del inspector en cada pausa y poder volver a las anteriores (solo
   la vista, sin deshacer efectos).
@@ -390,6 +417,7 @@ falta).
 - **Estado:** pendiente
 
 #### M28 · Paquetes de Pyodide a pedido
+
 - **Prioridad / esfuerzo:** baja · M · **Ola:** 5 · **Depende de:** —
 - **Qué:** `import numpy` o `matplotlib` los descarga con aviso de peso, y matplotlib dibuja en el
   lienzo.
@@ -401,6 +429,7 @@ falta).
 ### Alumno y pedagogía
 
 #### M29 · Grabadora de actividad
+
 - **Prioridad / esfuerzo:** alta · L · **Ola:** 3 · **Depende de:** —
 - **Qué:** lo que define `docs/grabadora.md`, por fases (§8 de ese documento).
 - **Hecho cuando:** se cumplen las fases 1 y 2 de `docs/grabadora.md` y las decisiones de su §9 están
@@ -408,6 +437,7 @@ falta).
 - **Estado:** pendiente
 
 #### M30 · Modo examen
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** M29
 - **Qué:** `docs/proctoring.md` §5.2: reloj, señales visibles para el alumno y restricciones opcionales,
   activado por la consigna (`examen: true`).
@@ -418,6 +448,7 @@ falta).
 - **Estado:** pendiente
 
 #### M31 · Recorrido de primer uso
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** un recorrido de cinco pasos que muestra que bloques y texto son el mismo programa, y cómo
   ejecutar y depurar.
@@ -428,6 +459,7 @@ falta).
 - **Estado:** pendiente
 
 #### M32 · Ayuda en cada bloque de la paleta
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 3 · **Depende de:** —
 - **Qué:** tooltip con la sintaxis Python y un ejemplo corto (§0: sintaxis, no lenguaje natural).
 - **Dónde:** `src/blocks/defs.ts`.
@@ -436,6 +468,7 @@ falta).
 - **Estado:** pendiente
 
 #### M33 · Autocompletado por ámbito
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 3 · **Depende de:** —
 - **Qué:** el autocompletado del editor ofrece los nombres visibles en la posición del cursor
   (`visibleNames` de `scope.ts`) antes que las palabras del documento.
@@ -445,6 +478,7 @@ falta).
 - **Estado:** pendiente
 
 #### M34 · Evaluación animada de subexpresiones
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** M26
 - **Qué:** al pausar, los valores de `paused.subexprs` se muestran sobre los bloques de cada
   subexpresión, en orden de evaluación.
@@ -455,6 +489,7 @@ falta).
 - **Estado:** pendiente
 
 #### M35 · Historial de versiones con diferencias
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** un panel que lista las versiones guardadas (`versions`, hasta 50), muestra la diferencia con
   la actual y permite restaurar una.
@@ -463,12 +498,14 @@ falta).
 - **Estado:** pendiente
 
 #### M36 · Exportar los bloques como imagen
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 5 · **Depende de:** —
 - **Qué:** Archivo › Exportar bloques como SVG o PNG.
 - **Hecho cuando:** la imagen incluye todas las pilas con el tema actual. Lo prueba una e2e.
 - **Estado:** pendiente
 
 #### M37 · El caso mínimo que falla
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 3 · **Depende de:** —
 - **Qué:** en Pruebas, destacar el primer caso fallido con la diferencia de salida marcada desde el
   primer carácter distinto.
@@ -481,6 +518,7 @@ falta).
 ### Docente y banco
 
 #### M38 · Corpus real
+
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 4 · **Depende de:** decisión de anonimización
 - **Qué:** sumar al corpus de round-trip entregas reales anonimizadas, hasta 300 (SPEC §6.3).
 - **Dónde:** `test/corpus/real/`, una herramienta de anonimización (nombres, legajos, comentarios
@@ -491,6 +529,7 @@ falta).
 - **Estado:** pendiente
 
 #### M39 · Abrir una entrega en hijitus
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 4 · **Depende de:** —
 - **Qué:** abrir el zip de una entrega (`formato: 1`) en modo de solo lectura, con su código, sus
   pruebas y, con M29, su grabación.
@@ -502,6 +541,7 @@ falta).
 - **Estado:** pendiente
 
 #### M40 · Validador de consignas para autores
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 4 · **Depende de:** —
 - **Qué:** abrir una consigna `.hijitus.md` y su `pruebas.yaml` y ver los errores de formato con los
   mensajes de deckard-python, más una vista previa.
@@ -510,6 +550,7 @@ falta).
 - **Estado:** pendiente
 
 #### M41 · Variantes de ejercicio por alumno
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 4 · **Depende de:** —
 - **Qué:** consignas parametrizadas que deckard instancia por legajo; hijitus muestra la variante del
   alumno.
@@ -519,6 +560,7 @@ falta).
 - **Estado:** pendiente
 
 #### M42 · Vista docente del progreso
+
 - **Prioridad / esfuerzo:** media · L · **Ola:** 4 · **Depende de:** backend R4, o dredd
 - **Qué:** progreso por guía y ejercicio a partir de las entregas.
 - **Hecho cuando:** se decidió dónde vive (dredd o backend) y la primera versión muestra el estado por
@@ -528,6 +570,7 @@ falta).
 ### Accesibilidad y dispositivos
 
 #### M43 · Lienzo con teclado
+
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** navegación por teclado de Blockly (plugin `@blockly/keyboard-navigation` o el soporte de
   Blockly 13) sin chocar con los atajos de hijitus (F5, F10, F11).
@@ -544,6 +587,7 @@ falta).
   español y axe sobre el lienzo), en Chrome y Firefox.
 
 #### M44 · Tablets
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** M11
 - **Qué:** arrastre, zoom con dos dedos y menú contextual con pulsación larga en el lienzo.
 - **Hecho cuando:** una e2e con emulación táctil (Chrome y WebKit) mueve un bloque y abre su menú, y se
@@ -555,6 +599,7 @@ falta).
   iPad real.
 
 #### M45 · `prefers-reduced-motion`
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** sin transiciones decorativas. La tortuga anima igual, porque es la salida del programa,
   pero los destellos y paneles no.
@@ -563,6 +608,7 @@ falta).
 - **Estado:** pendiente
 
 #### M46 · Aviso antes de cerrar
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** `beforeunload` si hay una ejecución en curso o un guardado pendiente (`saveNow`).
 - **Dónde:** `main.ts`.
@@ -573,6 +619,7 @@ falta).
 ### Rendimiento, seguridad y privacidad
 
 #### M47 · Presupuesto de rendimiento (§6.1)
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** medir con `tools/bench.mjs` en el equipo de referencia de §6.1 y fijar umbrales en CI.
 - **Dónde:** `docs/rendimiento.md`, `tools/bench.mjs`, `ci.yml`.
@@ -582,6 +629,7 @@ falta).
 - **Estado:** pendiente
 
 #### M48 · CSP en la página principal
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** una Content-Security-Policy estricta para la página (hoy solo el `iframe` aislado tiene la
   suya), entregada por el Service Worker, por `<meta>` y por `hijitus-serve`.
@@ -591,6 +639,7 @@ falta).
 - **Estado:** pendiente
 
 #### M49 · Almacenamiento persistente
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** pedir `navigator.storage.persist()` al guardar el primer proyecto, y mostrar en Ayuda si se
   concedió.
@@ -601,6 +650,7 @@ falta).
   `test/persistencia.test.ts` y `test/e2e/datos.e2e.test.ts`.
 
 #### M50 · «Borrar todos mis datos»
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** un ítem en Ayuda que borra IndexedDB, `localStorage`, `sessionStorage` y la caché del
   Service Worker, con confirmación. Además, un texto breve de qué se guarda y dónde (Ley 25.326).
@@ -619,6 +669,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 (Alt+Shift+↓), comentar (Ctrl+/), ampliar la selección (Ctrl+I) y plegar.
 
 #### M51 · Convertir en borrador y volver
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+Shift+/ convierte las sentencias seleccionadas en líneas `# [borrador]` y, si ya lo
   son, las vuelve a código. Es lo mismo que deshabilitar en el lienzo, sin escribir el prefijo a mano.
@@ -635,6 +686,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   Pruebas: `test/textcmds.test.ts`, `test/sync.test.ts` y `test/e2e/editor.e2e.test.ts`.
 
 #### M52 · Mover una sentencia entera
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Alt+↑/↓ sobre la cabecera de una sentencia compuesta mueve la sentencia con su cuerpo y
   la re-sangra si cambia de nivel; dentro de una sentencia simple sigue moviendo la línea.
@@ -648,6 +700,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   los IDs de las dos sentencias intercambiadas. Con un error de sintaxis rige el movimiento por línea.
 
 #### M53 · Duplicar una sentencia entera
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M52
 - **Qué:** Alt+Shift+↓ sobre la cabecera de una sentencia compuesta la duplica con su cuerpo, como
   «Duplicar» en el lienzo.
@@ -657,6 +710,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 - **Estado:** hecha. `duplicateStmt` en `textcmds.ts`; e2e en `editor.e2e.test.ts`.
 
 #### M54 · Saltar entre huecos con Tab
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** si hay huecos `___` en el texto, Tab selecciona el siguiente y Shift+Tab el anterior; en el
   lienzo, el mismo atajo lleva al próximo hueco vacío.
@@ -671,6 +725,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   `Blockly.ShortcutRegistry` sobre entradas vacías y nombres `___` (`canvasHoles` en `main.ts`).
 
 #### M55 · Guías de sangría y aviso de tabs y espacios mezclados
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** líneas verticales tenues en cada nivel de sangría. Si el archivo mezcla tabs y espacios, la
   barra de estado lo dice y ofrece convertir todo a la unidad del archivo (`indentUnit`) con un clic.
@@ -686,6 +741,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   tenue a propósito.
 
 #### M56 · Plegado sincronizado con el lienzo
+
 - **Prioridad / esfuerzo:** baja · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** plegar un `def` en el texto colapsa su bloque, y colapsar el bloque pliega el texto.
 - **Dónde:** `main.ts` (efectos de plegado de CodeMirror y evento de colapso de Blockly),
@@ -699,6 +755,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   cada redibujo.
 
 #### M57 · Ir a la definición
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** F12 o Ctrl+clic sobre un nombre lleva al `def` o a la primera asignación en su ámbito, en el
   texto y en el lienzo.
@@ -712,6 +769,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   `test/scope.test.ts`, `test/names.test.ts` y `editor.e2e`.
 
 #### M58 · Apariciones por ámbito
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** con el cursor sobre una variable se resaltan sus apariciones en el mismo ámbito (y en los
   bloques), no las del mismo texto en otra función, como hace hoy `highlightSelectionMatches`.
@@ -722,6 +780,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   texto sincronizado (no fuerza la sincronización con cada movimiento del cursor, por §6.1).
 
 #### M59 · Renombrar con F2 desde el texto
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** M58
 - **Qué:** F2 sobre una variable en el editor abre el diálogo de renombrar y usa `renameInScope`,
   como el menú del bloque. Hoy F2 solo renombra archivos desde la pestaña.
@@ -735,6 +794,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
   renombrar no redibujaba los bloques. Una variable de comprensión o de lambda se renombra en el texto.
 
 #### M60 · Pegar re-sangrando
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** el código pegado se re-sangra al nivel de la línea del cursor y a la unidad del archivo.
 - **Dónde:** `textcmds.ts` (puro), `main.ts` (manejador de pegado).
@@ -750,6 +810,7 @@ sincronización de siempre hacia los bloques. `basicSetup` ya trae, por línea, 
 Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una transacción mínima.
 
 #### M61 · Buscador en la paleta
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un campo arriba de la caja de herramientas. Escribir `append` o `while` muestra los bloques
   que coinciden por tipo, texto o tooltip.
@@ -766,6 +827,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   `bloques.e2e` y `a11y.e2e`.
 
 #### M62 · Categoría «Recientes»
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** una categoría con los últimos ocho tipos de bloque usados, guardada en `localStorage`.
 - **Dónde:** `defs.ts` (toolbox dinámico), `main.ts`.
@@ -776,6 +838,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   guardan los bloques (con sus preparados, M63), no solo los tipos, en `hijitus-recientes`.
 
 #### M63 · Bloques preparados en la paleta
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** variantes armadas de los bloques más usados: `for x in range(___)`, `print(___)`,
   `x = int(input("…"))`, `if __name__ == "__main__":`.
@@ -785,6 +848,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   con `main()` adentro). Prueba en `bloques.e2e`.
 
 #### M64 · Escribir una expresión en un hueco
+
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** doble clic (o Enter) en un hueco vacío abre un editor chico. Lo que se escribe (`len(xs) - 1`)
   se parsea y entra como bloques, sin armar cada pieza a mano.
@@ -797,6 +861,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M65 · Envolver en…
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** el menú contextual de un bloque de sentencia ofrece «Envolver en if / for / while / def /
   try»: la sentencia y las que le siguen seleccionadas quedan en el cuerpo.
@@ -805,9 +870,16 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - envolver deja la condición o el iterable como hueco `___`;
   - es un solo paso de deshacer y los IDs de lo envuelto se conservan;
   - lo prueba una e2e, y la operación entra en la prueba generativa (M03).
-- **Estado:** pendiente
+- **Estado:** hecha. `wrapStmts` en `textcmds.ts` (puro, `test/wrap.test.ts`). El menú del bloque llega por
+  `setStmtServices` (`defs.ts`) y abre un diálogo con la construcción y cuántas sentencias. Las
+  cabeceras son `if ___:`, `for x in ___:`, `while ___:`, `def funcion():` (el nombre queda
+  seleccionado: un `___` como nombre sería un identificador válido y no un hueco) y `try:` con
+  `except ___:`. Si lo envuelto son solo comentarios, el cuerpo lleva `...`. Los IDs se conservan
+  porque la reconciliación compara la lista aplanada de sentencias. `envolver` está en las
+  `BLOCK_OPS` de `sincronizacion.e2e` (y en `KEEP_IDS`).
 
 #### M66 · Desenvolver
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** «Quitar el if (conservar el cuerpo)» en el menú de las sentencias compuestas: el cuerpo
   queda en su lugar, un nivel menos sangrado.
@@ -816,9 +888,15 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - funciona con `if` (sin `elif`/`else`), `for`, `while`, `with` y `try` sin manejadores;
   - en los otros casos la opción no aparece;
   - es un solo paso de deshacer (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `unwrappable` y `unwrapStmt` en `textcmds.ts`; la opción del menú es «Quitar el if
+  (conservar el cuerpo)», y lo mismo para `for`, `while` y `try`. **Desvío:** `with` no está en
+  el modelo (siempre es opaco), así que no se ofrece. Un `try` sin `except` conserva también el
+  cuerpo del `finally`, y el comentario de la cabecera queda como línea propia. `desenvolver`
+  está en las `BLOCK_OPS` de `sincronizacion.e2e`. Esa prueba ya no cuenta como bloque un `...`
+  que queda solo en su cuerpo, porque ahí es el cuerpo vacío (§2.5).
 
 #### M67 · Extraer una función
+
 - **Prioridad / esfuerzo:** baja · M · **Ola:** 6 · **Depende de:** M65
 - **Qué:** sobre una sentencia y las que le siguen, «Extraer a una función…» crea un `def` con ese
   cuerpo y deja la llamada en su lugar. Los parámetros son los nombres que se leen y se asignan
@@ -832,6 +910,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M68 · Esquema del programa
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un panel nuevo del dock con las funciones (anidadas, sangradas) y el código principal. Un
   clic lleva al texto y al bloque.
@@ -843,6 +922,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M69 · Colapsar todo salvo la función actual
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en Ver, «Enfocar la función actual» colapsa en el lienzo todas las pilas salvo la que
   contiene el cursor del texto, y «Expandir todo» lo deshace.
@@ -853,6 +933,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   Prueba en `bloques.e2e`.
 
 #### M70 · Centrar el lienzo en el bloque seleccionado
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cuando el cursor del texto selecciona un bloque que está fuera de la vista, el lienzo se
   desplaza para mostrarlo (sin zoom y sin animación si `prefers-reduced-motion`).
@@ -869,6 +950,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 ### Calidad de vida: ejecución y consola
 
 #### M71 · Enviar la selección a la terminal
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Shift+Enter en el editor manda la selección (o la sentencia del cursor) a la terminal `>>>`,
   como si se escribiera ahí.
@@ -880,6 +962,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M72 · Historial de la terminal persistente y Ctrl+R
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** ↑/↓ ya recorren las líneas anteriores de la sesión. Este historial pasa a guardarse por
   proyecto (con tope) y Ctrl+R busca hacia atrás, como en una terminal.
@@ -891,6 +974,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M73 · Separador entre ejecuciones
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cada ejecución empieza con una línea tenue («Ejecución 3 · 14:02») y una preferencia permite
   limpiar la consola al ejecutar.
@@ -902,6 +986,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M74 · Copiar o descargar la salida
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** botones en la terminal para copiar la salida de la última ejecución y descargar toda la
   consola como `.txt`.
@@ -911,6 +996,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M75 · Errores clicables
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en el traceback y en el mensaje amigable, «línea 12» es un enlace que lleva a la línea y
   selecciona su bloque.
@@ -923,6 +1009,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M76 · Entradas guardadas y «repetir la última»
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** lo que el alumno escribió en los `input()` de una ejecución se puede volver a usar: «Repetir
   con la misma entrada», y una lista de entradas con nombre por archivo para la entrada precargada.
@@ -934,6 +1021,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M77 · «Esperando entrada» bien visible
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** mientras el programa espera un `input()`, la pestaña de la terminal y la barra de estado lo
   marcan, y el foco va al campo de entrada si estaba en el editor. Hoy un programa que espera parece
@@ -946,6 +1034,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M78 · Watchdog con «seguir esperando»
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cuando se cumple el límite de tiempo, en lugar de cortar, la consola pregunta «¿Sigue
   esperando?» durante unos segundos; si nadie responde, corta como hoy.
@@ -957,6 +1046,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M79 · Consola para salidas largas
+
 - **Prioridad / esfuerzo:** media · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** el desplazamiento automático se pausa si el alumno sube, con un botón «Ir al final»; la
   consola se virtualiza para no ralentizar la página con decenas de miles de líneas.
@@ -968,6 +1058,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M80 · Tiempo de ejecución
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** al terminar, la barra de estado dice «Terminó en 0,8 s», sin contar el tiempo esperando
   entrada ni las pausas.
@@ -978,6 +1069,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 ### Calidad de vida: depurador
 
 #### M81 · Variables que cambiaron
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en el inspector, las variables nuevas o que cambiaron de valor en el último paso se
   resaltan (y dicen el valor anterior en su tooltip).
@@ -989,6 +1081,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M82 · F9 en las dos vistas
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** F9 pone o quita el breakpoint de la línea del cursor en el texto, o del bloque seleccionado
   en el lienzo. Se suma a la lista de atajos.
@@ -997,6 +1090,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M83 · Valor al pasar el mouse por el texto
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en una pausa, pasar el mouse por un nombre del editor muestra su valor en el frame actual,
   con el formato del inspector. Complementa a M26, que los muestra sobre los bloques.
@@ -1008,6 +1102,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M84 · Pila de llamadas navegable
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** las cabeceras del inspector («En f() · línea 7») son clicables: llevan a esa línea del
   texto y marcan el bloque de la llamada.
@@ -1019,6 +1114,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M85 · Ir a la línea actual
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en una pausa, un botón (y un atajo) vuelve a mostrar la línea y el bloque donde está
   detenido el programa, si el alumno se desplazó.
@@ -1030,6 +1126,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 ### Calidad de vida: archivos y proyectos
 
 #### M86 · Duplicar un proyecto
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en el diálogo de proyectos, «Duplicar» copia el proyecto con sus archivos, layouts y pruebas
   propias (Archivo › Duplicar archivo ya existe para un archivo).
@@ -1041,6 +1138,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M87 · Arrastrar un `.py` o un `.zip` a la ventana
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** soltar archivos sobre la página los agrega al proyecto, como Ctrl+O. Un `.zip` de proyecto
   se abre como proyecto nuevo.
@@ -1052,6 +1150,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M88 · Plantillas de archivo nuevo
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Nuevo archivo pregunta el punto de partida: vacío, con `main()`, con `lienzo` o con `turtle`.
 - **Dónde:** `main.ts` (`newFile`), `src/app/templates.ts` (nuevo).
@@ -1060,6 +1159,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M89 · Buscar en todo el proyecto
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+Shift+F busca un texto en todos los archivos del proyecto y lista los resultados por
   archivo; un clic abre el archivo en esa línea.
@@ -1069,6 +1169,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M90 · Papelera
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un archivo o proyecto eliminado va a una papelera durante 30 días, desde donde se
   restaura. Hoy eliminar no tiene vuelta atrás.
@@ -1082,6 +1183,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M91 · Indicador de guardado en la pestaña
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cada pestaña muestra ● mientras tiene cambios sin guardar en el navegador. Hoy solo lo
   dice la barra de estado, y para el archivo activo.
@@ -1095,6 +1197,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 ### Calidad de vida: ejercicios y pruebas
 
 #### M92 · Diferencias con caracteres invisibles
+
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cuando un caso falla, la salida esperada y la obtenida se muestran una al lado de la otra,
   con el primer carácter distinto marcado y los espacios y saltos de línea visibles (`·`, `↵`). Es el
@@ -1107,6 +1210,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M93 · Atajo de Probar casos y resumen en la barra
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+Shift+Enter corre Probar casos, y al terminar la barra de estado dice «4/5 casos»
   (clic: pestaña Pruebas).
@@ -1116,6 +1220,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M94 · Copiar el ejemplo de la consigna a la entrada
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un bloque de código de la consigna marcado como entrada (por ejemplo, ` ```entrada `) tiene
   un botón «Usar como entrada precargada».
@@ -1126,6 +1231,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M95 · Recordar el cursor y el desplazamiento por archivo
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** al volver a un archivo (o recargar la página), el cursor, la selección y el desplazamiento
   del texto quedan donde estaban.
@@ -1137,6 +1243,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 ### Calidad de vida: general
 
 #### M96 · Paleta de comandos
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+Shift+P abre una lista filtrable con todas las acciones de los menús, con su atajo.
 - **Dónde:** `src/app/commands.ts` (nuevo), `menubar.ts` (se arma desde los mismos `Menu`), `main.ts`.
@@ -1147,6 +1254,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M97 · Atajos generados desde los menús
+
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ayuda › Atajos de teclado (hoy la lista `SHORTCUTS`, escrita a mano) se genera de los menús
   y de los atajos del editor y la terminal, y se abre con Ctrl+?.
@@ -1156,6 +1264,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M98 · Tamaño de letra único y modo proyector
+
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+= y Ctrl+- agrandan y achican juntos el editor, los bloques (zoom de Blockly), la
   terminal y el inspector. Ver › Modo proyector suma alto contraste y deja solo editor, bloques y
@@ -1168,6 +1277,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M99 · Preferencias en un diálogo
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M98
 - **Qué:** un diálogo reúne lo que hoy está repartido (tema, entrada precargada, límite de tiempo,
   tamaño) y lo nuevo (sangría preferida para archivos nuevos, limpiar la consola al ejecutar), con
@@ -1180,6 +1290,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Estado:** pendiente
 
 #### M100 · Historial de mensajes de estado
+
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un clic en la barra de estado muestra los últimos 20 avisos con su hora. Hoy un aviso se
   reemplaza antes de poder leerlo.
@@ -1192,14 +1303,14 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 
 ### A.1 Dónde está hoy
 
-| Aspecto | Estado |
-| :- | :- |
-| Código | ~13.000 líneas de TypeScript en `src/`, más el harness en Python. `src/app/main.ts` tiene 3.000 líneas y ~100 funciones |
-| Pruebas unitarias | ~2.400 casos en Node: corpus de round-trip (55 a mano + 300 sintéticos), 10.000 casos de propiedades en CI, conformidad Tree-sitter ↔ CPython |
-| Pruebas e2e | ~170 casos en Chrome y Firefox (WebKit en CI, con 6 fallas conocidas), matriz de modos A/B/C/J, trazas del depurador, seguridad, accesibilidad con axe |
+| Aspecto                                 | Estado                                                                                                                                                                                                                    |
+| :-------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Código                                  | ~13.000 líneas de TypeScript en `src/`, más el harness en Python. `src/app/main.ts` tiene 3.000 líneas y ~100 funciones                                                                                                   |
+| Pruebas unitarias                       | ~2.400 casos en Node: corpus de round-trip (55 a mano + 300 sintéticos), 10.000 casos de propiedades en CI, conformidad Tree-sitter ↔ CPython                                                                             |
+| Pruebas e2e                             | ~170 casos en Chrome y Firefox (WebKit en CI, con 6 fallas conocidas), matriz de modos A/B/C/J, trazas del depurador, seguridad, accesibilidad con axe                                                                    |
 | Cobertura unitaria (`npm run coverage`) | 41 % de líneas en total. `src/sync/`: 93 %. `src/app/` y `src/runtime/`: lo que corre en Node (proyecto, catálogo, pruebas, entrega, protocolo) entre 70 y 100 %. La UI, Blockly y el Worker: 0 %, cubiertos solo por e2e |
-| Herramientas | Sin linter. `tsc` en modo estricto. CI con build, corpus, unitarias, servidor local y e2e |
-| Producto | F0–F3 de la SPEC implementadas en buena parte, más el banco de ejercicios, guías, pruebas y entregas |
+| Herramientas                            | Sin linter. `tsc` en modo estricto. CI con build, corpus, unitarias, servidor local y e2e                                                                                                                                 |
+| Producto                                | F0–F3 de la SPEC implementadas en buena parte, más el banco de ejercicios, guías, pruebas y entregas                                                                                                                      |
 
 ### A.2 Hallazgos
 

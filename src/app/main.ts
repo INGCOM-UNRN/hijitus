@@ -23,7 +23,7 @@ import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import grammarUrl from 'tree-sitter-python/tree-sitter-python.wasm?url';
 import runtimeUrl from 'web-tree-sitter/web-tree-sitter.wasm?url';
 
-import { defineBlocks, onShapeChange, setBreakpointServices, setNameServices, toolbox } from '../blocks/defs.js';
+import { defineBlocks, onShapeChange, setBreakpointServices, setNameServices, setStmtServices, toolbox, type MenuItem } from '../blocks/defs.js';
 import { MANUALLY_DISABLED, moduleRuns, setInteriorFn, stackBody, type BState, type RunKind } from '../blocks/convert.js';
 import { IncrementalRenderer } from '../blocks/render.js';
 import type { Module, Range, Stmt } from '../sync/model.js';
@@ -36,7 +36,23 @@ import { eraseAll } from './datos.js';
 import { SyncState, type TextoResultado } from './sync/state.js';
 import { formatPython } from './format.js';
 import { breakpointGutter, breakpointLines, changesBreakpoints, relocateBreakpoints, runMarks, setBreakpoint } from './debugui.js';
-import { duplicateStmt, indentForBlankLine, mixedIndent, moveStmt, normalizeIndent, reindentPaste, toggleDraft, toggleDraftLines, type Edit } from './textcmds.js';
+import {
+  duplicateStmt,
+  findStmt,
+  indentForBlankLine,
+  mixedIndent,
+  moveStmt,
+  normalizeIndent,
+  reindentPaste,
+  toggleDraft,
+  toggleDraftLines,
+  unwrappable,
+  unwrapStmt,
+  wrapStmts,
+  WRAPPERS,
+  type Edit,
+  type Wrapper,
+} from './textcmds.js';
 import { indentUnit } from '../sync/generate.js';
 import { keyParts, SHORTCUT_GROUPS } from './shortcuts.js';
 import { setupPalette } from './paleta.js';
@@ -1333,6 +1349,64 @@ setBreakpointServices({
     const l = blockLine(b);
     if (l !== null) setBreakpoint(view, l, !breakpointLines(view.state).includes(l));
   },
+});
+
+// ------------------------------------------------------------------ envolver y desenvolver (M65, M66)
+
+const WRAP_LABELS: Record<Wrapper, string> = {
+  if: 'if ___:',
+  for: 'for x in ___:',
+  while: 'while ___:',
+  def: 'def funcion():',
+  try: 'try: … except ___:',
+};
+
+/** Envolver en… (M65): elige la construcción y cuántas sentencias, y las envuelve en un paso de deshacer. */
+async function wrapBlock(id: string) {
+  const m0 = modelForText();
+  const f0 = m0 && findStmt(m0, id);
+  if (!f0) return;
+  const kind = document.createElement('select');
+  kind.id = 'wrap-kind';
+  for (const k of WRAPPERS) kind.add(new Option(WRAP_LABELS[k], k));
+  const count = document.createElement('input');
+  count.id = 'wrap-count';
+  count.type = 'number';
+  count.min = '1';
+  count.max = String(f0.body.length - f0.index);
+  count.value = '1';
+  const label = (text: string, field: HTMLElement) => {
+    const l = document.createElement('label');
+    l.append(text, field);
+    return l;
+  };
+  queueMicrotask(() => kind.focus());
+  let edit: Edit | null = null;
+  const ok = await ask('Envolver en…', [label('Construcción', kind), label('Cuántas sentencias (esta y las que siguen)', count)], 'Envolver', () => {
+    const m = modelForText();
+    if (!m) return 'El texto tiene errores o se está sincronizando: probá de nuevo en un momento.';
+    edit = wrapStmts(view.state.doc.toString(), m, id, Number(count.value) || 1, kind.value as Wrapper, fileIndentUnit(view.state));
+    return edit ? null : 'No se puede: la sentencia comparte la línea con otra (;).';
+  });
+  if (ok && edit) applyTextEdit(edit, 'input.envolver');
+}
+
+/** Quitar el if, for, while o try conservando el cuerpo (M66). */
+function unwrapBlock(id: string) {
+  const m = modelForText();
+  const e = m && unwrapStmt(view.state.doc.toString(), m, id);
+  if (e) applyTextEdit(e, 'input.desenvolver');
+}
+
+setStmtServices((b): MenuItem[] => {
+  if (!b.isEnabled() || ws.isReadOnly()) return [];
+  const m = modelForText();
+  const f = m && findStmt(m, b.id);
+  if (!f) return [];
+  const items: MenuItem[] = [{ text: 'Envolver en…', enabled: true, callback: () => void wrapBlock(b.id) }];
+  const w = unwrappable(f.stmt);
+  if (w) items.push({ text: `Quitar el ${w} (conservar el cuerpo)`, enabled: true, callback: () => unwrapBlock(b.id) });
+  return items;
 });
 
 // ------------------------------------------------------------------ selección cruzada
@@ -3573,6 +3647,8 @@ document.getElementById('ask-cancel')!.addEventListener('click', () => askDialog
 
 /** Muestra el diálogo con `body`; resuelve true si se aceptó. `check` puede rechazar con un mensaje. */
 function ask(title: string, body: Node[], okLabel: string, check: () => string | null = () => null): Promise<boolean> {
+  // Uno por vez: abrir otro encima sumaría un segundo `submit` al mismo formulario.
+  if (askDialog.open) return Promise.resolve(false);
   document.getElementById('ask-title')!.textContent = title;
   document.getElementById('ask-body')!.replaceChildren(...body);
   askError.textContent = '';

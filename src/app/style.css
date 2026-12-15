@@ -824,7 +824,11 @@ body.session #text .cm-editor {
   flex-direction: column;
   gap: 0.3rem;
 }
-#ask-body input {
+#ask-body label + label {
+  margin-top: 0.7rem;
+}
+#ask-body input,
+#ask-body select {
   font: 13px ui-monospace, monospace;
   padding: 0.3rem;
   border: 1px solid var(--border);

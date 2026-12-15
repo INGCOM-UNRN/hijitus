@@ -51,6 +51,17 @@ export function setBreakpointServices(s: BreakpointServices) {
   bps = s;
 }
 
+/** Opciones del menú de una sentencia que editan el texto (M65–M67): las provee quien conoce el texto. */
+export interface MenuItem {
+  text: string;
+  enabled: boolean;
+  callback: () => void;
+}
+let stmtMenu: (b: Blockly.Block) => MenuItem[] = () => [];
+export function setStmtServices(menu: (b: Blockly.Block) => MenuItem[]) {
+  stmtMenu = menu;
+}
+
 const OTHER_NAME = '\u0000otro';
 const IDENT = /^[A-Za-z_\u00C0-\uFFFF][\w\u00C0-\uFFFF]*$/;
 
@@ -183,6 +194,7 @@ function define(type: string, spec: Spec) {
       if (spec.kind === 'stmt') {
         const has = bps.has(this);
         if (has !== null) options.push({ text: has ? 'Quitar breakpoint' : 'Agregar breakpoint', enabled: true, callback: () => bps.toggle(this) });
+        options.push(...stmtMenu(this));
       }
       if (spec.menu) for (const o of spec.menu(this)) options.push(o);
     },

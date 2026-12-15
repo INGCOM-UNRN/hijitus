@@ -231,3 +231,63 @@ describe('navegación en el lienzo', () => {
     expect(errors).toEqual([]);
   });
 });
+
+/** Abre el menú del bloque `type` número `nth` (clic derecho en su borde izquierdo) y devuelve sus opciones. */
+async function openBlockMenu(type: string, nth = 0): Promise<string[]> {
+  const p = await page.evaluate(
+    ([t, n]) => {
+      const { ws } = (window as any).__hijitus;
+      const b = ws.getAllBlocks(true).filter((x: any) => x.type === t)[n as number];
+      ws.scrollBoundsIntoView(b.getBoundingRectangleWithoutChildren());
+      const r = b.getSvgRoot().getBoundingClientRect();
+      return { x: r.left + 6, y: r.top + 10 };
+    },
+    [type, nth] as const,
+  );
+  await page.mouse.click(p.x, p.y, { button: 'right' });
+  await page.locator('.blocklyContextMenu').waitFor({ state: 'visible' });
+  return page.locator('.blocklyContextMenu .blocklyMenuItem').allInnerTexts();
+}
+const pickMenu = (item: string) => page.locator('.blocklyContextMenu .blocklyMenuItem', { hasText: item }).click();
+
+describe('ediciones estructurales desde el lienzo', () => {
+  it('Envolver en… pone las sentencias en un while con el hueco, en un paso de deshacer y con sus IDs (M65)', async () => {
+    const SRC = 'a = 1\nb = 2\nc = 3\n';
+    await load(SRC, 'a');
+    const ids = [await blockOf('py_assign', 1), await blockOf('py_assign', 2)];
+    const depth = await undoDepth();
+    expect(await openBlockMenu('py_assign', 1)).toContain('Envolver en…');
+    await pickMenu('Envolver en…');
+    await page.locator('#wrap-kind').selectOption('while');
+    await page.locator('#wrap-count').fill('2');
+    await page.click('#ask-ok');
+    await textIs('a = 1\nwhile ___:\n    b = 2\n    c = 3\n');
+    await synced();
+    expect(await undoDepth()).toBe(depth + 1);
+    expect([await blockOf('py_assign', 1), await blockOf('py_assign', 2)]).toEqual(ids);
+    // El hueco queda seleccionado en el texto.
+    expect(await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      return v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to);
+    })).toBe('___');
+    await page.evaluate(() => (window as any).__hijitus.history.undo());
+    await textIs(SRC);
+    await synced();
+    expect(errors).toEqual([]);
+  });
+
+  it('Quitar el for conserva el cuerpo, y no se ofrece en un if con else (M66)', async () => {
+    await load('for i in range(3):\n    print(i)\nif i:\n    pass\nelse:\n    pass\n', 'for');
+    const id = await blockOf('py_expr');
+    const depth = await undoDepth();
+    expect(await openBlockMenu('py_for')).toContain('Quitar el for (conservar el cuerpo)');
+    await pickMenu('Quitar el for');
+    await textIs('print(i)\nif i:\n    pass\nelse:\n    pass\n');
+    await synced();
+    expect(await blockOf('py_expr')).toEqual(id);
+    expect(await undoDepth()).toBe(depth + 1);
+    expect((await openBlockMenu('py_if')).some((t) => t.startsWith('Quitar el'))).toBe(false);
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+  });
+});

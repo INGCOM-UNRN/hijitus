@@ -86,9 +86,12 @@ async function observe() {
     const h = (window as any).__hijitus;
     const snap = h.snapshot();
     const ws = h.ws;
+    // Un `...` junto a otras sentencias es un bloque; solo en su cuerpo, es el cuerpo vacío
+    // (§2.5) y no lo es: no cuenta para los IDs estables.
+    const ellipsis = (b: any) => b.type === 'py_expr' && b.getInputTargetBlock('VALUE')?.getFieldValue('TEXT') === '...';
     const ids = ws
       .getAllBlocks(false)
-      .filter((b: any) => !b.outputConnection && b.isEnabled() && !b.getInheritedDisabled())
+      .filter((b: any) => !b.outputConnection && b.isEnabled() && !b.getInheritedDisabled() && !ellipsis(b))
       .map((b: any) => b.id)
       .sort();
     return {
@@ -188,6 +191,28 @@ function blockOp(kind: string, r: number[]): Promise<string | null> {
           b.moveTo(new B.utils.Coordinate(40, bottom() + 60));
           return `soltar ${desc(b)}`;
         }
+        case 'envolver':
+        case 'desenvolver': {
+          // Por el menú del bloque, como el alumno (M65, M66).
+          const menuOf = (b: any) => {
+            const opts: any[] = [];
+            b.customContextMenu(opts);
+            return opts;
+          };
+          const want = kind === 'envolver' ? 'Envolver en…' : 'Quitar el ';
+          const b = pick(stmts.filter((x: any) => menuOf(x).some((o) => o.text.startsWith(want))));
+          if (!b) return null;
+          menuOf(b)
+            .find((o) => o.text.startsWith(want))
+            .callback();
+          if (kind === 'desenvolver') return `desenvolver ${desc(b)}`;
+          const sel = document.getElementById('wrap-kind') as HTMLSelectElement;
+          sel.value = pick(['if', 'for', 'while', 'def', 'try']);
+          const n = (document.getElementById('wrap-count') as HTMLInputElement);
+          n.value = String(1 + Math.floor(r[k++ % r.length]! * Math.min(3, Number(n.max))));
+          (document.getElementById('ask-ok') as HTMLButtonElement).click();
+          return `envolver ${desc(b)} en ${sel.value} (${n.value})`;
+        }
         case 'enganchar': {
           const loose = ws.getTopBlocks(false).filter((x: any) => x.previousConnection && !x.isEnabled());
           const b = pick(loose);
@@ -255,9 +280,11 @@ const files = [
     .map((f) => `sintetico/${f}`),
 ].filter((f) => !process.env.E2E_SYNC_FILE || f.includes(process.env.E2E_SYNC_FILE));
 
-const BLOCK_OPS = ['campo', 'campo', 'mover', 'mover', 'duplicar', 'borrar', 'deshabilitar', 'soltar', 'enganchar'];
+const BLOCK_OPS = ['campo', 'campo', 'mover', 'mover', 'duplicar', 'borrar', 'deshabilitar', 'soltar', 'enganchar', 'envolver', 'desenvolver'];
 /** Las que no borran sentencias habilitadas: conservan sus IDs. */
-const KEEP_IDS = new Set(['campo', 'mover']);
+const KEEP_IDS = new Set(['campo', 'mover', 'envolver']);
+/** Las que editan el texto desde el menú del bloque (M65, M66): esperan la sincronización texto → bloques. */
+const TEXT_EDITS = new Set(['envolver', 'desenvolver']);
 
 describe('regresiones encontradas por las ediciones aleatorias', () => {
   const snapshotOk = async () => {
@@ -396,7 +423,7 @@ describe(`sincronización con ediciones aleatorias (semilla ${SEED}, ${OPS} por 
           } else {
             kind = BLOCK_OPS[Math.floor(rand() * BLOCK_OPS.length)]!;
             done = await blockOp(kind, [rand(), rand(), rand()]);
-            if (done) await settle(150);
+            if (done) await settle(TEXT_EDITS.has(kind) ? 450 : 150);
           }
           if (!done) continue;
           log.push(done);
