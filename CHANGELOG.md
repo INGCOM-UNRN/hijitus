@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **ui**: panel «Esquema» con las funciones del programa (anidadas) y el código principal; un clic lleva al texto y al bloque
 - **bloques**: doble clic (o Enter) en un hueco vacío abre un campo para escribir la expresión, que se convierte en bloques; si no es una expresión válida, lo dice y no cambia nada
 - **bloques**: «Envolver en…» en el menú de una sentencia la pone (con las que siguen) dentro de un if, for, while, def o try, con el hueco listo para completar
 - **bloques**: «Quitar el if (conservar el cuerpo)», y lo mismo para for, while y try sin except

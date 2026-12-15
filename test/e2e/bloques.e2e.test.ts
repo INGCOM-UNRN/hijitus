@@ -353,3 +353,53 @@ describe('escribir en un hueco', () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe('esquema', () => {
+  it('lista las funciones y el código principal; un clic lleva al texto y al bloque; no se redibuja si no cambió (M68)', async () => {
+    const SRC = 'def a():\n    def interna():\n        return 0\n    return 1\n\n\ndef b(x):\n    return x\n\n\nprint(a(), b(2))\n';
+    await load(SRC, 'print');
+    await page.click('#tab-esquema');
+    const items = page.locator('#esquema [role="treeitem"]');
+    await page.waitForFunction(() => document.querySelectorAll('#esquema [role="treeitem"]').length === 4);
+    expect(await items.locator(':scope > .outline-label').allInnerTexts()).toEqual(['def a()', 'def interna()', 'def b(x)', 'Código principal']);
+    expect(await items.nth(1).getAttribute('aria-level')).toBe('2');
+    await items.nth(2).locator(':scope > .outline-label').click();
+    const where = () =>
+      page.evaluate(() => {
+        const h = (window as any).__hijitus;
+        const pos = h.view.state.selection.main.head;
+        // La selección cruzada marca el bloque (addSelect), sin cambiar la selección de Blockly.
+        const marked = document.querySelector('#blocks .blocklySelected');
+        const sel = h.ws.getAllBlocks(false).find((b: any) => b.getSvgRoot() === marked);
+        return [h.view.state.doc.lineAt(pos).text, sel?.type, sel?.getFieldValue('NAME')];
+      });
+    expect(await where()).toEqual(['def b(x):', 'py_def', 'b']);
+    // Cambiar un cuerpo no cambia el esquema: los nodos son los mismos.
+    await page.evaluate(() => ((document.querySelector('#esquema [role="treeitem"]') as any).marca = 1));
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      const at = v.state.doc.toString().indexOf('return 1') + 'return '.length;
+      v.dispatch({ changes: { from: at, to: at + 1, insert: '5' } });
+    });
+    await synced();
+    expect(await page.evaluate(() => (document.querySelector('#esquema [role="treeitem"]') as any).marca)).toBe(1);
+    // Una función nueva sí lo redibuja.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, insert: 'def c():\n    pass\n\n\n' } });
+    });
+    await synced();
+    await page.waitForFunction(() => document.querySelectorAll('#esquema [role="treeitem"]').length === 5);
+    // Con el teclado: flechas y Enter.
+    await items.first().focus();
+    await page.keyboard.press('End');
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Código principal');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    expect(await page.evaluate(() => document.activeElement?.querySelector('.outline-label')?.textContent)).toBe('def interna()');
+    await page.keyboard.press('Enter');
+    expect((await where())[0]).toBe('    def interna():');
+    expect(errors).toEqual([]);
+  });
+});

@@ -94,6 +94,19 @@ describe('accesibilidad', () => {
     await field.fill('');
   });
 
+  it('el esquema es un árbol de ARIA con contraste AA en ambos temas (M68)', async () => {
+    await page.click('#tab-esquema');
+    await page.waitForFunction(() => document.querySelectorAll('#esquema [role="treeitem"]').length > 0);
+    expect(await page.locator('#esquema [role="tree"]').getAttribute('aria-label')).toBe('Esquema del programa');
+    // Un solo elemento con tabindex 0 (foco itinerante).
+    expect(await page.locator('#esquema [role="treeitem"][tabindex="0"]').count()).toBe(1);
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.waitForTimeout(200);
+      expect(await contrastViolations(), t).toEqual([]);
+    }
+  });
+
   it('el tema elegido se recuerda al recargar', async () => {
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');

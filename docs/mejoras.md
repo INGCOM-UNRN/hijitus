@@ -925,7 +925,13 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - se actualiza con cada sincronización, sin redibujar si no cambió;
   - se maneja con el teclado (patrón `tree` de ARIA);
   - lo prueban una e2e y a11y.e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `src/app/outline.ts`: `outlineOf` (puro, `test/outline.test.ts`) arma las funciones
+  del modelo, también las que están dentro de un if o un for, y el «Código principal» (la primera
+  sentencia que corre). `Outline` lo dibuja con el patrón `tree` (flechas, Inicio, Fin, Enter, foco
+  itinerante) y compara una clave antes de tocar el DOM. Se actualiza en `report`, al final de cada
+  sincronización. Un clic pone el cursor del texto en la cabecera, y la selección cruzada lleva al
+  bloque. Una función que no entra en el modelo (con `*args`, decoradores…) es opaca y no aparece.
+  Pruebas en `bloques.e2e`, `a11y.e2e` y `paneles.e2e`.
 
 #### M69 · Colapsar todo salvo la función actual
 

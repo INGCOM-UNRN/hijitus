@@ -57,6 +57,7 @@ import { indentUnit } from '../sync/generate.js';
 import { keyParts, SHORTCUT_GROUPS } from './shortcuts.js';
 import { setupPalette } from './paleta.js';
 import { parseHoleExpr } from './hueco.js';
+import { Outline, outlineOf } from './outline.js';
 import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { buildMenubar, type Menu } from './menubar.js';
@@ -137,7 +138,7 @@ const defaultLayout = () =>
     'col',
     [
       split('row', [group(['editor']), group(['bloques'])], [0.4, 0.6]),
-      split('row', [group(['terminal']), group(['guia', 'consigna', 'casos', 'vars', 'lienzo'], 'vars')], [0.4, 0.6]),
+      split('row', [group(['terminal']), group(['guia', 'consigna', 'casos', 'vars', 'lienzo', 'esquema'], 'vars')], [0.4, 0.6]),
     ],
     [0.72, 0.28],
   );
@@ -153,6 +154,7 @@ const dock = new Dock(
     { id: 'casos', title: 'Pruebas', el: byId('casos-wrap') },
     { id: 'vars', title: 'Variables', el: byId('vars') },
     { id: 'lienzo', title: 'Lienzo', el: byId('lienzo-wrap') },
+    { id: 'esquema', title: 'Esquema', el: byId('esquema') },
   ],
   defaultLayout,
   'hijitus-paneles',
@@ -929,7 +931,20 @@ function textToBlocks(): TextoResultado {
   return 'al-dia';
 }
 
+// ------------------------------------------------------------------ esquema (M68)
+
+/** Del esquema al texto: el cursor va a la cabecera; la selección cruzada lleva al bloque (y M70 lo muestra). */
+function goToStmt(id: string) {
+  const f = findStmt(currentModel(), id);
+  if (!f?.stmt.range) return;
+  const at = f.stmt.range.from;
+  view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
+  view.focus();
+}
+const outline = new Outline(byId('esquema'), goToStmt);
+
 function report(ms: number, divergences: number) {
+  outline.update(outlineOf(model));
   const n = allStmts(model.body).length;
   const r = renderer.lastStats();
   const parts: { text: string; cls?: string }[] = [
