@@ -119,12 +119,6 @@ let sandboxRuntime: Runtime | null = null;
 const externalBadge = document.getElementById('external')!;
 
 /**
- * Marca el programa como externo (de terceros) o propio. Un programa externo
- * se ejecuta en un iframe con origen opaco, sin acceso a los proyectos
- * guardados. Si no se puede crear ese entorno, se avisa antes de ejecutar
- * sin aislamiento.
- */
-/**
  * Límite del watchdog (§5), configurable por sesión: se recuerda en
  * sessionStorage (no entre sesiones) y se aplica a los dos runtimes.
  */
@@ -134,6 +128,12 @@ function applyWatchdog(rt: Runtime | null) {
   if (rt) rt.watchdogSeconds = Number(watchdogSelect.value);
 }
 
+/**
+ * Marca el programa como externo (de terceros) o propio. Un programa externo
+ * se ejecuta en un iframe con origen opaco, sin acceso a los proyectos
+ * guardados. Si no se puede crear ese entorno, se avisa antes de ejecutar
+ * sin aislamiento.
+ */
 export async function setExternal(on: boolean, save = true, notice = false) {
   external = on;
   externalBadge.hidden = !(on && notice);
