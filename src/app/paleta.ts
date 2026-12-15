@@ -179,12 +179,22 @@ export interface PaletteOptions {
  * caja de herramientas) al lienzo.
  */
 export function setupPalette({ ws, toolbox, applying }: PaletteOptions) {
-  const index = buildPaletteIndex(toolbox);
-  const known = new Map(index.map((e) => [e.key, e.state]));
-  let recent = loadRecent().filter((s) => known.has(paletteKey(s)));
+  // El índice se arma la primera vez que hace falta, no al arrancar: crear los bloques de la
+  // paleta lleva su tiempo, y la carga de la página tiene que estar lista en menos de 4 s (§6.1).
+  let built: { index: PaletteEntry[]; known: Map<string, BlockState> } | null = null;
+  const lazy = () => {
+    if (!built) {
+      const index = buildPaletteIndex(toolbox);
+      built = { index, known: new Map(index.map((e) => [e.key, e.state])) };
+    }
+    return built;
+  };
+  let recent = loadRecent();
+  /** Los recientes que siguen en la paleta (uno guardado por una versión anterior puede no estar). */
+  const current = () => (recent = recent.filter((s) => lazy().known.has(paletteKey(s))));
 
   ws.registerToolboxCategoryCallback('RECIENTES', () =>
-    recent.length
+    current().length
       ? recent.map((s) => ({ kind: 'block', ...s }))
       : [{ kind: 'label', text: 'Acá aparecen los últimos bloques que uses.' }],
   );
@@ -192,7 +202,7 @@ export function setupPalette({ ws, toolbox, applying }: PaletteOptions) {
   // Un bloque de la paleta que aparece en el lienzo (soltado, buscado o pegado) cuenta como usado.
   ws.addChangeListener((e: Blockly.Events.Abstract) => {
     if (e.type !== Blockly.Events.BLOCK_CREATE || applying()) return;
-    const state = known.get(paletteKey((e as Blockly.Events.BlockCreate).json));
+    const state = lazy().known.get(paletteKey((e as Blockly.Events.BlockCreate).json));
     if (!state) return;
     recent = pushRecent(recent, state);
     try {
@@ -230,7 +240,7 @@ export function setupPalette({ ws, toolbox, applying }: PaletteOptions) {
   const flyout = () => tb.getFlyout();
   let matches: PaletteEntry[] = [];
   const show = () => {
-    matches = searchPalette(index, input.value);
+    matches = searchPalette(lazy().index, input.value);
     if (!input.value.trim()) {
       flyout()?.hide();
       return;
