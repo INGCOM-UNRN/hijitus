@@ -183,6 +183,24 @@ describe('editor de texto por sentencia', () => {
     expect(await warn.isVisible()).toBe(false);
   });
 
+  it('Enter después de `:` sangra con la unidad del archivo, no con la de CodeMirror', async () => {
+    for (const [src, unit] of [
+      ['def f():\n    return 1\n\nif x:', '    '],
+      ['def f():\n  return 1\n\nif x:', '  '],
+      ['def f():\n\treturn 1\n\nif x:', '\t'],
+      ['if x:', '    '],
+    ] as const) {
+      // Sin esperar la sincronización: `if x:` sin cuerpo es un error de sintaxis.
+      await page.evaluate((t) => {
+        const v = (window as any).__hijitus.view;
+        v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t }, selection: { anchor: t.length } });
+        v.focus();
+      }, src);
+      await page.keyboard.press('Enter');
+      await textIs(src + '\n' + unit);
+    }
+  });
+
   it('plegar en el texto colapsa el bloque y colapsar el bloque pliega el texto (M56)', async () => {
     await load('def f(x):\n    y = x * 2\n    return y\n\nprint(f(1))\n', 'def');
     const collapsed = () =>

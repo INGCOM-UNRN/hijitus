@@ -10,7 +10,7 @@ import { HOLE, holesIn, reservedHoles } from './reserved';
 import { type EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language';
+import { foldEffect, indentUnit as cmIndentUnit, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { allStmts, type Module } from '../sync/model.js';
 import { fromBlocks, stmtIdOf, syncMarks } from './sync/controller.js';
 import { byId, ctl, status, view, ws } from './ctx.js';
@@ -27,7 +27,7 @@ import {
   toggleDraftLines,
   type Edit,
 } from './textcmds.js';
-import { indentUnit } from '../sync/generate.js';
+import { INDENT, indentUnit } from '../sync/generate.js';
 import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { editorTheme, theme } from './theme.js';
 import { applyFoldsToBlocks, foldFromBlocks, refreshBreakpointMarks, selectBlockAt } from './canvas.js';
@@ -115,6 +115,17 @@ export function fileIndentUnit(state: EditorState): string {
   const doc = state.doc;
   return indentUnit(doc.sliceString(0, doc.line(Math.min(doc.lines, 300)).to));
 }
+
+/**
+ * La unidad con la que sangra CodeMirror (Enter después de `:`, Ctrl+]) es la
+ * del archivo, como la del texto que generan los bloques. Sin esto, CodeMirror
+ * usa dos espacios aunque el archivo use cuatro. Una unidad que mezcla tabs y
+ * espacios no es válida para CodeMirror: entonces, la de siempre.
+ */
+const editorIndentUnit = cmIndentUnit.compute(['doc'], (s) => {
+  const unit = fileIndentUnit(s);
+  return /^( +|\t+)$/.test(unit) ? unit : INDENT;
+});
 
 const guideMark = Decoration.mark({ class: 'cm-indent-guides' });
 
@@ -390,6 +401,7 @@ export function editorExtensions(): Extension[] {
     breakpointGutter,
     basicSetup,
     python(),
+    editorIndentUnit,
     syncMarks,
     reserved,
     runMarks,
