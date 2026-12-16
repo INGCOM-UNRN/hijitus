@@ -1151,7 +1151,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
     el menú usa la línea del cursor.
   - Está en la lista de atajos. La e2e está en `debugui.e2e`.
 
-#### M83 · Valor al pasar el mouse por el texto
+#### M83 · Valor al pasar el mouse por el texto ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en una pausa, pasar el mouse por un nombre del editor muestra su valor en el frame actual,
@@ -1161,7 +1161,13 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - un nombre de otra función que no está en la pila no muestra nada;
   - sale de los datos de la pausa, sin pedirle nada nuevo al Worker;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `hoverTooltip` en `editor.ts` (`pauseValues`). El frame sale de `frameOf` (`names.ts`, puro,
+    `test/names.test.ts`): el ámbito que liga el nombre, ya sea el módulo o la función.
+  - `Runner.valueIn` busca el frame más interno de esa función en la última pausa y usa el formato
+    del inspector, con sus etiquetas `#n`. No le pide nada al Worker.
+  - Un nombre de una comprensión o de una lambda no muestra nada, y tampoco uno libre.
+  - La e2e está en `debugui.e2e`.
 
 #### M84 · Pila de llamadas navegable ✅
 

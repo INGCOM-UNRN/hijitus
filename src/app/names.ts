@@ -9,7 +9,7 @@
  */
 import type { SyntaxNode, Tree } from '@lezer/common';
 import type { Stmt } from '../sync/model.js';
-import { bindingScope, definitionSite, type ScopeInfo } from '../sync/scope.js';
+import { bindingScope, definitionSite, MODULE_SCOPE, type ScopeInfo } from '../sync/scope.js';
 
 export interface NameRef {
   from: number;
@@ -96,6 +96,19 @@ export function scopeKey(c: NameContext, r: NameRef): string | null {
   // Un parámetro es del ámbito de su función (su valor por defecto, del de afuera).
   if (s.kind === 'def' && isParamName(n) && n.parent?.parent?.name === 'FunctionDefinition') return s.id;
   return bindingScope(c.info, s.id, r.name) ?? FREE;
+}
+
+/**
+ * M83: el frame donde vive el nombre, según el ámbito que lo liga: `<módulo>`
+ * (como lo llama el inspector) o el nombre de la función. Nada para los
+ * nombres libres (`print`) ni los de una comprensión o una lambda.
+ */
+export function frameOf(c: NameContext, r: NameRef): string | null {
+  const key = scopeKey(c, r);
+  if (key === null || key === FREE) return null;
+  if (key === MODULE_SCOPE) return MODULE_SCOPE;
+  const s = c.stmts.find((x) => x.id === key);
+  return s?.kind === 'def' ? s.name : null;
 }
 
 /** Todos los nombres de variable `name` del texto, en orden. */

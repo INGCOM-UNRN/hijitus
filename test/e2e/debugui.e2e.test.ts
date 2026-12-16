@@ -512,6 +512,46 @@ describe('ejecución desde la interfaz', () => {
     await idle();
   });
 
+  it('en una pausa, el mouse sobre un nombre muestra su valor en el frame de su ámbito (M83)', async () => {
+    const src = 'total = 5\n\n\ndef f(n):\n    return n * 2\n\n\ndef g(m):\n    return m + 1\n\n\nprint(f(total))\n';
+    await setText(src);
+    await page.waitForTimeout(400);
+    /** Pasa el mouse por la `k`-ésima aparición de `part` y devuelve el tooltip (o null). */
+    const hover = async (part: string, k = 0) => {
+      await page.mouse.move(5, 5);
+      await page.waitForTimeout(100);
+      const xy = await page.evaluate(
+        ([p, n]) => {
+          const v = (window as any).__hijitus.view;
+          const t = v.state.doc.toString();
+          let i = -1;
+          for (let j = 0; j <= (n as number); j++) i = t.indexOf(p, i + 1);
+          const c = v.coordsAtPos(i + 1);
+          return { x: c.left + 1, y: (c.top + c.bottom) / 2 };
+        },
+        [part, k] as const,
+      );
+      await page.mouse.move(xy.x, xy.y);
+      return page
+        .waitForSelector('.cm-pause-value', { timeout: 1500 })
+        .then((e) => e.textContent())
+        .catch(() => null);
+    };
+    // Sin pausa, nada.
+    expect(await hover('total')).toBeNull();
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(5));
+    await page.click('#btn-run');
+    await paused();
+    expect(await hover('n * 2')).toBe('n = 5');
+    expect(await hover('total', 1)).toBe('total = 5');
+    // g no está en la pila: su m no muestra nada.
+    expect(await hover('m + 1')).toBeNull();
+    await page.mouse.move(5, 5);
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(5, false));
+    await page.click('#btn-stop');
+    await idle();
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

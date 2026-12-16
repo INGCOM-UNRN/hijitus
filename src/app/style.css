@@ -457,6 +457,13 @@ main {
 #vars .ret {
   color: var(--ret);
 }
+/* M83: el valor de un nombre al pasar el mouse en una pausa. */
+.cm-tooltip.cm-tooltip-hover .cm-pause-value {
+  padding: 0.15rem 0.45rem;
+  font: 12px/1.4 ui-monospace, monospace;
+  white-space: pre-wrap;
+  max-width: 40rem;
+}
 /* M81: lo que cambió en el último paso. La etiqueta dice qué pasó, además del color. */
 #vars .var-changed,
 #vars .var-new {

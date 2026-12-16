@@ -1129,6 +1129,21 @@ export class Runner {
   }
 
   private memoryView = false;
+  /** El formato del inspector de la última pausa, con sus etiquetas `#n` (M83). */
+  private valueFmt: ((v: Value) => string) | null = null;
+
+  /**
+   * M83: el valor de `name` en el frame más interno de la función `frame`
+   * (`<módulo>` para las globales), con el formato del inspector. Sale de los
+   * datos de la pausa, sin pedirle nada al Worker; fuera de una pausa, nada.
+   */
+  valueIn(frame: string, name: string): string | null {
+    if (this.state !== 'paused' || !this.lastVars || !this.valueFmt) return null;
+    const f = this.lastVars[0].find((x) => x.name === frame);
+    const v = f?.vars.find(([n]) => n === name)?.[1];
+    return v ? this.valueFmt(v) : null;
+  }
+
   /** La pila de la pausa anterior y lo que cambió desde ella (M81). */
   private prevStack: Frame[] | null = null;
   private changes = new Map<string, Map<string, Change>>();
@@ -1136,17 +1151,6 @@ export class Runner {
 
   private showVars(stack: Frame[], ret: Value | undefined, truncated: boolean, exc?: { type: string; message: string }) {
     this.lastVars = [stack, ret, truncated, exc];
-    if (this.memoryView) {
-      renderMemory(this.vars, stack, ret);
-      this.renderSubexprs((v) => ('v' in v ? (v.t === 'str' ? JSON.stringify(v.v) : v.v) : v.t === 'ref' ? '(un objeto de la memoria)' : `${v.t}`));
-      if (exc) {
-        const r = document.createElement('div');
-        r.className = 'exc';
-        r.textContent = `${exc.type}: ${exc.message}`;
-        this.vars.prepend(r);
-      }
-      return;
-    }
     const labels = new Map<number, string>();
     const label = (id: number) => {
       let l = labels.get(id);
@@ -1175,6 +1179,18 @@ export class Runner {
           return v.v;
       }
     };
+    this.valueFmt = fmt;
+    if (this.memoryView) {
+      renderMemory(this.vars, stack, ret);
+      this.renderSubexprs((v) => ('v' in v ? (v.t === 'str' ? JSON.stringify(v.v) : v.v) : v.t === 'ref' ? '(un objeto de la memoria)' : `${v.t}`));
+      if (exc) {
+        const r = document.createElement('div');
+        r.className = 'exc';
+        r.textContent = `${exc.type}: ${exc.message}`;
+        this.vars.prepend(r);
+      }
+      return;
+    }
     const rows: HTMLElement[] = [];
     if (exc) {
       const r = document.createElement('div');

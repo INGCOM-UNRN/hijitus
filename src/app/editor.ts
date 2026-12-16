@@ -9,7 +9,7 @@ import { python } from './pylang';
 import { HOLE, holesIn, reservedHoles } from './reserved';
 import { Compartment, type EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
-import { Decoration, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { Decoration, hoverTooltip, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { foldEffect, indentUnit as cmIndentUnit, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { allStmts, type Module } from '../sync/model.js';
 import { fromBlocks, stmtIdOf, syncMarks } from './sync/controller.js';
@@ -28,7 +28,7 @@ import {
   type Edit,
 } from './textcmds.js';
 import { INDENT, indentUnit } from '../sync/generate.js';
-import { badIdentifier, definitionOf, FREE, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
+import { badIdentifier, definitionOf, FREE, frameOf, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { editorTheme, theme } from './theme.js';
 import { applyFoldsToBlocks, foldFromBlocks, refreshBreakpointMarks, selectBlockAt } from './canvas.js';
 import { renameVariable } from './blockcmds.js';
@@ -215,6 +215,32 @@ function nameContext(force: boolean): NameContext | null {
 function warnStatus(text: string) {
   status([{ text, cls: 'warn' }]);
 }
+
+/**
+ * M83: en una pausa, el mouse sobre un nombre muestra su valor en el frame del
+ * ámbito que lo liga. Un nombre de una función que no está en la pila no
+ * muestra nada.
+ */
+const pauseValues = hoverTooltip((_v, pos) => {
+  if (runner?.current !== 'paused') return null;
+  const c = nameContext(false);
+  const r = c && nameAt(c, pos);
+  if (!c || !r) return null;
+  const frame = frameOf(c, r);
+  const text = frame && runner.valueIn(frame, r.name);
+  if (!text) return null;
+  return {
+    pos: r.from,
+    end: r.to,
+    above: true,
+    create: () => {
+      const dom = document.createElement('div');
+      dom.className = 'cm-pause-value';
+      dom.textContent = `${r.name} = ${text}`;
+      return { dom };
+    },
+  };
+});
 
 /** F12 o Ctrl+clic (M57): a la definición del nombre en `pos`, en el texto y en el lienzo. */
 export function goToDefinition(pos: number, fromCanvas = false): boolean {
@@ -420,6 +446,7 @@ export function editorExtensions(): Extension[] {
     textCommands,
     indentGuides,
     scopedNames,
+    pauseValues,
     breakpointGutter,
     basicSetup,
     python(),

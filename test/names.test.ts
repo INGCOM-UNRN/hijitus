@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parser } from '@lezer/python';
 import { allStmts } from '../src/sync/model.js';
 import { analyzeScopes } from '../src/sync/scope.js';
-import { definitionOf, FREE, nameAt, occurrences, scopeKey, type NameContext } from '../src/app/names.js';
+import { definitionOf, FREE, frameOf, nameAt, occurrences, scopeKey, type NameContext } from '../src/app/names.js';
 import { blocksOf } from './helpers.js';
 
 async function ctx(text: string): Promise<NameContext> {
@@ -88,3 +88,18 @@ describe('nombres por ámbito en el texto (M57, M58)', () => {
     expect(where(t, occurrences(c, nameAt(c, at(t, 'a)'))!))).toEqual(['1:1', '3:7']);
   });
 });
+
+describe('frameOf (M83)', () => {
+  it('el frame del ámbito que liga el nombre', async () => {
+    const c = await ctx(SRC);
+    const frame = (part: string, k = 0, off = 0) => frameOf(c, nameAt(c, at(SRC, part, k) + off)!);
+    // La x global, la de f (parámetro y asignada) y la de g (global, porque g no la asigna).
+    expect(frame('x = 10')).toBe('<módulo>');
+    expect(frame('x = x + y')).toBe('f');
+    expect(frame('return x +', 0, 7)).toBe('<módulo>');
+    // La k de la comprensión no tiene frame propio en el inspector, y len es libre.
+    expect(frame('k in range')).toBeNull();
+    expect(frame('len(')).toBeNull();
+  });
+});
+
