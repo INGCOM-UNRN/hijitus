@@ -82,6 +82,8 @@ export class Runner {
   private frozenDoc: Text | null = null;
   /** Cambios al texto desde que empezó la sesión (null: no hay sesión). */
   private edits: ChangeSet | null = null;
+  /** Cambios acumulados desde la última ejecución (incluso tras terminar, M75). */
+  private lastRunEdits: ChangeSet | null = null;
   private frozenModel: Module = { body: [] };
   private starts: number[] = [];
   private highlighted: Blockly.BlockSvg | null = null;
@@ -597,7 +599,9 @@ export class Runner {
 
   /** Cambios al texto (desde cualquiera de las dos vistas) durante una sesión. */
   noteChanges(changes: ChangeSet) {
-    if (!this.edits || changes.empty) return;
+    if (changes.empty) return;
+    if (this.lastRunEdits) this.lastRunEdits = this.lastRunEdits.compose(changes);
+    if (!this.edits) return;
     const first = this.edits.empty;
     this.edits = this.edits.compose(changes);
     if (first)
@@ -664,6 +668,7 @@ export class Runner {
 
   private lock(on: boolean) {
     this.edits = on ? ChangeSet.empty(this.frozenText.length) : null;
+    if (on) this.lastRunEdits = this.edits;
     if (!on) this.frozenDoc = null;
     document.body.classList.toggle('session', on);
   }
@@ -820,11 +825,53 @@ export class Runner {
    * y causa, que hablan de este error); si no, la del catálogo corto (§4.8), y
    * si el tipo no está en el catálogo, la explicación general de friendly-traceback.
    */
-  private printExplanation(err: ErrorInfo, before = '') {
+  private printExplanation(err: ErrorInfo, before = '', linkify = false) {
     const a = err.amigable;
     const partes = a ? [a.sugerencia, a.causa].filter((x): x is string => !!x) : [];
     const why = partes.length ? partes.join('\n\n') : (explain(err.type) ?? a?.general ?? null);
-    if (why) this.print(`${before}${why}\n`, 'explain');
+    if (!why) return;
+    if (linkify) this.printLinked(`${before}${why}\n`, 'explain', /\bl[ií]nea\s+(\d+)\b/gi);
+    else this.print(`${before}${why}\n`, 'explain');
+  }
+
+  private goToFrozenLine(lineNum: number) {
+    if (!this.starts.length || lineNum < 1 || lineNum > this.starts.length) return;
+    const frozenFrom = this.starts[lineNum - 1]!;
+    const pos = this.lastRunEdits && !this.lastRunEdits.empty ? this.lastRunEdits.mapPos(frozenFrom, 1) : frozenFrom;
+    this.d.view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+    this.d.view.focus();
+    const stmt = stmtAt(this.frozenModel, frozenFrom);
+    const b = this.blockFor(stmt, { from: pos });
+    if (b) {
+      this.d.showSelected(b);
+      this.d.ws.centerOnBlock(b.id);
+    }
+  }
+
+  private printLinked(text: string, cls: string, pattern: RegExp) {
+    const span = document.createElement('span');
+    span.className = cls;
+    let last = 0;
+    for (const m of text.matchAll(pattern)) {
+      const idx = m.index ?? 0;
+      if (idx > last) span.append(document.createTextNode(text.slice(last, idx)));
+      const lineNum = Number(m[1]);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'console-link';
+      btn.textContent = m[0];
+      btn.addEventListener('click', () => this.goToFrozenLine(lineNum));
+      span.append(btn);
+      last = idx + m[0].length;
+    }
+    if (last < text.length) span.append(document.createTextNode(text.slice(last)));
+    this.appendConsoleNode(span, text);
+  }
+
+  private printTraceback(tb: string) {
+    const full = tb.endsWith('\n') ? tb : tb + '\n';
+    // Solo enlazar marcos de `<alumno>`; otros archivos (<frozen>, stdlib, etc.) quedan como texto plano.
+    this.printLinked(full, 'err', /File "<alumno>", line (\d+)/g);
   }
 
   private printRunSeparator(mode: RunMode) {
@@ -842,9 +889,9 @@ export class Runner {
   }
 
   private showError(err: ErrorInfo) {
-    this.printExplanation(err, '\n');
+    this.printExplanation(err, '\n', true);
     // El mensaje original de Python queda visible debajo (§4.8).
-    this.print(err.traceback.endsWith('\n') ? err.traceback : err.traceback + '\n', 'err');
+    this.printTraceback(err.traceback);
     if (!err.pos) return;
     const { stmt, range } = this.stmtFor(err.pos);
     // La subexpresión exacta que falló (PEP 657).
@@ -872,6 +919,15 @@ export class Runner {
     if (cls) span.className = cls;
     span.textContent = text;
     this.out.appendChild(span);
+    this.appendConsoleTrim(text);
+  }
+
+  private appendConsoleNode(node: HTMLElement, text: string) {
+    this.out.appendChild(node);
+    this.appendConsoleTrim(text);
+  }
+
+  private appendConsoleTrim(text: string) {
     this.lines += (text.match(/\n/g) ?? []).length;
     while (this.lines > MAX_LINES && this.out.firstChild) {
       const first = this.out.firstChild as HTMLElement;

@@ -2090,3 +2090,16 @@ body.dock-resizing-col * {
   padding-top: 0.2rem;
   user-select: none;
 }
+.console-link {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.console-link:focus-visible {
+  outline: 2px solid var(--step);
+  border-radius: 2px;
+}

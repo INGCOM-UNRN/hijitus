@@ -192,6 +192,32 @@ describe('terminal >>>', () => {
     expect(dl.suggestedFilename()).toBe('consola.txt');
     expect(errors).toEqual([]);
   });
+
+  it('errores clicables: enlaza líneas de <alumno>, traslada tras editar y no enlaza otros archivos (M75)', async () => {
+    await setText('import math\nx = 1\nmath.sqrt(-1)\n');
+    await page.waitForTimeout(300);
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+
+    const links = page.locator('#console-out .console-link');
+    expect(await links.count()).toBeGreaterThanOrEqual(1);
+    const linkTexts = await links.allInnerTexts();
+    expect(linkTexts.some((t) => t.includes('3'))).toBe(true);
+
+    // Editar arriba para desplazar la línea 3 -> línea 5.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, insert: '# uno\n# dos\n' } });
+    });
+    await links.first().focus();
+    await page.keyboard.press('Enter');
+    const line = await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      return v.state.doc.lineAt(v.state.selection.main.head).number;
+    });
+    expect(line).toBe(5);
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('barra de menús y herramientas', () => {

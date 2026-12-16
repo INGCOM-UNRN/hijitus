@@ -1054,7 +1054,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - si el texto cambió después de la ejecución, la línea se traslada con `toCurrent`;
   - un traceback de un archivo que no es `<alumno>` no genera enlace;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M76 · Entradas guardadas y «repetir la última»
 
