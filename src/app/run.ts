@@ -771,6 +771,13 @@ export class Runner {
     return { stmt: stmtAt(this.frozenModel, r.from), range: r };
   }
 
+  /** M85: en una pausa, vuelve a mostrar la línea y el bloque donde está detenido el programa. */
+  showCurrent(): boolean {
+    if (this.state !== 'paused' || !this.lastPause) return false;
+    this.showPosition(this.lastPause.pos);
+    return true;
+  }
+
   private showPosition(p: PyPos) {
     const { stmt, range } = this.stmtFor(p);
     this.unhighlightBlock();
@@ -779,7 +786,9 @@ export class Runner {
     const b = this.blockFor(stmt, mark);
     if (b) {
       this.highlightBlock(b);
-      this.d.ws.centerOnBlock(b.id);
+      // Hasta el contorno propio del bloque: centerOnBlock mide también los bloques que le siguen, y
+      // en una pila larga dejaba la sentencia pausada fuera de la vista. Con el panel oculto no hay vista.
+      if (this.d.ws.getInjectionDiv().offsetWidth > 0) this.d.ws.scrollBoundsIntoView(b.getBoundingRectangleWithoutChildren());
     }
   }
 

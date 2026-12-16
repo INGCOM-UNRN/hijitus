@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **depurador**: en una pausa, el botón «Ir a la línea actual» (Alt+F5) vuelve a mostrar la línea y el bloque donde está detenido el programa
 - **depurador**: F9 pone o quita el breakpoint de la línea del cursor en el texto, o del bloque seleccionado en el lienzo; también en Ejecutar › Poner o quitar breakpoint
 - **depurador**: en cada paso, el inspector marca las variables nuevas («nueva») y las que cambiaron («cambió», con el valor anterior en el tooltip), también cuando una lista cambia a través de otra variable
 - **ui**: Ver › Preferencias… (Ctrl+,) reúne el tema (que ahora puede seguir al del sistema), la entrada precargada, la vista de memoria y el límite de tiempo, y suma la sangría de los archivos nuevos y si la terminal se limpia al ejecutar; las preferencias se pueden exportar a un archivo e importar
@@ -54,6 +55,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Corregido
 
+- **depurador**: en un programa largo, el bloque de la sentencia pausada queda a la vista (antes el lienzo se centraba en la pila entera y podía dejarlo afuera)
 - **ui**: cerrar un diálogo con Escape y abrir otro enseguida ya no deja el segundo sin efecto (por ejemplo, «Guardar» no guardaba)
 - **editor**: Enter después de `:` sangra con la sangría del archivo (cuatro espacios si no hay otra), igual que el código que generan los bloques; antes ponía dos espacios
 - **bloques**: un cambio en el lienzo que llegaba justo después de reemplazar el texto (por ejemplo, soltar un bloque y enseguida cargar otro programa) ya no rompe el texto: manda el texto y el cambio del lienzo se descarta

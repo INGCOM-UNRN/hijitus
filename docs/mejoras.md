@@ -1175,7 +1175,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - lo prueba una e2e.
 - **Estado:** pendiente
 
-#### M85 · Ir a la línea actual
+#### M85 · Ir a la línea actual ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en una pausa, un botón (y un atajo) vuelve a mostrar la línea y el bloque donde está
@@ -1183,7 +1183,14 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Dónde:** `debugui.ts`, `main.ts`.
 - **Hecho cuando:** después de desplazar las dos vistas, el botón muestra la línea pausada en ambas
   (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - Hay un botón `#btn-here` junto a los de paso a paso, se activa solo en pausa. También está en
+    Ejecutar › Ir a la línea actual, con Alt+F5.
+  - Lo hace `Runner.showCurrent`, que repite `showPosition` con la última pausa.
+  - En el camino se corrigió `showPosition`: usaba `centerOnBlock`, que mide el bloque con los que le
+    siguen en su pila, y en una pila larga dejaba la sentencia pausada fuera de la vista. Ahora
+    desplaza hasta el contorno propio del bloque (`scrollBoundsIntoView`, como M70).
+  - La e2e está en `debugui.e2e`.
 
 ### Calidad de vida: archivos y proyectos
 

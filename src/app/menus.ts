@@ -175,6 +175,7 @@ export function initMenus() {
         { label: 'Salir', shortcut: 'Shift+F11', ...viaButton(buttons.out) },
         'sep',
         { label: 'Terminar', shortcut: 'Shift+F5', ...viaButton(buttons.stop) },
+        { label: 'Ir a la línea actual', shortcut: 'Alt+F5', ...viaButton(buttons.here) },
         { label: 'Poner o quitar breakpoint', shortcut: 'F9', action: () => void toggleBreakpointHere(true) },
         'sep',
         { label: 'Ejecutar sin aislar (el archivo es mío)', action: () => void setExternal(false), enabled: () => external && !busy() },

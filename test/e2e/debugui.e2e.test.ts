@@ -434,6 +434,52 @@ describe('ejecución desde la interfaz', () => {
     await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, false));
   });
 
+  it('Ir a la línea actual vuelve a mostrar la pausa en el texto y en el lienzo (M85)', async () => {
+    const code = 'a = 1\nb = 2\n' + Array.from({ length: 80 }, (_, i) => `v${i} = ${i}\n`).join('');
+    await setText(code);
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    await page.keyboard.press('F10');
+    await paused();
+    expect(await activeText()).toEqual(['b = 2']);
+    const visible = () =>
+      page.evaluate(() => {
+        const inside = (el: Element | null, box: Element) => {
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          const b = box.getBoundingClientRect();
+          return r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right;
+        };
+        const v = (window as any).__hijitus.view;
+        return {
+          text: inside(document.querySelector('.cm-run-active'), v.scrollDOM),
+          // El contorno propio: el grupo del bloque incluye los bloques que le siguen.
+          block: inside(document.querySelector('#blocks .blocklyHighlighted > .blocklyPath'), document.querySelector('#blocks .blocklySvg')!),
+        };
+      });
+    expect(await visible()).toEqual({ text: true, block: true });
+    // El alumno se va lejos en las dos vistas.
+    await page.evaluate(() => {
+      const h = (window as any).__hijitus;
+      h.view.scrollDOM.scrollTop = h.view.scrollDOM.scrollHeight;
+      h.ws.scroll(-20000, -20000);
+    });
+    await page.waitForTimeout(100);
+    expect(await visible()).toEqual({ text: false, block: false });
+    await page.click('#btn-here');
+    await page.waitForTimeout(300);
+    expect(await visible()).toEqual({ text: true, block: true });
+    // Con el atajo, igual.
+    await page.evaluate(() => ((window as any).__hijitus.view.scrollDOM.scrollTop = 1e6));
+    await page.keyboard.press('Alt+F5');
+    await page.waitForTimeout(300);
+    expect((await visible()).text).toBe(true);
+    await page.click('#btn-stop');
+    await idle();
+    expect(await page.locator('#btn-here').isDisabled()).toBe(true);
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

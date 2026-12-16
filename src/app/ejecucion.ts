@@ -71,6 +71,7 @@ export const buttons = {
   into: document.getElementById('btn-into') as HTMLButtonElement,
   out: document.getElementById('btn-out') as HTMLButtonElement,
   stop: document.getElementById('btn-stop') as HTMLButtonElement,
+  here: document.getElementById('btn-here') as HTMLButtonElement,
   casos: document.getElementById('btn-casos') as HTMLButtonElement,
 };
 
@@ -85,7 +86,7 @@ function onRunState(s: RunState) {
   runLabel.textContent = s === 'paused' ? 'Continuar' : 'Ejecutar';
   buttons.run.title = s === 'paused' ? 'Continuar hasta el próximo breakpoint (F5)' : 'Ejecutar (F5)';
   buttons.debug.disabled = s !== 'idle';
-  for (const b of [buttons.over, buttons.into, buttons.out]) b.disabled = s !== 'paused';
+  for (const b of [buttons.over, buttons.into, buttons.out, buttons.here]) b.disabled = s !== 'paused';
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
   buttons.casos.disabled = s !== 'idle';
   dock.setWaiting('terminal', s === 'input');
@@ -182,6 +183,7 @@ export function initRun() {
   buttons.debug.addEventListener('click', () => r.start('debug'));
   buttons.over.addEventListener('click', () => r.command(Cmd.STEP_OVER));
   buttons.into.addEventListener('click', () => r.command(Cmd.STEP_INTO));
+  buttons.here.addEventListener('click', () => r.showCurrent());
   buttons.out.addEventListener('click', () => r.command(Cmd.STEP_OUT));
   buttons.stop.addEventListener('click', () => r.stop());
 
@@ -192,6 +194,11 @@ export function initRun() {
       const k = e.key;
       if (k === 'F9' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         if (toggleBreakpointHere()) e.preventDefault();
+        return;
+      }
+      if (k === 'F5' && e.altKey && !e.ctrlKey && !e.shiftKey) {
+        e.preventDefault();
+        r.showCurrent();
         return;
       }
       if (k !== 'F5' && k !== 'F10' && k !== 'F11') return;
