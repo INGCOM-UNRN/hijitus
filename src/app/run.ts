@@ -87,6 +87,7 @@ export class Runner {
   private highlighted: Blockly.BlockSvg | null = null;
   private lines = 0;
   private dropped = false;
+  private runCount = 0;
   private readonly out: HTMLElement;
   private readonly vars: HTMLElement;
   private readonly inputRow: HTMLElement;
@@ -547,8 +548,9 @@ export class Runner {
     this.frozenModel = structuredClone(model);
     this.starts = lineStarts(this.frozenText);
     // M99: con «Limpiar la consola al ejecutar» apagado, la salida anterior queda arriba de una raya.
+    this.runCount++;
     if (prefs().limpiarConsola) this.clearConsole();
-    else if (this.out.childNodes.length) this.print(`──── ${mode === 'debug' ? 'depuración' : 'ejecución'} nueva ────\n`, 'note');
+    this.printRunSeparator(mode);
     this.setReplBuffer([]);
     this.vars.replaceChildren();
     this.lastVars = null;
@@ -805,6 +807,20 @@ export class Runner {
     const partes = a ? [a.sugerencia, a.causa].filter((x): x is string => !!x) : [];
     const why = partes.length ? partes.join('\n\n') : (explain(err.type) ?? a?.general ?? null);
     if (why) this.print(`${before}${why}\n`, 'explain');
+  }
+
+  private printRunSeparator(mode: RunMode) {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const label = `${mode === 'debug' ? 'Depuración' : 'Ejecución'} ${this.runCount} · ${hh}:${mm}`;
+    const sep = document.createElement('div');
+    sep.className = 'run-sep';
+    sep.setAttribute('role', 'separator');
+    sep.setAttribute('aria-label', label);
+    sep.textContent = label;
+    this.out.appendChild(sep);
+    this.out.scrollTop = this.out.scrollHeight;
   }
 
   private showError(err: ErrorInfo) {

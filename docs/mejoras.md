@@ -1031,7 +1031,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - el separador no entra en lo que se copia como salida (M74) ni en Probar casos;
   - los lectores de pantalla lo anuncian como separador;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M74 · Copiar o descargar la salida
 

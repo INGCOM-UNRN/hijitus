@@ -2082,3 +2082,11 @@ body.dock-resizing-col * {
 .diff-line.diff-add {
   background: rgba(27, 127, 75, 0.16);
 }
+.run-sep {
+  color: var(--muted);
+  font-size: 11px;
+  border-top: 1px solid var(--border);
+  margin: 0.35rem 0 0.2rem;
+  padding-top: 0.2rem;
+  user-select: none;
+}

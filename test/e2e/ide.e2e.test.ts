@@ -166,6 +166,17 @@ describe('terminal >>>', () => {
     expect(await outputSince('>>> alfa')).toContain('123');
     expect(errors).toEqual([]);
   });
+
+  it('muestra un separador con role="separator" al iniciar cada ejecución (M73)', async () => {
+    await setText('print("primera")\n');
+    await page.waitForTimeout(300);
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelectorAll('#console-out [role="separator"]').length >= 1);
+    const sepText = await page.locator('#console-out [role="separator"]').last().innerText();
+    expect(sepText).toMatch(/^Ejecución \d+ · \d{2}:\d{2}$/);
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('barra de menús y herramientas', () => {
