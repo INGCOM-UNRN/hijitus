@@ -48,7 +48,7 @@ async function conditional(page: Page) {
   await setText(page, 's = 0\nfor i in range(6):\n    s += i\nprint(s)\n');
   await page.waitForTimeout(400);
   await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, true, 'i == 2'));
-  const iNow = () => page.evaluate(() => /\bi = (\d+)/.exec(document.getElementById('vars')!.innerText)?.[1]);
+  const iNow = () => page.evaluate(() => [...document.querySelectorAll('#vars .var')].map((e) => e.textContent!).find((t) => t.startsWith('i = '))?.split(' ')[2]);
   await page.click('#btn-run');
   await state(page, 'paused');
   expect(await iNow()).toBe('2');

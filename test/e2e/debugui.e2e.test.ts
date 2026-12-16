@@ -675,7 +675,7 @@ describe('ejecución desde la interfaz', () => {
     // El bloque también tiene su breakpoint.
     expect(await page.evaluate(() => (window as any).__hijitus.breakpoints())).toEqual([3]);
 
-    const iNow = () => page.evaluate(() => /\bi = (\d+)/.exec(document.getElementById('vars')!.innerText)?.[1]);
+    const iNow = () => page.evaluate(() => [...document.querySelectorAll('#vars .var')].map((e) => e.textContent!).find((t) => t.startsWith('i = '))?.split(' ')[2]);
     await page.click('#btn-debug');
     await paused();
     await page.keyboard.press('F5');
