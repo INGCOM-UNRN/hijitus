@@ -724,7 +724,11 @@ export class Runner {
           markError(this.d.view, this.toCurrent(pyPosToRange(this.frozenText, this.starts, e.pos)));
         }
         break;
+      case 'watchdog_ask':
+        this.askKeepWaiting(e.seconds, e.graceMs);
+        break;
       case 'watchdog':
+        this.closeAsk(null);
         if (this.casoWait) {
           this.casoWait.timedOut = true;
           break;
@@ -738,6 +742,7 @@ export class Runner {
         this.print(`(Se reinició el intérprete: ${e.reason}.)\n`, 'note');
         break;
       case 'finished':
+        this.closeAsk(null);
         if (this.casoWait) {
           const w = this.casoWait;
           this.casoWait = null;
@@ -909,6 +914,59 @@ export class Runner {
     const full = tb.endsWith('\n') ? tb : tb + '\n';
     // Solo enlazar marcos de `<alumno>`; otros archivos (<frozen>, stdlib, etc.) quedan como texto plano.
     this.printLinked(full, 'err', /File "<alumno>", line (\d+)/g);
+  }
+
+  /** M78: la pregunta abierta en la consola y su cuenta regresiva. */
+  private ask: { el: HTMLElement; tick: ReturnType<typeof setInterval> } | null = null;
+
+  /**
+   * M78: se cumplió el límite. La consola pregunta si seguir esperando; el
+   * programa sigue corriendo mientras tanto, y si nadie responde se corta.
+   */
+  private askKeepWaiting(seconds: number, graceMs: number) {
+    this.closeAsk(null);
+    const el = document.createElement('div');
+    el.className = 'watchdog-ask';
+    el.setAttribute('role', 'alert');
+    const msg = document.createElement('span');
+    const left = () => Math.max(0, Math.ceil((end - performance.now()) / 1000));
+    const end = performance.now() + graceMs;
+    const say = () => {
+      msg.textContent = `El programa lleva ${seconds} s corriendo sin parar. ¿Seguís esperando? Se corta en ${left()} s. `;
+    };
+    say();
+    const keep = document.createElement('button');
+    keep.type = 'button';
+    keep.className = 'console-link watchdog-keep';
+    keep.textContent = 'Seguir esperando';
+    keep.addEventListener('click', () => {
+      this.rt?.keepWaiting();
+      this.closeAsk(`(Seguís esperando: el límite de esta ejecución pasa a ${seconds * 2} s.)`);
+    });
+    const cut = document.createElement('button');
+    cut.type = 'button';
+    cut.className = 'console-link watchdog-cut';
+    cut.textContent = 'Cortar ahora';
+    cut.addEventListener('click', () => this.stop());
+    el.append(msg, keep, ' · ', cut);
+    this.appendConsoleNode(el, '\n');
+    this.out.scrollTop = this.out.scrollHeight;
+    this.d.showPanel('terminal');
+    this.d.warn?.(`El programa lleva ${seconds} s corriendo: ¿seguís esperando?`);
+    this.ask = { el, tick: setInterval(say, 500) };
+  }
+
+  /** M78: cierra la pregunta. Queda el texto `note`, o nada (se cortó o terminó). */
+  private closeAsk(note: string | null) {
+    if (!this.ask) return;
+    clearInterval(this.ask.tick);
+    if (note === null) this.ask.el.remove();
+    else {
+      this.ask.el.className = 'note';
+      this.ask.el.removeAttribute('role');
+      this.ask.el.textContent = note;
+    }
+    this.ask = null;
   }
 
   private printRunSeparator(mode: RunMode) {

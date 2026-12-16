@@ -552,6 +552,46 @@ describe('ejecución desde la interfaz', () => {
     await idle();
   });
 
+  it('al cumplirse el límite, la consola pregunta si seguir esperando (M78)', async () => {
+    const limits = (secs: number, grace: number) =>
+      page.evaluate(
+        async ([s, g]) => {
+          const rt = await (window as any).__hijitus.runtimePromise;
+          const before = [rt.watchdogSeconds, rt.watchdogGraceMs];
+          rt.watchdogSeconds = s;
+          rt.watchdogGraceMs = g;
+          return before as [number, number];
+        },
+        [secs, grace] as const,
+      );
+    const before = await limits(1, 4000);
+    try {
+      await setText('n = 0\nwhile True:\n    n = n + 1\n');
+      await page.waitForTimeout(300);
+      await page.click('#btn-run');
+      const ask = page.locator('#console-out .watchdog-ask');
+      await ask.waitFor({ timeout: 5000 });
+      expect(await ask.innerText()).toMatch(/lleva 1 s corriendo sin parar\. ¿Seguís esperando\? Se corta en \d s/);
+      await ask.locator('.watchdog-keep').click();
+      expect(await ask.count()).toBe(0);
+      expect(await page.locator('#console-out').innerText()).toContain('el límite de esta ejecución pasa a 2 s');
+      // Con el límite duplicado, vuelve a preguntar; esta vez se corta a mano.
+      await ask.waitFor({ timeout: 5000 });
+      expect(await ask.innerText()).toContain('lleva 2 s corriendo');
+      await ask.locator('.watchdog-cut').click();
+      await idle();
+      expect(await ask.count()).toBe(0);
+      // Sin respuesta, se corta como antes.
+      await limits(1, 500);
+      await page.click('#btn-run');
+      await idle();
+      expect(await ask.count()).toBe(0);
+      expect(await page.locator('#console-out').innerText()).toContain('Se cortó la ejecución: estuvo 1 s corriendo sin parar');
+    } finally {
+      await limits(...before);
+    }
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

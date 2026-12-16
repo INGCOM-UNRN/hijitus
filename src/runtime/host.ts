@@ -33,7 +33,9 @@ export type RuntimeEvent =
   | FromWorker
   | { type: 'loading' }
   | { type: 'restarted'; reason: string }
-  | { type: 'watchdog'; seconds: number };
+  | { type: 'watchdog'; seconds: number }
+  /** M78: se cumplió el límite; si nadie llama a `keepWaiting` en `graceMs`, se corta. */
+  | { type: 'watchdog_ask'; seconds: number; graceMs: number };
 
 /** ¿Están disponibles las primitivas del Modo A? (§3.2) */
 export function modeAAvailable(): boolean {
@@ -75,6 +77,12 @@ export interface RuntimeOptions {
    * 0 lo desactiva. Por defecto, 10 s.
    */
   watchdogSeconds?: number;
+  /**
+   * M78: al cumplirse el límite en RUN, cuánto se espera (ms) a que el alumno
+   * pida seguir antes de cortar. 0 corta sin preguntar. Por defecto, 8 s.
+   * En Probar casos nunca se pregunta.
+   */
+  watchdogGraceMs?: number;
   env?: EnvMode;
   /** Modo B: duración de cada tramo de espera (solo para pruebas). */
   segmentMs?: number;
@@ -251,11 +259,15 @@ export class Runtime {
    */
   watchdogSeconds: number | undefined;
 
+  /** M78: la espera de la pregunta (ms); se puede cambiar entre ejecuciones. */
+  watchdogGraceMs: number;
+
   constructor(
     private readonly indexURL: string,
     private readonly opts: RuntimeOptions = { reserve: true },
   ) {
     this.wantedEnv = opts.env ?? detectEnv();
+    this.watchdogGraceMs = opts.watchdogGraceMs ?? 8000;
     this.active = this.spawn();
     if (opts.reserve) void this.active.ready.then(() => this.preloadReserve()).catch(() => {});
   }
@@ -303,6 +315,8 @@ export class Runtime {
       if (e.type === 'finished' || e.type === 'fatal') {
         this.running = false;
         clearTimeout(this.stopTimer);
+        clearTimeout(this.askTimer);
+        this.askTimer = undefined;
         this.dogPause();
         this.activePause();
       } else if (e.type === 'paused' || e.type === 'input_request') {
@@ -348,6 +362,9 @@ export class Runtime {
     a.start({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}), ...(llamada ? { llamada } : {}) });
     this.runMode = m;
     this.dogUsed = 0;
+    this.dogExtended = 1;
+    clearTimeout(this.askTimer);
+    this.askTimer = undefined;
     this.activeUsed = 0;
     this.activeSince = 0;
     this.dogResume();
@@ -360,7 +377,50 @@ export class Runtime {
   private get dogLimitMs(): number {
     // Cada caso tiene el tope de deckard-python (5 s), así el veredicto `tiempo` es el mismo.
     if (this.runMode === 'casos') return CASO_SECONDS * 1000;
-    return (this.watchdogSeconds ?? this.opts.watchdogSeconds ?? 10) * 1000;
+    return (this.watchdogSeconds ?? this.opts.watchdogSeconds ?? 10) * 1000 * this.dogExtended;
+  }
+
+  /** M78: cuántas veces se duplicó el límite en esta ejecución (1, 2, 4…). */
+  private dogExtended = 1;
+  /** M78: la pregunta abierta; al vencer, se corta. */
+  private askTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** M78: el límite se cumplió y se espera la respuesta del alumno. */
+  get asking(): boolean {
+    return this.askTimer !== undefined;
+  }
+
+  /**
+   * M78: el alumno pidió seguir esperando: el límite de esta ejecución se
+   * duplica y se sigue contando desde donde estaba. Sin pregunta abierta, nada.
+   */
+  keepWaiting() {
+    if (this.askTimer === undefined || !this.running) return;
+    clearTimeout(this.askTimer);
+    this.askTimer = undefined;
+    this.dogUsed = this.dogLimitMs;
+    this.dogExtended *= 2;
+    this.dogResume();
+  }
+
+  private dogFire() {
+    const seconds = this.dogLimitMs / 1000;
+    const grace = this.runMode === 'casos' ? 0 : this.watchdogGraceMs;
+    if (grace <= 0) {
+      this.emit({ type: 'watchdog', seconds });
+      this.stop();
+      return;
+    }
+    // El programa sigue corriendo mientras se pregunta.
+    this.dogUsed = this.dogLimitMs;
+    this.dogTimer = undefined;
+    this.askTimer = setTimeout(() => {
+      this.askTimer = undefined;
+      if (!this.running) return;
+      this.emit({ type: 'watchdog', seconds });
+      this.stop();
+    }, grace);
+    this.emit({ type: 'watchdog_ask', seconds, graceMs: grace });
   }
 
   /** El programa vuelve a correr: se cuenta el tiempo hasta el límite. Solo en RUN. */
@@ -418,12 +478,10 @@ export class Runtime {
 
   private dogResume() {
     clearTimeout(this.dogTimer);
-    if (this.runMode === 'debug' || this.dogLimitMs <= 0 || !this.running) return;
+    // Con la pregunta abierta (M78), el tiempo ya se cumplió: no se vuelve a contar.
+    if (this.runMode === 'debug' || this.dogLimitMs <= 0 || !this.running || this.askTimer !== undefined) return;
     this.dogSince = performance.now();
-    this.dogTimer = setTimeout(() => {
-      this.emit({ type: 'watchdog', seconds: this.dogLimitMs / 1000 });
-      this.stop();
-    }, this.dogLimitMs - this.dogUsed);
+    this.dogTimer = setTimeout(() => this.dogFire(), this.dogLimitMs - this.dogUsed);
   }
 
   /** Espera de input() o pausa: el tiempo no cuenta. */
@@ -495,6 +553,8 @@ export class Runtime {
 
   private hardRestart(reason: string) {
     this.dogPause();
+    clearTimeout(this.askTimer);
+    this.askTimer = undefined;
     this.active.terminate();
     this.active = this.reserve ?? this.spawn();
     this.reserve = null;

@@ -2138,6 +2138,11 @@ body.dock-resizing-col * {
   text-decoration: underline;
   cursor: pointer;
 }
+/* M78: la pregunta del límite de tiempo. */
+.watchdog-ask {
+  color: var(--warn);
+  font-weight: 600;
+}
 .console-link:focus-visible {
   outline: 2px solid var(--step);
   border-radius: 2px;

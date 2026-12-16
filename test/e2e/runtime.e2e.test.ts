@@ -414,7 +414,7 @@ describe('runtime en Pyodide (Modo A)', () => {
   it('watchdog de RUN (§5): corta un bucle sin fin, pero no cuenta la espera de input()', async () => {
     const r = await page.evaluate(async () => {
       const { Runtime } = (window as any).__hijitus.runtime;
-      const rt = new Runtime('/pyodide/', { reserve: false, watchdogSeconds: 1 });
+      const rt = new Runtime('/pyodide/', { reserve: false, watchdogSeconds: 1, watchdogGraceMs: 0 });
       await rt.ready;
       const run = (code: string, onInput?: () => void) =>
         new Promise<string[]>((res) => {
@@ -445,6 +445,46 @@ describe('runtime en Pyodide (Modo A)', () => {
     expect(r.waited.at(-1)).toBe('finished:ok');
     expect(r.slept).not.toContain('watchdog');
     expect(r.slept.at(-1)).toBe('finished:ok');
+  });
+
+  it('watchdog con «seguir esperando» (M78): duplica el límite, y sin respuesta corta', async () => {
+    const r = await page.evaluate(async () => {
+      const { Runtime } = (window as any).__hijitus.runtime;
+      const rt = new Runtime('/pyodide/', { reserve: false, watchdogSeconds: 1, watchdogGraceMs: 600 });
+      await rt.ready;
+      const t0 = performance.now();
+      const run = (code: string, keepFirst: boolean) =>
+        new Promise<string[]>((res) => {
+          const seen: string[] = [];
+          let asks = 0;
+          const off = rt.on((e: any) => {
+            if (e.type === 'watchdog_ask') {
+              seen.push(`ask:${e.seconds}`);
+              if (keepFirst && asks++ === 0) setTimeout(() => rt.keepWaiting(), 200);
+            } else if (e.type === 'watchdog') seen.push(`watchdog:${e.seconds}`);
+            else if (e.type === 'finished') {
+              seen.push(`finished:${e.status}`);
+              off();
+              res(seen);
+            }
+          });
+          rt.start(code, 'run');
+        });
+      const loop = await run('while True:\n    pass\n', true);
+      const loopMs = performance.now() - t0;
+      // Termina solo mientras se pregunta: no se corta.
+      const late = await run('import time\nt = time.time()\nwhile time.time() - t < 1.3:\n    pass\nprint("ok")\n', false);
+      // La ejecución siguiente vuelve al límite de 1 s.
+      const again = await run('while True:\n    pass\n', false);
+      return { loop, loopMs, late, again, asking: rt.asking };
+    });
+    expect(r.loop).toEqual(['ask:1', 'ask:2', 'watchdog:2', 'finished:stopped']);
+    // 1 s + 1 s más (el límite duplicado) + 0,6 s de la segunda pregunta.
+    expect(r.loopMs).toBeGreaterThan(2400);
+    expect(r.loopMs).toBeLessThan(4500);
+    expect(r.late).toEqual(['ask:1', 'finished:ok']);
+    expect(r.again).toEqual(['ask:1', 'watchdog:1', 'finished:stopped']);
+    expect(r.asking).toBe(false);
   });
 
   it('heurística de memoria (§5): un crecimiento anómalo reinicia el intérprete; la medición real existe en Modo A', async () => {
@@ -529,6 +569,8 @@ describe('Probar casos: conformidad con deckard-python', () => {
     await page.evaluate(([code, inputs]) => (window as any).rt.start(code, 'casos', [], undefined, inputs), [c.programa, lineasEntrada(c.entrada)] as const);
     const { e, i } = await waitEvent('finished', from);
     const timedOut = await page.evaluate(([f, t]) => ((window as any).events as any[]).slice(f, t).some((x) => x.type === 'watchdog'), [from, i] as const);
+    // En Probar casos el tope es fijo: nunca se pregunta si seguir esperando (M78).
+    expect(await page.evaluate(([f, t]) => ((window as any).events as any[]).slice(f, t).some((x) => x.type === 'watchdog_ask'), [from, i] as const)).toBe(false);
     // Nada de lo que imprime el programa va a la consola: la salida vuelve con el resultado.
     expect(await output(from)).toBe('');
     const v = timedOut ? 'tiempo' : e.caso ? veredicto({ nombre: c.nombre, entrada: c.entrada, salida: c.esperada }, e.caso, c.comparar) : 'error';

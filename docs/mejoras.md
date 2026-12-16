@@ -1081,7 +1081,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - lo prueba una e2e por modo.
 - **Estado:** hecha
 
-#### M78 · Watchdog con «seguir esperando»
+#### M78 · Watchdog con «seguir esperando» ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cuando se cumple el límite de tiempo, en lugar de cortar, la consola pregunta «¿Sigue
@@ -1091,7 +1091,16 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - «Seguir» duplica el límite para esa ejecución;
   - en Probar casos no pregunta (sigue el tope de 5 s);
   - lo prueba una e2e con un bucle largo.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - Al cumplirse el límite en RUN, `Runtime` emite `watchdog_ask` y espera `watchdogGraceMs`
+    (8 s) antes de cortar. El programa sigue corriendo mientras tanto.
+  - La consola muestra la pregunta con su cuenta regresiva y dos botones, «Seguir esperando» y
+    «Cortar ahora».
+  - `keepWaiting()` duplica el límite de esa ejecución. La siguiente ejecución vuelve al límite
+    elegido.
+  - En Probar casos no pregunta.
+  - Hay e2e en `runtime.e2e` (doble pregunta, fin durante la pregunta, Probar casos) y en
+    `debugui.e2e` (la consola).
 
 #### M79 · Consola para salidas largas
 
