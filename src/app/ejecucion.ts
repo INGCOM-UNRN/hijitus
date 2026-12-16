@@ -7,7 +7,7 @@ import { modeCHint, Runner, type RunState } from './run.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd } from '../runtime/protocol.js';
 import { runToHere, showSelected, toggleBreakpointHere } from './canvas.js';
-import { scheduleSave } from './files.js';
+import { activate, editorStateOf, projectSources, scheduleSave } from './files.js';
 import { renderTabs } from './tabs.js';
 
 // ------------------------------------------------------------------ ejecución y depuración (SPEC §4)
@@ -176,6 +176,10 @@ export function initRun() {
     showPanel: (t) => dock.show(t),
     warn: (msg) => status([{ text: msg, cls: 'warn' }]),
     info: (msg) => status([{ text: msg }]),
+    // M22: los archivos que el programa puede importar, y seguir la ejecución a ellos.
+    projectFiles: projectSources,
+    stateOf: editorStateOf,
+    showFile: activate,
   });
 
   r = runner;

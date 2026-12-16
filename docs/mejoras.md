@@ -383,7 +383,7 @@ falta).
 
 ### Runtime y depurador
 
-#### M22 · Imports entre archivos del proyecto
+#### M22 · Imports entre archivos del proyecto ✅
 
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** `import otro` entre archivos del proyecto (R3 de `ROADMAP.md`): escribir los archivos en el
@@ -397,7 +397,19 @@ falta).
   - en Probar casos también funciona;
   - hay trazas de referencia nuevas en `traces.e2e.test.ts`;
   - el zip de la entrega incluye los archivos importados.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `StartMsg.files` lleva los otros `.py` del proyecto.
+  - En el harness, un finder (`_Proyecto`) los compila con su nombre. El depurador y el traceback los siguen, y el error dice el archivo.
+  - Los breakpoints y las condiciones de otros archivos viajan como `índice × 10⁶ + línea`, por el mismo canal del Modo A.
+  - El Runner tiene un texto congelado por archivo. Una pausa, un error, un enlace del traceback o una cabecera de la pila de otro archivo cambian de pestaña. En una pausa también se puede cambiar a mano; corriendo, no.
+  - Probar casos también los recibe.
+  - La entrega suma los que importa cada ejercicio, en la raíz del zip, con `importa` en `entrega.json` (campo opcional, sigue siendo `formato: 1`). dredd tiene que copiarlos al correr el ejercicio (§6.1 de `docs/banco-ejercicios.md`).
+  - Hay 4 trazas nuevas (61 en total).
+  - Las e2e están en `imports.e2e`, en `runtime.e2e`, que también prueba Probar casos, y en `modes.e2e`, con B y J.
+  - Límites:
+    - un archivo con el nombre de un módulo ya cargado (p. ej. `random.py`) no lo tapa;
+    - el programa no puede importarse a sí mismo por su nombre.
+  - El plan nombraba `positions.ts` y `debugui.ts`: no hizo falta tocarlos.
 
 #### M23 · `class` con bloque propio
 

@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **ejecución**: un programa puede importar otros archivos `.py` del proyecto (`import util`); el depurador entra en ellos y cambia de pestaña, los breakpoints de esos archivos pausan, los errores muestran el archivo correcto, Probar casos los usa y la entrega los incluye
 - **terminal**: las salidas largas ya no traban la página (100.000 líneas en menos de un segundo); al subir durante la salida la terminal deja de saltar al final, y «Ir al final» la retoma
 - **ejecución**: «Repetir con la misma entrada» (Ctrl+Shift+F5) vuelve a ejecutar respondiendo solos los `input()` como la última vez; y entradas guardadas con nombre por archivo para la entrada precargada, que viajan en el zip del proyecto
 - **depurador**: en una pausa, las variables de la sentencia actual muestran su valor en globos sobre sus bloques

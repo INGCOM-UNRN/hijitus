@@ -198,11 +198,49 @@ export function busy(): boolean {
   return s === 'running' || s === 'paused' || s === 'input';
 }
 
-/** Si hay una ejecución en curso, avisa y devuelve false. */
-export function canSwitch(): boolean {
-  if (!busy()) return true;
+/**
+ * Si hay una ejecución en curso, avisa y devuelve false. M22: en una pausa sí
+ * se puede ir a los archivos de la sesión (el que corre y los que puede importar).
+ */
+export function canSwitch(target?: string): boolean {
+  if (!busy() || (target !== undefined && r.current === 'paused' && r.inSession(target))) return true;
   r.print('(Terminá la ejecución antes de cambiar de archivo o de proyecto.)\n', 'note');
   return false;
+}
+
+/**
+ * M22: el texto de los archivos que no se abrieron en esta sesión, leído al
+ * cargar el proyecto: así el Runner tiene los que se importan sin esperar a
+ * IndexedDB. Un archivo que no se abrió no cambia, así que no queda viejo.
+ */
+const textCache = new Map<string, string>();
+
+function prefetchTexts() {
+  for (const f of workspace.archivos) {
+    if (f.clave === shownKey || fileStates.has(f.clave) || textCache.has(f.clave)) continue;
+    void storage
+      ?.loadText(f.clave)
+      .then((t) => {
+        if (t !== null && t !== undefined) textCache.set(f.clave, t);
+      })
+      .catch(() => {});
+  }
+}
+
+/** M22: los otros archivos `.py` del proyecto, con su texto de ahora, para que el programa los importe. */
+export function projectSources(except: string): { clave: string; name: string; code: string }[] {
+  const out: { clave: string; name: string; code: string }[] = [];
+  for (const f of workspace.archivos) {
+    if (f.clave === except || !f.nombre.endsWith('.py')) continue;
+    const code = f.clave === shownKey ? view.state.doc.toString() : (fileStates.get(f.clave)?.doc.toString() ?? textCache.get(f.clave));
+    if (code !== undefined) out.push({ clave: f.clave, name: f.nombre, code });
+  }
+  return out;
+}
+
+/** M22: el estado del editor de un archivo (el que se ve, o el guardado en memoria), o null. */
+export function editorStateOf(clave: string): EditorState | null {
+  return clave === shownKey ? view.state : (fileStates.get(clave) ?? null);
 }
 
 /** Guarda en memoria el estado del archivo que se está mostrando. */
@@ -247,7 +285,10 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   void refreshCasos();
   void refreshHistorial();
   refreshHistory();
+  prefetchTexts();
   if (ctl.parser) await syncWithLayout(token);
+  // M22: con los bloques ya dibujados, el Runner vuelve a marcar la pausa si es de este archivo.
+  if (token === switchToken) r?.fileLoaded(key);
 }
 
 /** Primer parseo del archivo: las posiciones guardadas se asocian a las pilas por clave estable. */
@@ -262,7 +303,7 @@ export async function syncWithLayout(token: number) {
 /** Cambia al archivo `clave` del proyecto. */
 export async function activate(clave: string): Promise<boolean> {
   if (clave === shownKey) return true;
-  if (!canSwitch()) return false;
+  if (!canSwitch(clave)) return false;
   await saveNow();
   saveLayoutNow();
   stash();

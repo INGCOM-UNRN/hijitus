@@ -593,6 +593,110 @@ describe('runtime en Pyodide (Modo A)', () => {
 });
 
 /** Probar casos (docs/banco-ejercicios.md §4.4): la conformidad compartida con deckard-python. */
+describe('imports entre archivos del proyecto (M22)', () => {
+  const util = { name: 'util.py', code: 'PI = 3\n\ndef doble(x):\n    y = x * 2\n    return y\n\ndef falla(l):\n    return l[5]\n' };
+  const startWith = (code: string, mode: 'run' | 'debug', files: { name: string; code: string }[], bps: number[] = []) =>
+    page.evaluate(([c, m, f, b]) => (window as any).rt.start(c, m, b, undefined, { files: f }), [code, mode, files, bps] as const);
+
+  it('RUN importa otro archivo, de nuevo en cada ejecución', async () => {
+    let n = await count();
+    await startWith('import util\nfrom util import doble\nprint(util.PI, doble(4))\n', 'run', [util]);
+    let f = await waitEvent('finished', n);
+    expect(f.e.status).toBe('ok');
+    expect(await output(n)).toBe('3 8\n');
+    // La ejecución siguiente ve el archivo cambiado, no el módulo de antes.
+    n = await count();
+    await startWith('import util\nprint(util.PI)\n', 'run', [{ ...util, code: 'PI = 4\n' }]);
+    f = await waitEvent('finished', n);
+    expect(await output(n)).toBe('4\n');
+    // Sin el archivo, no se importa.
+    n = await count();
+    await startWith('import util\n', 'run', []);
+    f = await waitEvent('finished', n);
+    expect(f.e.error.type).toBe('ModuleNotFoundError');
+  });
+
+  it('el error en otro archivo dice cuál y en qué línea; un error de sintaxis al importarlo también', async () => {
+    let n = await count();
+    await startWith('import util\n\nutil.falla([1])\n', 'run', [util]);
+    let f = await waitEvent('finished', n);
+    expect(f.e.error.type).toBe('IndexError');
+    expect(f.e.error.pos).toMatchObject({ line: 8, file: 'util.py' });
+    expect(f.e.error.traceback).toContain('File "<alumno>", line 3');
+    expect(f.e.error.traceback).toContain('File "util.py", line 8');
+    expect(f.e.error.traceback).toContain('return l[5]');
+    expect(f.e.error.traceback).not.toContain('frozen');
+    n = await count();
+    await startWith('import util\n', 'run', [{ name: 'util.py', code: 'x = 1\nif x\n' }]);
+    f = await waitEvent('finished', n);
+    expect(f.e.error.type).toBe('SyntaxError');
+    expect(f.e.error.pos).toMatchObject({ line: 2, file: 'util.py' });
+  });
+
+  it('DEBUG: Step Into entra al otro archivo, la pila lo nombra y los breakpoints de ese archivo pausan', async () => {
+    let n = await count();
+    await startWith('from util import doble\nc = doble(3)\nprint(c)\n', 'debug', [util]);
+    let at = n;
+    const pauseAt = async () => {
+      const p = await waitEvent('paused', at);
+      at = p.i + 1;
+      return p.e;
+    };
+    expect((await pauseAt()).pos).toMatchObject({ line: 1 });
+    await cmd('STEP_INTO'); // entra al módulo util.py mientras se importa
+    let p = await pauseAt();
+    expect(p.pos).toMatchObject({ line: 1, file: 'util.py' });
+    await cmd('STEP_OUT');
+    p = await pauseAt();
+    expect(p.pos.file).toBeUndefined();
+    expect(p.pos.line).toBe(2);
+    await cmd('STEP_INTO');
+    p = await pauseAt();
+    expect(p.pos).toMatchObject({ line: 4, file: 'util.py' });
+    expect(p.stack.map((s: any) => [s.name, s.file ?? null])).toEqual([
+      ['doble', 'util.py'],
+      ['<módulo>', null],
+    ]);
+    expect(p.stack[0].vars).toContainEqual(['x', { t: 'int', v: '3' }]);
+    await cmd('CONTINUE');
+    await waitEvent('finished', at);
+    expect(await output(n)).toBe('6\n');
+    // RUN con un breakpoint en util.py, línea 5 (archivo 1: 1 × 10⁶ + 5).
+    n = await count();
+    await startWith('from util import doble\nprint(doble(5))\n', 'run', [util], [1_000_005]);
+    p = (await waitEvent('paused', n)).e;
+    expect(p.reason).toBe('breakpoint');
+    expect(p.pos).toMatchObject({ line: 5, file: 'util.py' });
+    expect(p.stack[0].vars).toContainEqual(['y', { t: 'int', v: '10' }]);
+    await cmd('CONTINUE');
+    await waitEvent('finished', n);
+  });
+
+  it('Probar casos también importa los otros archivos, en cada caso de nuevo', async () => {
+    for (const [entrada, esperado] of [
+      ['3', '6\n'],
+      ['5', '10\n'],
+    ] as const) {
+      const n = await count();
+      await page.evaluate(
+        ([f, e]) => (window as any).rt.start('from util import doble\nprint(doble(int(input())))\n', 'casos', [], undefined, { inputs: [e], files: f }),
+        [[util], entrada] as const,
+      );
+      const f = await waitEvent('finished', n);
+      expect(f.e.caso).toMatchObject({ veredicto: 'ok', salida: esperado });
+    }
+  });
+
+  it('un archivo con el nombre de un módulo del harness no lo rompe', async () => {
+    // `_analizar` importa `ast` después de que el programa importó: un `ast.py` del proyecto no lo tapa.
+    const n = await count();
+    await startWith('import util\nprint(util.doble(2))\n', 'run', [util, { name: 'ast.py', code: 'raise RuntimeError("no")\n' }]);
+    const f = await waitEvent('finished', n);
+    expect(f.e.status).toBe('ok');
+    expect(await output(n)).toBe('4\n');
+  });
+});
+
 describe('Probar casos: conformidad con deckard-python', () => {
   const casos = (
     JSON.parse(readFileSync(new URL('../fixtures/conformidad-casos.json', import.meta.url), 'utf8')) as {

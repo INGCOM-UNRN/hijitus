@@ -9,12 +9,12 @@
  * - `RUN` se niega a ejecutar si hay huecos `___` (§2.5).
  */
 import * as Blockly from 'blockly/core';
-import { ChangeSet, type Text } from '@codemirror/state';
+import { ChangeSet, type EditorState, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
-import type { DrawOp, ErrorInfo, Frame, PyPos, RunMode, Subexpr, Value, Watch } from '../runtime/protocol.js';
-import { Cmd, MAX_WATCHES } from '../runtime/protocol.js';
+import type { DrawOp, ErrorInfo, Frame, FromWorker, PyPos, RunMode, Subexpr, Value, Watch } from '../runtime/protocol.js';
+import { BP_FILE_STRIDE, Cmd, MAX_WATCHES } from '../runtime/protocol.js';
 import { loadWatches, saveWatches, watchProblem } from './watches.js';
 import { BlockValues } from './blockvalues.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
@@ -104,6 +104,36 @@ export interface RunnerDeps {
   warn?(msg: string): void;
   /** Muestra información en la barra de estado. */
   info?(msg: string): void;
+  /** M22: los otros archivos `.py` del proyecto, con su texto de ahora. */
+  projectFiles?(except: string): { clave: string; name: string; code: string }[];
+  /** M22: el estado del editor de un archivo del proyecto (para sus breakpoints). */
+  stateOf?(clave: string): EditorState | null;
+  /** M22: muestra otro archivo del proyecto; false si no se pudo. */
+  showFile?(clave: string): Promise<boolean>;
+}
+
+/**
+ * M22: un archivo de la sesión: el que se ejecuta (índice 0, sin nombre: el
+ * Worker lo llama `<alumno>`) o uno que puede importar. Su texto al empezar,
+ * las ediciones desde entonces y el modelo con los IDs de sus bloques.
+ */
+interface FrozenFile {
+  key: string;
+  name: string;
+  index: number;
+  text: string;
+  doc: Text | null;
+  /** null hasta que se muestra por primera vez (los otros archivos no tienen bloques hasta entonces). */
+  model: Module | null;
+  starts: number[];
+  /** Cambios al texto desde que empezó la sesión (null: no hay sesión). */
+  edits: ChangeSet | null;
+  /** Cambios acumulados desde la última ejecución (incluso tras terminar, M75). */
+  lastEdits: ChangeSet | null;
+}
+
+function frozenFile(key: string, name: string, index: number, text: string, model: Module | null): FrozenFile {
+  return { key, name, index, text, doc: Text.of(text.split('\n')), model, starts: lineStarts(text), edits: null, lastEdits: null };
 }
 
 /** ¿Hay huecos `___` en código que se ejecuta? (los borradores no cuentan) */
@@ -118,14 +148,33 @@ export type Tab = 'terminal' | 'guia' | 'consigna' | 'casos' | 'vars' | 'lienzo'
 
 export class Runner {
   private state: RunState;
-  private frozenText = '';
-  private frozenDoc: Text | null = null;
-  /** Cambios al texto desde que empezó la sesión (null: no hay sesión). */
-  private edits: ChangeSet | null = null;
-  /** Cambios acumulados desde la última ejecución (incluso tras terminar, M75). */
-  private lastRunEdits: ChangeSet | null = null;
-  private frozenModel: Module = { body: [] };
-  private starts: number[] = [];
+  /**
+   * M22: los archivos de la última sesión, por clave, y el del archivo que se
+   * ve (o uno suelto, si no es de la sesión). Lo de abajo es siempre del que se ve.
+   */
+  private session = new Map<string, FrozenFile>();
+  private cur: FrozenFile = frozenFile('', '', -1, '', { body: [] });
+  private get frozenText(): string {
+    return this.cur.text;
+  }
+  private get edits(): ChangeSet | null {
+    return this.cur.edits;
+  }
+  private set edits(c: ChangeSet | null) {
+    this.cur.edits = c;
+  }
+  private get lastRunEdits(): ChangeSet | null {
+    return this.cur.lastEdits;
+  }
+  private set lastRunEdits(c: ChangeSet | null) {
+    this.cur.lastEdits = c;
+  }
+  private get frozenModel(): Module {
+    return this.cur.model ?? { body: [] };
+  }
+  private get starts(): number[] {
+    return this.cur.starts;
+  }
   private highlighted: Blockly.BlockSvg | null = null;
   /** El bloque de la sentencia pausada (en una compuesta, `highlighted` queda vacío: se marca la cabecera). */
   private activeBlock: Blockly.BlockSvg | null = null;
@@ -246,8 +295,9 @@ export class Runner {
     }
   }
 
-  /** El archivo que se ve cambió: sus expresiones vigiladas. */
+  /** El archivo que se ve cambió: sus expresiones vigiladas y (M22) su parte de la sesión. */
   setWatchFile(clave: string) {
+    this.showing(clave);
     if (clave === this.watchFile) return;
     this.watchFile = clave;
     this.watches = loadWatches(clave);
@@ -255,6 +305,60 @@ export class Runner {
     this.watchValues = null;
     this.watchMsg.textContent = '';
     this.watchesChanged(false);
+  }
+
+  // ------------------------------------------------------------------ archivos de la sesión (M22)
+
+  /** El editor muestra otro archivo: lo marcado era del anterior, y los bloques ya no están. */
+  private showing(clave: string) {
+    if (clave === this.cur.key && this.cur.index >= 0) return;
+    this.cur = this.session.get(clave) ?? frozenFile(clave, '', -1, '', { body: [] });
+    this.highlighted = null;
+    this.headerMark = null;
+    this.activeBlock = null;
+    this.blockValues?.show(null, () => null);
+    markActive(this.d.view, null);
+    markSubexpr(this.d.view, null);
+    if (this.state === 'running' || this.state === 'paused' || this.state === 'input') markError(this.d.view, null);
+  }
+
+  /** El archivo terminó de cargar (con sus bloques): si la pausa es de él, se vuelve a marcar. */
+  fileLoaded(clave: string) {
+    const rec = this.session.get(clave);
+    if (!rec || rec !== this.cur) return;
+    // Cada vez que se muestra, sus bloques se crean de nuevo, con IDs nuevos: si el texto es el
+    // de cuando empezó, el modelo se toma de nuevo; si no, `blockFor` busca por posición.
+    if (this.d.view.state.doc.toString() === rec.text) rec.model = structuredClone(this.d.model());
+    if (this.state === 'paused' && this.lastPause && this.keyOf(this.lastPause.pos.file) === clave) this.markPause(this.lastPause);
+  }
+
+  /** ¿El archivo es de la sesión (el que corre o uno que puede importar)? */
+  inSession(clave: string): boolean {
+    return this.session.has(clave);
+  }
+
+  /** La clave del archivo que el Worker nombra `file` (sin nombre: el que se ejecuta). */
+  private keyOf(file: string | undefined): string | null {
+    for (const rec of this.session.values()) if (file === undefined ? rec.index === 0 : rec.name === file) return rec.key;
+    return null;
+  }
+
+  /** Muestra el archivo `clave` si no es el que se ve; false si no se pudo. */
+  private async showKey(clave: string | null): Promise<boolean> {
+    if (clave === null) return false;
+    if (clave === this.cur.key) return true;
+    return (await this.d.showFile?.(clave)) === true && this.cur.key === clave;
+  }
+
+  /** Congela el archivo que se ve y los que puede importar; devuelve estos últimos para el Worker. */
+  private freeze(model: Module | null): { name: string; code: string }[] {
+    const key = this.cur.key;
+    const home = frozenFile(key, '', 0, this.d.view.state.doc.toString(), model ? structuredClone(model) : null);
+    this.session = new Map([[key, home]]);
+    const files = this.d.projectFiles?.(key) ?? [];
+    files.forEach((f, i) => this.session.set(f.clave, frozenFile(f.clave, f.name, i + 1, f.code, null)));
+    this.cur = home;
+    return files.map(({ name, code }) => ({ name, code }));
   }
 
   /** Agrega una expresión; si no se puede vigilar, dice por qué y no la agrega. */
@@ -711,9 +815,8 @@ export class Runner {
    */
   async probarCasos(casos: Caso[], modo: Modo): Promise<ResultadoCaso[] | null> {
     if (this.state !== 'idle' || !this.rt || this.refuseHoles()) return null;
-    this.frozenDoc = this.d.view.state.doc;
-    const code = this.frozenDoc.toString();
-    this.frozenText = code;
+    const files = this.freeze(null);
+    const code = this.frozenText;
     this.clearConsole();
     this.setReplBuffer([]);
     this.lock(true);
@@ -725,7 +828,11 @@ export class Runner {
       for (const caso of casos) {
         const { e, timedOut } = await new Promise<{ e: FinishedEvent; timedOut: boolean }>((resolve) => {
           this.casoWait = { resolve, timedOut: false };
-          this.rt!.start(code, 'casos', [], undefined, { inputs: lineasEntrada(caso.entrada), ...(caso.funcion ? { llamada: llamadaDe(caso.funcion) } : {}) });
+          this.rt!.start(code, 'casos', [], undefined, {
+            inputs: lineasEntrada(caso.entrada),
+            ...(caso.funcion ? { llamada: llamadaDe(caso.funcion) } : {}),
+            files,
+          });
         });
         if (timedOut) {
           out.push({ caso, veredicto: 'tiempo', obtenida: '', mensajes: [], error: `superó el tiempo límite (${CASO_SECONDS} s)` });
@@ -777,10 +884,7 @@ export class Runner {
       this.print('Hay huecos vacíos (___) en el programa: completalos antes de ejecutar.\n', 'err');
       return;
     }
-    this.frozenDoc = this.d.view.state.doc;
-    this.frozenText = this.frozenDoc.toString();
-    this.frozenModel = structuredClone(model);
-    this.starts = lineStarts(this.frozenText);
+    const files = this.freeze(model);
     // M99: con «Limpiar la consola al ejecutar» apagado, la salida anterior queda arriba de una raya.
     this.runCount++;
     this.lastRunOutput = '';
@@ -815,6 +919,7 @@ export class Runner {
       watches: this.watches,
       conditions,
       continueFirst: until !== undefined,
+      files,
     });
   }
 
@@ -835,7 +940,7 @@ export class Runner {
       this.d.warn?.('Esa línea no existía cuando empezó la ejecución: los cambios valen desde la próxima.');
       return false;
     }
-    this.tempLine = f;
+    this.tempLine = this.cur.index * BP_FILE_STRIDE + f;
     this.command(Cmd.CONTINUE);
     return true;
   }
@@ -914,33 +1019,52 @@ export class Runner {
    */
   private frozenBreakpoints(): number[] {
     const out = new Set<number>();
-    for (const n of breakpointLines(this.d.view.state)) {
-      const f = this.frozenLine(n);
-      if (f !== null) out.add(f);
-    }
+    // M22: los de cada archivo de la sesión, como índice × BP_FILE_STRIDE + línea.
+    for (const [rec, st] of this.sessionStates())
+      for (const n of breakpointLines(st)) {
+        const f = this.frozenLineIn(rec, st, n);
+        if (f !== null) out.add(rec.index * BP_FILE_STRIDE + f);
+      }
     if (this.tempLine !== null) out.add(this.tempLine);
     return [...out];
   }
 
-  /** M24: las condiciones de los breakpoints, por línea del texto congelado. */
+  /** M24: las condiciones de los breakpoints, por línea del texto congelado (M22: con el índice del archivo). */
   private frozenConditions(): Record<string, string> {
     const out: Record<string, string> = {};
-    for (const [n, c] of breakpointConditions(this.d.view.state)) {
-      const f = this.frozenLine(n);
-      if (f !== null) out[f] = c;
-    }
+    for (const [rec, st] of this.sessionStates())
+      for (const [n, c] of breakpointConditions(st)) {
+        const f = this.frozenLineIn(rec, st, n);
+        if (f !== null) out[rec.index * BP_FILE_STRIDE + f] = c;
+      }
     return out;
+  }
+
+  /** M22: cada archivo de la sesión con el estado de su editor (el que se ve, o el guardado). */
+  private *sessionStates(): Generator<[FrozenFile, EditorState]> {
+    if (!this.session.size) {
+      if (this.cur.index >= 0) yield [this.cur, this.d.view.state];
+      return;
+    }
+    for (const rec of this.session.values()) {
+      const st = rec === this.cur ? this.d.view.state : (this.d.stateOf?.(rec.key) ?? null);
+      if (st) yield [rec, st];
+    }
   }
 
   /** Una línea del texto actual en el texto congelado, o null si se escribió durante la sesión. */
   private frozenLine(n: number): number | null {
-    const st = this.d.view.state;
-    if (!this.edits || this.edits.empty || !this.frozenDoc) return n;
-    const back = this.edits.invert(this.frozenDoc);
+    return this.frozenLineIn(this.cur, this.d.view.state, n);
+  }
+
+  private frozenLineIn(rec: FrozenFile, st: EditorState, n: number): number | null {
+    if (n > st.doc.lines) return null;
+    if (!rec.edits || rec.edits.empty || !rec.doc) return n;
+    const back = rec.edits.invert(rec.doc);
     const l = st.doc.line(n);
     const from = back.mapPos(l.from, -1);
     const to = back.mapPos(l.to, 1);
-    return to > from ? this.frozenDoc.lineAt(from).number : null;
+    return to > from ? rec.doc.lineAt(from).number : null;
   }
 
   stop() {
@@ -949,9 +1073,11 @@ export class Runner {
   }
 
   private lock(on: boolean) {
-    this.edits = on ? ChangeSet.empty(this.frozenText.length) : null;
-    if (on) this.lastRunEdits = this.edits;
-    if (!on) this.frozenDoc = null;
+    for (const rec of this.session.values()) {
+      rec.edits = on ? ChangeSet.empty(rec.text.length) : null;
+      if (on) rec.lastEdits = rec.edits;
+      if (!on) rec.doc = null;
+    }
     document.body.classList.toggle('session', on);
   }
 
@@ -1013,7 +1139,8 @@ export class Runner {
         this.tempLine = null;
         this.set('paused');
         this.showPosition(e.pos);
-        if (e.conditionError) this.print(`\n(Breakpoint de la línea ${e.pos.line}: ${e.conditionError}. Se pausó para que la revises.)\n`, 'err');
+        if (e.conditionError)
+          this.print(`\n(Breakpoint de la línea ${e.pos.line}${e.pos.file ? ` de ${e.pos.file}` : ''}: ${e.conditionError}. Se pausó para que la revises.)\n`, 'err');
         // Las condiciones cambiadas con el programa en marcha llegan ahora.
         if (JSON.stringify(this.frozenConditions()) !== this.sentConditions) this.refresh('conditions');
         this.subexprs = e.subexprs ?? [];
@@ -1031,7 +1158,7 @@ export class Runner {
               (why ? `${why}\n` : ''),
             'explain',
           );
-          markError(this.d.view, this.toCurrent(pyPosToRange(this.frozenText, this.starts, e.pos)));
+          this.markPause(e, false);
         }
         break;
       case 'watchdog_ask':
@@ -1093,7 +1220,8 @@ export class Runner {
    * M84: lleva el cursor del texto a una línea del frame (la del texto con el
    * que empezó la sesión, trasladada a las ediciones) y selecciona su bloque.
    */
-  private goToFrameLine(line: number) {
+  private async goToFrameLine(line: number, file?: string) {
+    if (!(await this.showKey(this.keyOf(file)))) return;
     const { stmt, range } = this.stmtFor({ line, endLine: line, col: null, endCol: null });
     const mark = this.toCurrent(range);
     if (mark) {
@@ -1127,7 +1255,25 @@ export class Runner {
     return true;
   }
 
+  /** La pausa en el archivo que se ve: la sentencia, los globos y la excepción (con `position`, también la sentencia). */
+  private markPause(e: Extract<FromWorker, { type: 'paused' }>, position = true) {
+    if (this.keyOf(e.pos.file) !== this.cur.key) return;
+    if (position) {
+      this.showPosition(e.pos);
+      this.showBlockValues(e.stack);
+    }
+    if (e.exception) markError(this.d.view, this.toCurrent(pyPosToRange(this.frozenText, this.starts, e.pos)));
+  }
+
   private showPosition(p: PyPos) {
+    // M22: si es de otro archivo, se muestra ese; al terminar de cargar, `fileLoaded` vuelve a marcar.
+    const key = this.keyOf(p.file);
+    if (key !== this.cur.key) {
+      this.clearHighlight();
+      this.activeBlock = null;
+      void this.showKey(key);
+      return;
+    }
     const { stmt, range } = this.stmtFor(p);
     this.unhighlightBlock();
     const mark = this.toCurrent(stmt?.range ? highlightRange(this.frozenText, stmt, range.from) : range);
@@ -1169,11 +1315,13 @@ export class Runner {
 
   /**
    * Bloque de una sentencia del texto congelado. Si no se editó, conserva su
-   * ID (§2.4); si no, se busca la sentencia que hoy está en esa posición.
+   * ID (§2.4); si no, se busca la sentencia que hoy está en esa posición
+   * (`at`, ya trasladada al texto actual).
    */
   private blockFor(stmt: Stmt | null, at: { from: number } | null): Blockly.BlockSvg | null {
     const byId = stmt ? (this.d.ws.getBlockById(stmt.id) as Blockly.BlockSvg | null) : null;
-    if (byId || !this.edited || !at) return byId;
+    // Sin el ID (se editó, o M22: el archivo se volvió a mostrar), la sentencia que hoy está en esa posición.
+    if (byId || !at) return byId;
     const now = stmtAt(this.d.model(), at.from);
     return now ? (this.d.ws.getBlockById(now.id) as Blockly.BlockSvg | null) : null;
   }
@@ -1202,11 +1350,12 @@ export class Runner {
     const partes = a ? [a.sugerencia, a.causa].filter((x): x is string => !!x) : [];
     const why = partes.length ? partes.join('\n\n') : (explain(err.type) ?? a?.general ?? null);
     if (!why) return;
-    if (linkify) this.printLinked(`${before}${why}\n`, 'explain', /\bl[ií]nea\s+(\d+)\b/gi);
+    if (linkify) this.printLinked(`${before}${why}\n`, 'explain', /\bl[ií]nea\s+(\d+)\b/gi, (m) => ({ line: Number(m[1]), file: err.pos?.file }));
     else this.print(`${before}${why}\n`, 'explain');
   }
 
-  private goToFrozenLine(lineNum: number) {
+  private async goToFrozenLine(lineNum: number, file?: string) {
+    if (!(await this.showKey(this.keyOf(file)))) return;
     if (!this.starts.length || lineNum < 1 || lineNum > this.starts.length) return;
     const frozenFrom = this.starts[lineNum - 1]!;
     const pos = this.lastRunEdits && !this.lastRunEdits.empty ? this.lastRunEdits.mapPos(frozenFrom, 1) : frozenFrom;
@@ -1220,19 +1369,21 @@ export class Runner {
     }
   }
 
-  private printLinked(text: string, cls: string, pattern: RegExp) {
+  /** Texto con enlaces: `target` dice a qué línea (y archivo, M22) lleva cada coincidencia, o null si a ninguna. */
+  private printLinked(text: string, cls: string, pattern: RegExp, target: (m: RegExpMatchArray) => { line: number; file?: string | undefined } | null) {
     const span = document.createElement('span');
     span.className = cls;
     let last = 0;
     for (const m of text.matchAll(pattern)) {
+      const t = target(m);
+      if (!t) continue;
       const idx = m.index ?? 0;
       if (idx > last) span.append(document.createTextNode(text.slice(last, idx)));
-      const lineNum = Number(m[1]);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'console-link';
       btn.textContent = m[0];
-      btn.addEventListener('click', () => this.goToFrozenLine(lineNum));
+      btn.addEventListener('click', () => void this.goToFrozenLine(t.line, t.file));
       span.append(btn);
       last = idx + m[0].length;
     }
@@ -1242,8 +1393,11 @@ export class Runner {
 
   private printTraceback(tb: string) {
     const full = tb.endsWith('\n') ? tb : tb + '\n';
-    // Solo enlazar marcos de `<alumno>`; otros archivos (<frozen>, stdlib, etc.) quedan como texto plano.
-    this.printLinked(full, 'err', /File "<alumno>", line (\d+)/g);
+    // Solo enlazar marcos de `<alumno>` y (M22) de los archivos del proyecto; <frozen>, stdlib, etc. quedan como texto plano.
+    this.printLinked(full, 'err', /File "([^"\n]+)", line (\d+)/g, (m) => {
+      const file = m[1] === '<alumno>' ? undefined : m[1];
+      return this.keyOf(file) === null ? null : { line: Number(m[2]), file };
+    });
   }
 
   /** M78: la pregunta abierta en la consola y su cuenta regresiva. */
@@ -1319,7 +1473,18 @@ export class Runner {
     // El mensaje original de Python queda visible debajo (§4.8).
     this.printTraceback(err.traceback);
     if (!err.pos) return;
-    const { stmt, range } = this.stmtFor(err.pos);
+    const pos = err.pos;
+    // M22: el error puede ser de otro archivo del proyecto: se muestra ese. Después de este
+    // evento, cuando el Runner ya no está ocupado y se puede cambiar de archivo.
+    void Promise.resolve()
+      .then(() => this.showKey(this.keyOf(pos.file)))
+      .then((ok) => {
+        if (ok && (this.state === 'idle' || this.state === 'unavailable')) this.markErrorAt(pos);
+      });
+  }
+
+  private markErrorAt(pos: PyPos) {
+    const { stmt, range } = this.stmtFor(pos);
     // La subexpresión exacta que falló (PEP 657).
     const mark = this.toCurrent(range);
     markError(this.d.view, mark);
@@ -1653,8 +1818,11 @@ export class Runner {
       r.className = `sub${s.error ? ' sub-error' : ''}${s.pending ? ' sub-pending' : ''}`;
       const value = s.error ? `✗ ${s.error}` : s.pending ? '(tiene una llamada: se calcula al ejecutar)' : s.value ? fmt(s.value) : '';
       r.textContent = `${s.text} → ${value}`;
-      const range = pyPosToRange(this.frozenText, this.starts, s.pos);
-      r.addEventListener('mouseenter', () => markSubexpr(this.d.view, this.toCurrent(range)));
+      r.addEventListener('mouseenter', () => {
+        // M22: son de la sentencia pausada, que puede ser de otro archivo.
+        if (!this.lastPause || this.keyOf(this.lastPause.pos.file) !== this.cur.key) return;
+        markSubexpr(this.d.view, this.toCurrent(pyPosToRange(this.frozenText, this.starts, s.pos)));
+      });
       r.addEventListener('mouseleave', () => markSubexpr(this.d.view, null));
       box.append(r);
     }
@@ -1672,7 +1840,8 @@ export class Runner {
    */
   valueIn(frame: string, name: string): string | null {
     if (this.state !== 'paused' || !this.lastVars || !this.valueFmt) return null;
-    const f = this.lastVars[0].find((x) => x.name === frame);
+    // M22: el frame tiene que ser del archivo que se ve.
+    const f = this.lastVars[0].find((x) => x.name === frame && this.keyOf(x.file) === this.cur.key);
     const v = f?.vars.find(([n]) => n === name)?.[1];
     return v ? this.valueFmt(v) : null;
   }
@@ -1742,9 +1911,11 @@ export class Runner {
       const h = document.createElement('button');
       h.type = 'button';
       h.className = 'frame frame-link';
-      h.textContent = f.name === '<módulo>' ? 'Variables globales' : `En ${f.name}() · línea ${f.line}`;
-      h.title = i === 0 ? `Ir a la línea ${f.line}, donde está detenido` : `Ir a la línea ${f.line}, la llamada a ${stack[i - 1]!.name}()`;
-      h.addEventListener('click', () => this.goToFrameLine(f.line));
+      // M22: el archivo, si no es el que se ejecuta.
+      const where = f.file ? `${f.file}, línea ${f.line}` : `línea ${f.line}`;
+      h.textContent = f.name === '<módulo>' ? (f.file ? `Variables globales de ${f.file}` : 'Variables globales') : `En ${f.name}() · ${where}`;
+      h.title = i === 0 ? `Ir a la ${where}, donde está detenido` : `Ir a la ${where}, la llamada a ${stack[i - 1]!.name}()`;
+      h.addEventListener('click', () => void this.goToFrameLine(f.line, f.file));
       rows.push(h);
       const changed = this.changes.get(frameKey(stack, i));
       for (const [name, v] of f.vars) {

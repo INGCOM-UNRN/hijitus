@@ -372,7 +372,7 @@ export class Runtime {
     const a = this.active;
     // Modo C: sin paso a paso (§3.2).
     const m = a.env === 'C' && mode === 'debug' ? 'run' : mode;
-    const { inputs, llamada, watches, conditions, continueFirst } = extras;
+    const { inputs, llamada, watches, conditions, continueFirst, files } = extras;
     a.start({
       type: 'start',
       code,
@@ -384,6 +384,7 @@ export class Runtime {
       ...(watches?.length ? { watches } : {}),
       ...(conditions && Object.keys(conditions).length ? { conditions } : {}),
       ...(continueFirst && m === 'debug' ? { continueFirst } : {}),
+      ...(files?.length ? { files } : {}),
     });
     this.runMode = m;
     this.dogUsed = 0;

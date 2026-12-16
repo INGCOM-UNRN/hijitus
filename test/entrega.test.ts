@@ -4,6 +4,8 @@ import {
   armarEntrega,
   avisos,
   errorAlumno,
+  importados,
+  modulosImportados,
   nombreZip,
   resumen,
   separarCabecera,
@@ -129,5 +131,27 @@ describe("entregar la guía (§6)", () => {
       "El legajo tiene que tener letras o números.",
     );
     expect(errorAlumno({ nombre: "Ana", legajo: "123" })).toBeNull();
+  });
+
+  it("M22: los archivos que importa cada ejercicio van al lado, sin cabecera, y entrega.json los nombra", async () => {
+    const proyecto = new Map([
+      ["suma.py", "from util import doble\nimport math, extra as e  # no es del proyecto: math\n"],
+      ["util.py", "import extra\n\ndef doble(x):\n    return 2 * x\n"],
+      ["extra.py", "Y = 1\n"],
+      ["otro.py", "import util\n"],
+    ]);
+    expect(modulosImportados(proyecto.get("suma.py")!)).toEqual(["util", "math", "extra"]);
+    // Transitivos y sin repetir; no el propio ni lo que no es del proyecto.
+    expect(importados(proyecto.get("suma.py")!, proyecto, "suma.py").map((f) => f.nombre)).toEqual(["util.py", "extra.py"]);
+    expect(importados("import suma\n", proyecto, "suma.py")).toEqual([]);
+    const d = await datos();
+    d.ejercicios[0]!.importa = importados(proyecto.get("suma.py")!, proyecto, "suma.py");
+    // Uno con el nombre de un ejercicio no entra: manda el ejercicio.
+    d.ejercicios[1]!.importa = [{ nombre: "suma.py", texto: "x" }, { nombre: "util.py", texto: proyecto.get("util.py")! }];
+    const { json, archivos } = await armarEntrega(d);
+    expect(archivos.map((a) => a.nombre)).toEqual(["suma.py", "util.py", "extra.py", "par.py", "resta.py"]);
+    expect(archivos.find((a) => a.nombre === "util.py")!.texto).toBe(proyecto.get("util.py"));
+    expect(json.ejercicios.map((e) => e.importa ?? null)).toEqual([["util.py", "extra.py"], ["util.py"], null, null]);
+    expect(json.formato).toBe(1);
   });
 });

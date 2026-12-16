@@ -3,6 +3,7 @@
  */
 import { view } from './ctx.js';
 import { openFiles } from './project.js';
+import { runner } from './ejecucion.js';
 import {
   activate,
   busy,
@@ -18,6 +19,9 @@ import {
 
 export const tabsEl = document.getElementById('file-tabs')!;
 export const editorPanel = document.getElementById('editor-panel')!;
+
+/** M22: con una ejecución en curso, ¿no se puede ir a este archivo? En una pausa sí a los de la sesión. */
+const blocked = (clave: string) => busy() && !(runner?.current === 'paused' && runner.inSession(clave));
 
 /** Pestañas de archivos (patrón `tablist` de ARIA, activación manual). */
 export function renderTabs() {
@@ -44,7 +48,7 @@ export function renderTabs() {
       t.append(x);
     }
     if (sel && locked) t.classList.add('running');
-    if (locked && !sel) {
+    if (!sel && blocked(f.clave)) {
       t.setAttribute('aria-disabled', 'true');
       t.title = 'Terminá la ejecución para cambiar de archivo';
     } else t.title = `${f.nombre} (doble clic o F2: renombrar)`;
@@ -95,7 +99,7 @@ function renderExplorer() {
       b.dataset.clave = f.clave;
       const sel = f.clave === workspace.activo;
       if (sel) b.setAttribute('aria-current', 'true');
-      if (locked && !sel) b.setAttribute('aria-disabled', 'true');
+      if (!sel && blocked(f.clave)) b.setAttribute('aria-disabled', 'true');
       // Sin pestaña: el clic la vuelve a abrir.
       if (workspace.cerrados?.includes(f.clave)) b.classList.add('cerrado');
       b.title = f.ejercicio ? `${f.nombre}: ejercicio ${f.ejercicio.id} (${f.ejercicio.banco})` : `${f.nombre} (doble clic o F2: renombrar; Supr: eliminar)`;

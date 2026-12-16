@@ -8,7 +8,9 @@
  *
  * Notación de cada pausa: `S` paso, `B` breakpoint, `R` retorno (con el
  * valor devuelto), `E` excepción sin atrapar (con su tipo); después, el
- * texto resaltado y, entre corchetes, el tipo del bloque resaltado.
+ * texto resaltado y, entre corchetes, el tipo del bloque resaltado. Si la
+ * pausa es en otro archivo del proyecto (M22), el texto va precedido por su
+ * nombre: es la pestaña que quedó a la vista.
  */
 import { launchBrowser, } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -33,9 +35,64 @@ interface Case {
   expected: string[];
   /** Texto que tiene que quedar marcado como error al terminar (PEP 657). */
   errorMark?: string;
+  /** M22: otros archivos del proyecto (nombre → texto), que el programa puede importar. */
+  files?: Record<string, string>;
+  /** M22: breakpoints en esos archivos. */
+  fileBreakpoints?: Record<string, number[]>;
 }
 
+const HOME = 'programa.py';
+const UTIL = 'def doble(x):\n    y = x * 2\n    return y\n\n\ndef falla(l):\n    return l[5]\n';
+
 const CASES: Case[] = [
+  // ---- M22: imports entre archivos del proyecto
+  {
+    // Paso sobre el import: el módulo corre sin pausar. Entrar en la función la muestra en util.py.
+    name: 'entrar en una función de otro archivo y volver',
+    files: { 'util.py': UTIL },
+    src: 'from util import doble\nc = doble(3)\nprint(c)\n',
+    cmds: ['over', 'into', 'over', 'over', 'over'],
+    expected: [
+      'S from util import doble [py_opaque_stmt]',
+      'S c = doble(3) [py_assign]',
+      'S util.py: y = x * 2 [py_assign]',
+      'S util.py: return y [py_return]',
+      'R util.py: return y → 6 [py_return]',
+      'S print(c) [py_expr]',
+    ],
+  },
+  {
+    // Entrar en el import ejecuta el módulo paso a paso; su fin no pausa (es un módulo).
+    name: 'entrar en el import recorre el otro archivo, y Salir vuelve con el valor',
+    files: { 'util.py': UTIL },
+    src: 'import util\nprint(util.doble(2))\n',
+    cmds: ['into', 'over', 'over', 'into', 'out'],
+    expected: [
+      'S import util [py_opaque_stmt]',
+      'S util.py: def doble(x): [py_def]',
+      'S util.py: def falla(l): [py_def]',
+      'S print(util.doble(2)) [py_expr]',
+      'S util.py: y = x * 2 [py_assign]',
+      'R util.py: return y → 4 [py_return]',
+    ],
+  },
+  {
+    name: 'breakpoint en otro archivo, en RUN',
+    files: { 'util.py': UTIL },
+    fileBreakpoints: { 'util.py': [3] },
+    src: 'from util import doble\nprint(doble(1) + doble(2))\n',
+    run: true,
+    cmds: ['cont', 'cont'],
+    expected: ['B util.py: return y [py_return]', 'B util.py: return y [py_return]'],
+  },
+  {
+    name: 'excepción sin atrapar en otro archivo: pausa ahí y lo marca',
+    files: { 'util.py': UTIL },
+    src: 'import util\nutil.falla([1])\n',
+    cmds: ['cont', 'cont'],
+    expected: ['S import util [py_opaque_stmt]', 'E util.py: return l[5] ! IndexError [py_return]'],
+    errorMark: 'l[5]',
+  },
   // ---- M24: breakpoints con condición y «ejecutar hasta el cursor»
   {
     name: 'breakpoint con condición: pausa solo cuando es verdadera',
@@ -534,7 +591,51 @@ afterAll(async () => {
   await server?.close();
 });
 
+/** La pestaña de `name`, con su texto sincronizado. */
+async function showTab(name: string) {
+  const active = () => page.evaluate(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent);
+  if ((await active()) !== name) await page.click(`#file-tabs [role="tab"]:text-is("${name}")`);
+  await page.waitForFunction(
+    (n) =>
+      document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === n && (window as any).__hijitus.syncState().texto === 'al-dia',
+    name,
+    { timeout: 20_000 },
+  );
+}
+
+/** M22: crea (o actualiza) los otros archivos del proyecto y vuelve al programa. */
+async function setFiles(files: Record<string, string>) {
+  for (const [name, text] of Object.entries(files)) {
+    const exists = await page.locator(`#file-tabs [role="tab"]:text-is("${name}")`).count();
+    if (!exists) {
+      await page.click('#explorer-new');
+      await page.locator('#ask-dialog[open] #ask-field').waitFor();
+      await page.fill('#ask-field', name);
+      await page.click('#ask-ok');
+    }
+    await showTab(name);
+    await page.evaluate((x) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
+    }, text);
+    await page.waitForFunction(() => (window as any).__hijitus.syncState().texto === 'al-dia');
+  }
+  await showTab(HOME);
+}
+
+/** M22: pone o saca los breakpoints de los otros archivos. */
+async function setFileBreakpoints(bps: Record<string, number[]>, on: boolean) {
+  for (const [name, lines] of Object.entries(bps)) {
+    await showTab(name);
+    for (const l of lines) await page.evaluate(([n, o]) => (window as any).__hijitus.setBreakpoint(n, o), [l, on] as const);
+  }
+  await showTab(HOME);
+}
+
 async function trace(c: Case): Promise<{ pauses: string[]; errorMark: string[] }> {
+  await showTab(HOME);
+  if (c.files) await setFiles(c.files);
+  if (c.fileBreakpoints) await setFileBreakpoints(c.fileBreakpoints, true);
   await page.evaluate((src) => {
     const v = (window as any).__hijitus.view;
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: src } });
@@ -555,6 +656,16 @@ async function trace(c: Case): Promise<{ pauses: string[]; errorMark: string[] }
   const cmds = [...c.cmds];
   for (let guard = 0; guard < 40; guard++) {
     await page.waitForFunction(() => ['paused', 'idle'].includes((window as any).__hijitus.runner().current), null, { timeout: 10_000 });
+    // M22: si la pausa es de otro archivo, se muestra ese; se espera a que esté marcada.
+    await page.waitForFunction(
+      (home) => {
+        const r = (window as any).__hijitus.runner();
+        if (r.current !== 'paused') return true;
+        return document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === (r.lastPause.pos.file ?? home) && !!document.querySelector('.cm-run-active');
+      },
+      HOME,
+      { timeout: 10_000 },
+    );
     const st = await page.evaluate(() => {
       const h = (window as any).__hijitus;
       const r = h.runner();
@@ -566,11 +677,11 @@ async function trace(c: Case): Promise<{ pauses: string[]; errorMark: string[] }
       const id = (g as Element | null)?.getAttribute('data-id');
       const type = id ? h.ws.getBlockById(id)?.type : null;
       const cond = /: (\w+Error)/.exec(p.conditionError ?? '')?.[1] ?? null;
-      return { seq: p.seq, reason: p.reason, active, type, ret: p.returnValue?.v ?? null, exc: p.exception?.type ?? null, cond };
+      return { seq: p.seq, reason: p.reason, active, type, ret: p.returnValue?.v ?? null, exc: p.exception?.type ?? null, cond, file: p.pos.file ?? null };
     });
     if (!st) break;
     const code = { step: 'S', breakpoint: 'B', return: 'R', exception: 'E' }[st.reason as string];
-    pauses.push(`${code} ${st.active}${st.ret !== null ? ` → ${st.ret}` : ''}${st.exc ? ` ! ${st.exc}` : ''}${st.cond ? ` ¿ ${st.cond}` : ''} [${st.type}]`);
+    pauses.push(`${code} ${st.file ? `${st.file}: ` : ''}${st.active}${st.ret !== null ? ` → ${st.ret}` : ''}${st.exc ? ` ! ${st.exc}` : ''}${st.cond ? ` ¿ ${st.cond}` : ''} [${st.type}]`);
     const cmd = cmds.shift() ?? 'over';
     // Esperar a que el comando se procese antes de mirar el próximo estado.
     if (cmd.startsWith('cursor:')) await cursorTo(Number(cmd.slice(7)));
@@ -585,8 +696,12 @@ async function trace(c: Case): Promise<{ pauses: string[]; errorMark: string[] }
     );
   }
   await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 10_000 });
+  // M22: el error de otro archivo se marca después de mostrarlo.
+  if (c.errorMark) await page.waitForFunction(() => !!document.querySelector('.cm-run-error'), null, { timeout: 10_000 });
   const errorMark = await page.locator('.cm-run-error').allInnerTexts();
+  await showTab(HOME);
   for (const l of c.breakpoints ?? []) await page.evaluate((n) => (window as any).__hijitus.setBreakpoint(n, false), l);
+  if (c.fileBreakpoints) await setFileBreakpoints(c.fileBreakpoints, false);
   return { pauses, errorMark };
 }
 

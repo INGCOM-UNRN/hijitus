@@ -93,6 +93,27 @@ describe('validate: mensajes del Worker', () => {
   });
 });
 
+describe('M22: el archivo de una posición o un frame', () => {
+  it('se conserva si es texto, recortado; si no, se descarta', () => {
+    const paused = (file: unknown) =>
+      validate({
+        type: 'paused',
+        seq: 1,
+        reason: 'step',
+        pos: { line: 2, endLine: 2, col: 0, endCol: 3, file },
+        stack: [{ name: 'f', line: 2, vars: [], file }],
+        truncated: false,
+      }) as Extract<FromWorker, { type: 'paused' }>;
+    const p = paused('util.py');
+    expect(p.pos.file).toBe('util.py');
+    expect(p.stack[0]!.file).toBe('util.py');
+    const sin = paused(7);
+    expect('file' in sin.pos).toBe(false);
+    expect('file' in sin.stack[0]!).toBe(false);
+    expect(paused('x'.repeat(1000)).pos.file).toHaveLength(200);
+  });
+});
+
 describe('validDrawOp: operaciones del lienzo', () => {
   it('rechaza coordenadas que no son números finitos', () => {
     for (const x of [Number.NaN, Number.POSITIVE_INFINITY, '10', null, undefined]) {

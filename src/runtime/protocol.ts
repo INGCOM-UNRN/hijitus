@@ -143,7 +143,19 @@ export interface PyPos {
   endLine: number;
   col: number | null;
   endCol: number | null;
+  /** M22: el archivo del proyecto, si no es el que se ejecuta (`util.py`). */
+  file?: string;
 }
+
+/**
+ * M22: los breakpoints y las condiciones de otros archivos del proyecto viajan
+ * como `índice × BP_FILE_STRIDE + línea`: el archivo que se ejecuta es el 0 y
+ * los de `StartMsg.files` siguen en orden. Así el canal del Modo A no cambia.
+ */
+export const BP_FILE_STRIDE = 1_000_000;
+
+/** M22: largo máximo del nombre de un archivo en una posición o un frame. */
+const MAX_FILE_NAME = 200;
 
 /** Valor serializado por el inspector (con `id()` para detectar aliasing). */
 export type Value =
@@ -180,6 +192,8 @@ export interface Frame {
   name: string;
   line: number;
   vars: [string, Value][];
+  /** M22: el archivo del proyecto, si no es el que se ejecuta. */
+  file?: string;
 }
 
 // ---------------------------------------------------------------- UI → Worker
@@ -201,10 +215,12 @@ export interface StartMsg {
   conditions?: Record<string, string>;
   /** M24: en `debug`, empezar con Continuar en vez de pausar en la primera línea («hasta el cursor»). */
   continueFirst?: boolean;
+  /** M22: los otros archivos `.py` del proyecto, que el programa puede importar. */
+  files?: { name: string; code: string }[];
 }
 
 /** Lo que `Runtime.start` agrega al mensaje, además del código, el modo, los breakpoints y los topes. */
-export type StartExtras = Pick<StartMsg, 'inputs' | 'llamada' | 'watches' | 'conditions' | 'continueFirst'>;
+export type StartExtras = Pick<StartMsg, 'inputs' | 'llamada' | 'watches' | 'conditions' | 'continueFirst' | 'files'>;
 
 export type InitMsg = {
   type: 'init';
@@ -355,7 +371,10 @@ export function validPos(p: unknown): PyPos | null {
   const line = int(p.line, 1, 1e7);
   const endLine = int(p.endLine, 1, 1e7);
   if (line === null || endLine === null) return null;
-  return { line, endLine: Math.max(line, endLine), col: int(p.col, 0, 1e7), endCol: int(p.endCol, 0, 1e7) };
+  const out: PyPos = { line, endLine: Math.max(line, endLine), col: int(p.col, 0, 1e7), endCol: int(p.endCol, 0, 1e7) };
+  const file = text(p.file, MAX_FILE_NAME);
+  if (file) out.file = file;
+  return out;
 }
 
 const SCALAR = new Set(['none', 'bool', 'int', 'float', 'str']);
@@ -424,7 +443,10 @@ function validFrame(f: unknown, budget: { nodes: number }): Frame | null {
     const x = validValue(kv[1], 0, budget);
     if (k !== null && x) vars.push([k, x]);
   }
-  return { name, line, vars };
+  const out: Frame = { name, line, vars };
+  const file = text(f.file, MAX_FILE_NAME);
+  if (file) out.file = file;
+  return out;
 }
 
 function validSubexpr(s: unknown, budget: { nodes: number }): Subexpr | null {

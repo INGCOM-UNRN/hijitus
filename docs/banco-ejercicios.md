@@ -278,6 +278,7 @@ Hasta que exista la parte remota (§8), entregar es **armar un paquete y subirlo
   - **`<id>.py`:** los archivos del proyecto de la guía, uno por ejercicio, cada uno con una cabecera de comentario con el nombre, el legajo, la guía, la fecha y el `sha256` del código. La cabecera es un comentario: el `.py` sigue siendo válido y el round-trip no cambia.
   - **`resumen.md`:** el estado de cada ejercicio, el resultado de los casos y cuántas pistas se vieron.
   - **`entrega.json`:** lo mismo, legible por máquina.
+  - **Los archivos que importa cada ejercicio (M22):** los otros `.py` del proyecto que importa, también indirectamente, van en la raíz del zip con su nombre, sin cabecera y byte a byte. En `entrega.json`, ese ejercicio lleva `importa` con sus nombres. Es un campo opcional: `formato` sigue siendo 1. Uno con el nombre del archivo de un ejercicio no entra: manda el ejercicio. Los imports se buscan en el texto (`modulosImportados`), sin ejecutar nada.
 - **«Ir a la entrega»** abre la dirección `entrega:` de la consigna (§4.3), que suele ser la tarea del campus. Solo aparece si la consigna la declara; si no, el alumno sigue el enlace que el docente puso en el texto.
 - El zip se arma en el navegador con `CompressionStream` y un escritor ZIP mínimo, sin dependencias.
 - Desde ese momento, la guía queda marcada como entregada (✉) en el navegador, con la fecha y los `sha256`.
@@ -303,6 +304,7 @@ Lo que hay que agregar en dredd:
 2. **Una guía con varios archivos.** `_archivo_principal_python` elige un solo archivo por entrega. Con una guía, cada `<id>.py` se corre contra los casos de su ejercicio.
 3. **`entrega.json`** como evidencia en el informe: los casos que vio el alumno, las pistas vistas y la verificación de cada `sha256` contra su cabecera.
 4. **`dredd doctor --lang python`:** que pida `deckard-python`.
+5. **Ejercicios que importan otros archivos (M22):** copiar los de `importa` al directorio donde corre el `<id>.py`, y no tratarlos como entregas de ejercicios.
 
 **Cómo quedó (dredd 442f766):**
 

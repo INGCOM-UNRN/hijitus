@@ -9,6 +9,7 @@ import {
   armarEntrega,
   avisos,
   errorAlumno,
+  importados,
   limpio,
   nombreZip,
   resumen,
@@ -72,14 +73,20 @@ async function datosEntrega(alumno: Alumno): Promise<DatosEntrega | string> {
   const g = findGuide(cat, gi.id);
   if (!g) return 'La guía ya no está en el catálogo del banco.';
   const ejercicios: EjercicioEntrega[] = [];
+  // M22: el texto de cada .py del proyecto, para sumar los que importa cada ejercicio.
+  const proyecto = new Map<string, string>();
+  for (const f of workspace.archivos) if (f.nombre.endsWith('.py')) proyecto.set(f.nombre, await fileText(f));
   for (const e of guideExercises(cat, g)) {
     if (!e.hijitus) continue;
     const f = findExercise(workspace, cat.banco, e.id);
     const ej = f?.ejercicio;
+    const codigo = f ? await fileText(f) : null;
+    const importa = codigo === null || !f ? [] : importados(codigo, proyecto, f.nombre);
     ejercicios.push({
       id: e.id,
       titulo: e.titulo,
-      codigo: f ? await fileText(f) : null,
+      codigo,
+      ...(importa.length ? { importa } : {}),
       inicial: ej?.inicial ?? '',
       pistas: ej?.pistas ?? 0,
       ...(ej?.probado ? { probado: ej.probado } : {}),

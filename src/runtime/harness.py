@@ -47,6 +47,27 @@ def _wait(v):
 
 FILENAME = "<alumno>"
 CONSOLE = "<consola>"
+
+# M22: los archivos del proyecto. `_files` va de nombre de archivo a índice: el
+# que se ejecuta es FILENAME (el 0); los que puede importar se compilan con su
+# nombre (`util.py`) y siguen en el orden de `StartMsg.files`. `_modulos` va de
+# nombre de módulo a (archivo, código), y `_cargados` son los que están en
+# sys.modules, que se quitan antes de la ejecución siguiente.
+_files = {FILENAME: 0}
+_modulos = {}
+_cargados = set()
+# Los breakpoints de otros archivos: índice × BP_FILE_STRIDE + línea (protocol.ts).
+BP_FILE_STRIDE = 1_000_000
+_MAX_ARCHIVOS = 64
+
+
+def _is_student(filename):
+    """¿Es código del alumno? El programa y los archivos del proyecto que importa."""
+    return filename in _files
+
+
+def _bp_key(filename, line):
+    return _files.get(filename, 0) * BP_FILE_STRIDE + line
 mon = sys.monitoring
 TOOL = mon.DEBUGGER_ID
 E = mon.events
@@ -75,12 +96,11 @@ class _State:
         self.cmd = STEP_INTO if mode == "debug" else CONTINUE
         self.depth = 0
         self.seq = 0
-        # Depuración por sentencia (§4): línea → primera línea de su sentencia,
-        # y la última (sentencia, línea) vista en cada frame.
-        self.stmt_of = {}
+        # Depuración por sentencia (§4): para cada archivo (M22), su código,
+        # su árbol y el mapa línea → primera línea de su sentencia; y la
+        # última (sentencia, línea) vista en cada frame.
+        self.fuentes = {}
         self.last_in_frame = {}
-        self.source = ""
-        self.tree = None
         # Eventos de sys.monitoring activos (0: ninguno, la herramienta está libre).
         self.events = 0
         # Probar casos: los mensajes de input(), aparte de la salida.
@@ -115,28 +135,50 @@ def _statement_lines(tree):
 _state = None
 
 
+def _analizar(src, filename):
+    """Guarda el código de un archivo del alumno para depurarlo por sentencia."""
+    import ast
+
+    try:
+        tree = ast.parse(src)
+        info = (src, tree, _statement_lines(tree))
+    except SyntaxError:
+        info = (src, None, {})
+    if _state is not None:
+        _state.fuentes[filename] = info
+
+
+def _stmt_of(filename):
+    info = _state.fuentes.get(filename)
+    return info[2] if info else {}
+
+
 # ------------------------------------------------------------------ frames y posiciones
 
 
 def _student_frames(frame):
     out = []
     while frame is not None:
-        if frame.f_code.co_filename == FILENAME:
+        if _is_student(frame.f_code.co_filename):
             out.append(frame)
         frame = frame.f_back
     return out
 
 
 def _position(code, lasti, line):
-    """Posición PEP 657 de la instrucción `lasti` (columnas en bytes UTF-8)."""
+    """Posición PEP 657 de la instrucción `lasti` (columnas en bytes UTF-8), con
+    el archivo si no es el que se ejecuta (M22)."""
+    pos = {"line": line, "endLine": line, "col": None, "endCol": None}
     try:
         positions = list(code.co_positions())
         p = positions[lasti // 2]
         if p[0] is not None:
-            return {"line": p[0], "endLine": p[1], "col": p[2], "endCol": p[3]}
+            pos = {"line": p[0], "endLine": p[1], "col": p[2], "endCol": p[3]}
     except Exception:
         pass
-    return {"line": line, "endLine": line, "col": None, "endCol": None}
+    if code.co_filename != FILENAME:
+        pos["file"] = code.co_filename
+    return pos
 
 
 # ------------------------------------------------------------------ inspector (§4.7)
@@ -228,13 +270,14 @@ def _stack(frame, limits):
     frames = []
     for f in _student_frames(frame):
         is_module = f.f_code.co_name == "<module>"
-        frames.append(
-            {
-                "name": "<módulo>" if is_module else f.f_code.co_name,
-                "line": f.f_lineno,
-                "vars": [[n, snap.value(v)] for n, v in _visible_vars(f, is_module)],
-            }
-        )
+        entry = {
+            "name": "<módulo>" if is_module else f.f_code.co_name,
+            "line": f.f_lineno,
+            "vars": [[n, snap.value(v)] for n, v in _visible_vars(f, is_module)],
+        }
+        if f.f_code.co_filename != FILENAME:
+            entry["file"] = f.f_code.co_filename
+        frames.append(entry)
     return frames, snap
 
 
@@ -292,11 +335,11 @@ def _postorder(node, out):
 
 
 def _subexprs(frame, pos, snap):
-    st = _state
-    src, tree = st.source, st.tree
+    filename = frame.f_code.co_filename
+    src, tree, stmt_of = _state.fuentes.get(filename, ("", None, {}))
     if tree is None:
         return []
-    line = st.stmt_of.get(pos["line"], pos["line"])
+    line = stmt_of.get(pos["line"], pos["line"])
     candidates = [n for n in _ast.walk(tree) if isinstance(n, _ast.stmt) and n.lineno == line]
     if not candidates:
         return []
@@ -319,7 +362,7 @@ def _subexprs(frame, pos, snap):
             entry["pending"] = True
         else:
             try:
-                value = eval(compile(_ast.Expression(node), FILENAME, "eval"), frame.f_globals, frame.f_locals)
+                value = eval(compile(_ast.Expression(node), filename, "eval"), frame.f_globals, frame.f_locals)
                 entry["value"] = snap.value(value)
             except Exception as e:  # noqa: BLE001 — se muestra el error previsto
                 entry["error"] = f"{type(e).__name__}: {e}"
@@ -503,7 +546,7 @@ def _set_events(events):
 
 
 def _on_line(code, line):
-    if code.co_filename != FILENAME:
+    if not _is_student(code.co_filename):
         return mon.DISABLE
     st = _state
     frame = sys._getframe(1)
@@ -511,17 +554,18 @@ def _on_line(code, line):
     # CPython emite LINE en cada cambio de línea (p. ej. 2, 3 y otra vez 2).
     # Se omiten si la línea actual o la anterior es de continuación; así un
     # bucle de una sola línea sigue pausando en cada iteración.
-    stmt = st.stmt_of.get(line, line)
+    stmt = _stmt_of(code.co_filename).get(line, line)
     prev = st.last_in_frame.get(id(frame))
     st.last_in_frame[id(frame)] = (stmt, line)
     if prev is not None and prev[0] == stmt and (line != stmt or prev[1] != stmt):
         return None
-    is_bp = line in st.breakpoints
+    key = _bp_key(code.co_filename, line)
+    is_bp = key in st.breakpoints
     cond_error = None
-    if is_bp and line in st.conditions:
+    if is_bp and key in st.conditions:
         # M24: con la condición falsa no se pausa, pero en RUN la línea se
         # sigue escuchando (DISABLE la apagaría para siempre).
-        is_bp, cond_error = _check_condition(line, frame)
+        is_bp, cond_error = _check_condition(key, frame)
         if not is_bp and st.mode == "run":
             return None
     if st.mode == "run" and not is_bp:
@@ -541,7 +585,7 @@ def _on_line(code, line):
 
 
 def _on_return(code, offset, retval):
-    if code.co_filename != FILENAME:
+    if not _is_student(code.co_filename):
         return mon.DISABLE
     st = _state
     frame = sys._getframe(1)
@@ -582,7 +626,7 @@ def _will_be_caught(frame, offset):
     """¿Algún try del alumno en la pila atrapará la excepción?"""
     f, off = frame, offset
     while f is not None:
-        if f.f_code.co_filename == FILENAME and any(a <= off < b for a, b in _real_handlers(f.f_code)):
+        if _is_student(f.f_code.co_filename) and any(a <= off < b for a, b in _real_handlers(f.f_code)):
             return True
         f = f.f_back
         off = f.f_lasti if f is not None else 0
@@ -593,7 +637,7 @@ def _on_raise(code, offset, exc):
     """DEBUG: pausa donde se lanza una excepción que nadie va a atrapar (§4.2:
     Continue corre hasta el próximo breakpoint, excepción o fin), para poder
     ver las variables en ese momento."""
-    if code.co_filename != FILENAME or isinstance(exc, (Detenido, KeyboardInterrupt, StopIteration, GeneratorExit)):
+    if not _is_student(code.co_filename) or isinstance(exc, (Detenido, KeyboardInterrupt, StopIteration, GeneratorExit)):
         return None
     st = _state
     if getattr(st, "last_exc", None) is exc:
@@ -607,7 +651,7 @@ def _on_raise(code, offset, exc):
 
 
 def _on_start(code, offset):
-    if code.co_filename != FILENAME:
+    if not _is_student(code.co_filename):
         return mon.DISABLE
     return None
 
@@ -726,13 +770,24 @@ BLOCKED = {"js", "pyodide", "pyodide_js", "micropip", "_pyodide", "_pyodide_core
 _real_import = builtins.__import__
 
 
+# M22: > 0 mientras corre un import pedido por el alumno (o la terminal).
+_desde_alumno = 0
+
+
 def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
+    global _desde_alumno
     root = name.split(".")[0]
-    if level == 0 and root in BLOCKED:
-        caller = sys._getframe(1)
-        if caller.f_code.co_filename == FILENAME:
-            raise ModuleNotFoundError(f"No se puede importar {root!r} desde el programa: no está disponible en hijitus", name=root)
-    mod = _real_import(name, globals, locals, fromlist, level)
+    caller = sys._getframe(1).f_code.co_filename
+    if level == 0 and root in BLOCKED and _is_student(caller):
+        raise ModuleNotFoundError(f"No se puede importar {root!r} desde el programa: no está disponible en hijitus", name=root)
+    suyo = _desde_alumno > 0 or _is_student(caller) or caller == CONSOLE
+    if suyo:
+        _desde_alumno += 1
+    try:
+        mod = _real_import(name, globals, locals, fromlist, level)
+    finally:
+        if suyo:
+            _desde_alumno -= 1
     if level == 0 and root == "snoop" and not _snoop_listo:
         _configurar_snoop()
     return mod
@@ -770,7 +825,10 @@ def _explicar(e, fuente, nombre):
     """La explicación en español de friendly-traceback (amigable.py), o None."""
     if fuente is None:
         return None
-    return _amigable.explicar(e, {nombre: fuente})
+    # M22: también las líneas de los archivos del proyecto que importó.
+    fuentes = {fn: code for fn, code in _modulos.values()}
+    fuentes[nombre] = fuente
+    return _amigable.explicar(e, fuentes)
 
 
 def _fuente(src, nombre):
@@ -778,23 +836,88 @@ def _fuente(src, nombre):
     linecache.cache[nombre] = (len(src), None, src.splitlines(True), nombre)
 
 
+# ------------------------------------------------------------------ archivos del proyecto (M22)
+
+import importlib.abc as _iabc
+import importlib.util as _iutil
+import keyword as _keyword
+
+
+class _Proyecto(_iabc.MetaPathFinder, _iabc.Loader):
+    """`import util` carga `util.py` del proyecto, compilado con su nombre: el
+    depurador lo sigue y el traceback lo nombra. Va primero en sys.meta_path,
+    como la carpeta del programa en CPython."""
+
+    def find_spec(self, name, path=None, target=None):
+        # Solo para imports del alumno (y lo que importan a su vez): el harness importa
+        # ast, dis, etc. dentro de funciones, y un `ast.py` del proyecto no lo debe tapar.
+        if not _desde_alumno or path is not None or name not in _modulos:
+            return None
+        return _iutil.spec_from_loader(name, self, origin=_modulos[name][0])
+
+    def create_module(self, spec):
+        return None
+
+    def exec_module(self, module):
+        filename, src = _modulos[module.__name__]
+        module.__file__ = filename
+        _cargados.add(module.__name__)
+        _fuente(src, filename)
+        _analizar(src, filename)
+        exec(compile(src, filename, "exec"), module.__dict__)
+
+
+sys.meta_path.insert(0, _Proyecto())
+
+
+def _preparar_proyecto(raw):
+    """Los archivos que el programa puede importar en esta ejecución; los
+    módulos de la anterior se olvidan (cada ejecución los carga de nuevo)."""
+    for name in _cargados:
+        sys.modules.pop(name, None)
+    _cargados.clear()
+    _files.clear()
+    _files[FILENAME] = 0
+    _modulos.clear()
+    try:
+        files = json.loads(raw)
+    except ValueError:
+        files = []
+    if not isinstance(files, list):
+        files = []
+    for i, f in enumerate(files[:_MAX_ARCHIVOS], 1):
+        if not isinstance(f, dict):
+            continue
+        name, code = f.get("name"), f.get("code")
+        if not isinstance(name, str) or not isinstance(code, str) or not name.endswith(".py"):
+            continue
+        mod = name[:-3]
+        if not mod.isidentifier() or _keyword.iskeyword(mod) or mod in BLOCKED:
+            continue
+        # Uno con el nombre de un módulo ya cargado (p. ej. `random.py`) no lo tapa: sys.modules
+        # gana. En CPython sí lo taparía, pero sacarlo de sys.modules rompería al harness.
+        _files[name] = i
+        _modulos[mod] = (name, code)
+
+
 # ------------------------------------------------------------------ ejecución
 
 
 def _error_info(e):
-    """Último frame `<alumno>` del traceback y la subexpresión que falló (§4.8)."""
+    """Último frame del alumno en el traceback y la subexpresión que falló (§4.8).
+    M22: puede estar en otro archivo del proyecto; un error de sintaxis al
+    importarlo apunta a su línea."""
     tb = e.__traceback__
     last = None
     while tb is not None:
-        if tb.tb_frame.f_code.co_filename == FILENAME:
+        if _is_student(tb.tb_frame.f_code.co_filename):
             last = tb
         tb = tb.tb_next
     pos = _position(last.tb_frame.f_code, last.tb_lasti, last.tb_lineno) if last else None
-    lines = [
-        ln
-        for ln in traceback.format_exception(type(e), e, e.__traceback__)
-        if 'File "<alumno>"' in ln or 'File "<consola>"' in ln or not ln.startswith("  File ")
-    ]
+    if isinstance(e, SyntaxError) and e.filename in _files and e.filename != FILENAME and e.lineno:
+        pos = {"line": e.lineno, "endLine": e.end_lineno or e.lineno, "col": None, "endCol": None, "file": e.filename}
+    suyos = ['File "<consola>"'] + [f'File "{fn}"' for fn in _files]
+    lines = [ln for ln in traceback.format_exception(type(e), e, e.__traceback__) if not ln.startswith("  File ") or any(x in ln for x in suyos)]
     return {"type": type(e).__name__, "message": str(e), "pos": pos, "traceback": "".join(lines)}
 
 
@@ -810,10 +933,12 @@ def _teardown():
         pass  # la herramienta no estaba en uso
 
 
-def run(src, mode, breakpoints_json, limits_json, llamada_json="null"):
+def run(src, mode, breakpoints_json, limits_json, llamada_json="null", files_json="[]"):
     """Corre el programa. Un KeyboardInterrupt que llegue tarde (durante la
     limpieza, fuera del código del alumno) también cuenta como detenido."""
     try:
+        if mode != "repl":
+            _preparar_proyecto(files_json)
         return _run(src, mode, breakpoints_json, limits_json, json.loads(llamada_json))
     except KeyboardInterrupt:
         _teardown()
@@ -897,14 +1022,7 @@ def _run(src, mode, breakpoints_json, limits_json, llamada=None):
         except SyntaxError as e:
             return _syntax_error(e, None if mode == "casos" else src)
         _fuente(src, FILENAME)
-        try:
-            import ast
-
-            _state.tree = ast.parse(src)
-            _state.source = src
-            _state.stmt_of = _statement_lines(_state.tree)
-        except SyntaxError:
-            pass
+        _analizar(src, FILENAME)
         # Después, la terminal ve las variables y funciones del programa (no las de un caso).
         if mode == "casos":
             ns = _fresh_ns()

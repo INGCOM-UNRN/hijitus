@@ -62,6 +62,47 @@ async function conditional(page: Page) {
   await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, false));
 }
 
+/**
+ * M22: un breakpoint en otro archivo del proyecto viaja con los demás por el
+ * canal del modo; la pausa muestra ese archivo, y Continuar termina.
+ */
+async function imports(page: Page) {
+  const tab = (n: string) => `#file-tabs [role="tab"]:text-is("${n}")`;
+  const active = () => page.evaluate(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent);
+  const showTab = async (n: string) => {
+    if ((await active()) !== n) await page.click(tab(n));
+    await page.waitForFunction((x) => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === x && (window as any).__hijitus.syncState().texto === 'al-dia', n);
+  };
+  const home = await active();
+  if (!(await page.locator(tab('util.py')).count())) {
+    await page.click('#explorer-new');
+    await page.locator('#ask-dialog[open] #ask-field').waitFor();
+    await page.fill('#ask-field', 'util.py');
+    await page.click('#ask-ok');
+  }
+  await showTab('util.py');
+  await setText(page, 'def doble(x):\n    y = x * 2\n    return y\n');
+  await page.waitForFunction(() => (window as any).__hijitus.syncState().texto === 'al-dia');
+  await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, true));
+  await showTab(home!);
+  await setText(page, 'from util import doble\nprint(doble(4))\n');
+  await page.waitForTimeout(400);
+  await page.click('#console-clear');
+  await page.click('#btn-run');
+  await state(page, 'paused');
+  await page.waitForFunction(
+    () => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'util.py' && document.querySelector('.cm-run-active')?.textContent?.trim() === 'return y',
+    null,
+    { timeout: 15_000 },
+  );
+  await page.keyboard.press('F5');
+  await state(page, 'idle');
+  expect(await page.locator('#console-out').innerText()).toContain('8');
+  await showTab('util.py');
+  await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, false));
+  await showTab(home!);
+}
+
 /** M25: agrega una expresión vigilada en la pausa, espera su valor y la quita. */
 async function watchNow(page: Page, expr: string, shown: string) {
   await page.fill('#watch-input', expr);
@@ -131,6 +172,10 @@ describe('Modo B: XHR síncrono por Service Worker', () => {
     await page.keyboard.press('F5');
     await state(page, 'idle');
     expect(await page.locator('#console-out').innerText()).toBe('2\n');
+  });
+
+  it('breakpoint en otro archivo del proyecto (M22)', async () => {
+    await imports(page);
   });
 
   it('breakpoint con condición (M24)', async () => {
@@ -332,6 +377,10 @@ describe('Modo J: JS Promise Integration (en evaluación)', () => {
     await watchNow(page, 'x + 1', 'x + 1 = 6');
     await page.keyboard.press('F5');
     await state(page, 'idle');
+  });
+
+  it('breakpoint en otro archivo del proyecto con la pila suspendida (M22)', async () => {
+    await imports(page);
   });
 
   it('breakpoint con condición con la pila suspendida (M24)', async () => {

@@ -29,6 +29,8 @@ export interface EjercicioEntrega {
   codigo: string | null;
   /** El código inicial del ejercicio (sin cambios: «sin empezar»). */
   inicial: string;
+  /** M22: los archivos del proyecto que importa (también los que importan esos), con su texto. */
+  importa?: { nombre: string; texto: string }[];
   pistas: number;
   /** El último «Probar casos». */
   probado?: {
@@ -59,6 +61,11 @@ export interface EjercicioJson {
   estado: Estado;
   sha256: string | null;
   pistas: number;
+  /**
+   * M22: los archivos del proyecto que importa, que van en la raíz del zip con
+   * ese nombre y sin cabecera. Solo si importa alguno (el campo es opcional).
+   */
+  importa?: string[];
   /** El último «Probar casos»; `al_dia`: se probó este mismo código. */
   pruebas: {
     bien: number;
@@ -159,6 +166,46 @@ function estadoDe(e: EjercicioEntrega, sha: string | null): Estado {
     : "empezado";
 }
 
+/** Los módulos que importa un código Python, por nombre (sin mirar si existen). */
+export function modulosImportados(codigo: string): string[] {
+  const out = new Set<string>();
+  for (const m of codigo.matchAll(/^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[ \t]+import\b|import[ \t]+([^#\n;]+))/gm)) {
+    if (m[1]) out.add(m[1]);
+    // `import a, b.c as d`: la raíz de cada uno.
+    else for (const parte of m[2]!.split(",")) {
+      const raiz = /^\s*([A-Za-z_]\w*)/.exec(parte)?.[1];
+      if (raiz) out.add(raiz);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * M22: los archivos del proyecto que importa `codigo`, también los que
+ * importan esos, en el orden en que aparecen. `proyecto` va del nombre del
+ * archivo a su texto; `propio` es el del ejercicio, que no se cuenta.
+ */
+export function importados(
+  codigo: string,
+  proyecto: ReadonlyMap<string, string>,
+  propio?: string,
+): { nombre: string; texto: string }[] {
+  const out: { nombre: string; texto: string }[] = [];
+  const vistos = new Set(propio ? [propio] : []);
+  const pendientes = [codigo];
+  while (pendientes.length) {
+    for (const mod of modulosImportados(pendientes.shift()!)) {
+      const nombre = `${mod}.py`;
+      const texto = proyecto.get(nombre);
+      if (texto === undefined || vistos.has(nombre)) continue;
+      vistos.add(nombre);
+      out.push({ nombre, texto });
+      pendientes.push(texto);
+    }
+  }
+  return out;
+}
+
 /** Lo que va en `entrega.json`, y el texto de cada `.py`. */
 export async function armarEntrega(
   d: DatosEntrega,
@@ -168,11 +215,24 @@ export async function armarEntrega(
 }> {
   const archivos: { nombre: string; texto: string }[] = [];
   const ejercicios: EjercicioJson[] = [];
+  // M22: los nombres de los ejercicios mandan: un archivo importado con el mismo nombre no entra.
+  const deEjercicios = new Set(
+    d.ejercicios.flatMap((e) => (e.codigo === null ? [] : [`${slug(e.id)}.py`])),
+  );
+  const importadosEnZip = new Set<string>();
   for (const e of d.ejercicios) {
     const sha = e.codigo === null ? null : await sha256(e.codigo);
     const archivo = e.codigo === null ? null : `${slug(e.id)}.py`;
     if (archivo && sha !== null)
       archivos.push({ nombre: archivo, texto: cabecera(d, e, sha) + e.codigo });
+    const importa = archivo
+      ? (e.importa ?? []).filter((f) => !deEjercicios.has(f.nombre))
+      : [];
+    for (const f of importa)
+      if (!importadosEnZip.has(f.nombre)) {
+        importadosEnZip.add(f.nombre);
+        archivos.push(f);
+      }
     const p = e.probado;
     ejercicios.push({
       id: e.id,
@@ -181,6 +241,7 @@ export async function armarEntrega(
       estado: estadoDe(e, sha),
       sha256: sha,
       pistas: e.pistas,
+      ...(importa.length ? { importa: importa.map((f) => f.nombre) } : {}),
       pruebas: p
         ? {
             bien: p.bien,

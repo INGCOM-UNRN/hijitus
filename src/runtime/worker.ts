@@ -22,9 +22,9 @@ interface Pyodide {
   setInterruptBuffer(buf: Uint8Array): void;
   unpackArchive(buf: ArrayBuffer, format: string): void;
   pyimport(name: string): {
-    run: ((src: string, mode: string, bps: string, limits: string, llamada: string) => string) & {
+    run: ((src: string, mode: string, bps: string, limits: string, llamada: string, files: string) => string) & {
       /** Llamada con stack switching (JSPI): permite `run_sync` adentro. */
-      callPromising(src: string, mode: string, bps: string, limits: string, llamada: string): Promise<string>;
+      callPromising(src: string, mode: string, bps: string, limits: string, llamada: string, files: string): Promise<string>;
     };
   };
 }
@@ -329,7 +329,14 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       withPreloaded = m.inputs !== undefined;
       casos = m.mode === 'casos';
       const harness = py.pyimport('_hijitus');
-      const args = [m.code, m.mode, JSON.stringify(m.breakpoints), JSON.stringify(m.limits), JSON.stringify(m.llamada ?? null)] as const;
+      const args = [
+        m.code,
+        m.mode,
+        JSON.stringify(m.breakpoints),
+        JSON.stringify(m.limits),
+        JSON.stringify(m.llamada ?? null),
+        JSON.stringify(m.files ?? []),
+      ] as const;
       const raw = env === 'J' ? await harness.run.callPromising(...args) : harness.run(...args);
       const result = JSON.parse(raw) as Omit<Extract<FromWorker, { type: 'finished' }>, 'type'>;
       interrupt[0] = 0; // un interrupt que no llegó a usarse no pasa a la próxima ejecución
