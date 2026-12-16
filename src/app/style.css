@@ -2288,3 +2288,514 @@ body.history-view #blocks .hijitus-active-header {
   background: #3a2f00;
   color: #ffe9a8;
 }
+
+/* ------------------------------------------------------------------ panel Apunte (SPEC §5.1) */
+
+.apunte-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--panel);
+  color: var(--fg);
+}
+
+.apunte-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.apunte-select {
+  min-width: 10rem;
+  max-width: 18rem;
+  flex: 1 1 12rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.apunte-search {
+  min-width: 8rem;
+  max-width: 15rem;
+  flex: 1 1 9rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.apunte-nav-btn,
+.apunte-act-btn {
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.apunte-nav-btn:hover:not(:disabled),
+.apunte-act-btn:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+
+.apunte-nav-btn:disabled,
+.apunte-act-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.apunte-nav-btn[aria-pressed='true'] {
+  background: var(--step);
+  color: #ffffff;
+  border-color: var(--step);
+}
+
+:root[data-theme='dark'] .apunte-nav-btn[aria-pressed='true'] {
+  color: #11161d;
+}
+
+.apunte-font-group {
+  display: inline-flex;
+  gap: 0.2rem;
+}
+
+.apunte-search-results {
+  max-height: 14rem;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  padding: 0.35rem 0.6rem;
+}
+
+.apunte-search-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.apunte-search-hit {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.apunte-search-hit:hover {
+  background: var(--button-hover);
+}
+
+.apunte-search-hit span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.apunte-toc {
+  padding: 0.3rem 0.7rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.84rem;
+}
+
+.apunte-toc-det summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.apunte-toc-det ul {
+  margin: 0.4rem 0 0.2rem;
+  padding-left: 1.1rem;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.apunte-toc-det li.apunte-toc-sub {
+  margin-left: 1rem;
+  font-size: 0.82rem;
+}
+
+.apunte-toc-det a {
+  color: var(--step);
+  text-decoration: none;
+}
+
+.apunte-toc-det a:hover {
+  text-decoration: underline;
+}
+
+.apunte-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 1.25rem 2.5rem;
+  line-height: 1.62;
+  max-width: 74ch;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.apunte-body h1,
+.apunte-body h2,
+.apunte-body h3,
+.apunte-body h4 {
+  line-height: 1.28;
+  margin-top: 1.4em;
+  margin-bottom: 0.5em;
+}
+
+.apunte-body h1 {
+  margin-top: 0.2em;
+  font-size: 1.55em;
+}
+
+.apunte-body h2 {
+  font-size: 1.28em;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.2em;
+}
+
+.apunte-body a {
+  color: var(--step);
+}
+
+.apunte-term {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.apunte-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: var(--bg);
+  padding: 0.08em 0.28em;
+  border-radius: 3px;
+}
+
+.apunte-code {
+  margin: 0.85rem 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.apunte-code pre {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  overflow-x: auto;
+  font-size: 0.88em;
+  line-height: 1.45;
+}
+
+.apunte-code pre code {
+  background: none;
+  padding: 0;
+}
+
+.apunte-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.6rem;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.apunte-code-input-hint {
+  margin-left: auto;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.apunte-fig {
+  margin: 1rem 0;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1d2430;
+  text-align: center;
+}
+
+.apunte-fig img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+.apunte-fig figcaption {
+  margin-top: 0.45rem;
+  font-size: 0.85em;
+  color: #424b57;
+}
+
+.apunte-table-wrap {
+  overflow-x: auto;
+  margin: 0.9rem 0;
+}
+
+.apunte-body table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9em;
+}
+
+.apunte-body th,
+.apunte-body td {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.55rem;
+}
+
+.apunte-body th {
+  background: var(--bg);
+  text-align: left;
+}
+
+.apunte-aviso,
+.apunte-desplegable,
+.apunte-solucion {
+  margin: 0.85rem 0;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--step);
+  border-radius: 5px;
+  background: var(--bg);
+  padding: 0.45rem 0.75rem;
+}
+
+.apunte-aviso-warning,
+.apunte-aviso-caution,
+.apunte-aviso-attention {
+  border-left-color: var(--warn);
+}
+
+.apunte-aviso-danger,
+.apunte-aviso-error {
+  border-left-color: var(--error);
+}
+
+.apunte-aviso-tip {
+  border-left-color: var(--go);
+}
+
+.apunte-aviso summary,
+.apunte-desplegable summary,
+.apunte-solucion summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.apunte-aviso-body {
+  margin-top: 0.45rem;
+}
+
+.apunte-ejercicio {
+  margin: 1rem 0;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--go);
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+  background: var(--bg);
+}
+
+.apunte-ej-hdr {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.45rem;
+}
+
+.apunte-ej-estado {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.apunte-ej-empezado {
+  color: var(--go);
+}
+
+.apunte-ej-title {
+  flex: 1 1 auto;
+}
+
+.apunte-sol-locked {
+  margin: 0.5rem 0 1rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: 5px;
+  font-size: 0.88em;
+  color: var(--muted);
+  background: var(--bg);
+}
+
+.apunte-tabs {
+  margin: 0.85rem 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.apunte-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  padding: 0.3rem 0.4rem 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.apunte-tab {
+  padding: 0.3rem 0.65rem;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.apunte-tab[aria-selected='true'] {
+  background: var(--panel);
+  border-color: var(--border);
+  font-weight: 600;
+}
+
+.apunte-tabpanel {
+  padding: 0.65rem 0.8rem;
+  background: var(--panel);
+}
+
+.apunte-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.85rem 0;
+}
+
+.apunte-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.55rem 0.75rem;
+  background: var(--bg);
+}
+
+.apunte-card-title {
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.apunte-defs dt {
+  font-weight: 600;
+  margin-top: 0.6rem;
+}
+
+.apunte-defs dd {
+  margin-left: 1.2rem;
+}
+
+.apunte-error {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.apunte-loading {
+  color: var(--muted);
+}
+
+/* Modo lectura: expande el panel Apunte a toda la ventana sin Fullscreen API (Q2). */
+body.apunte-reading #apunte-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: var(--panel);
+}
+
+body.apunte-reading .apunte-body {
+  max-width: 78ch;
+  padding: 1.25rem 1.75rem 3rem;
+}
+
+/* Visor de bloques de solo lectura */
+.apunte-blocks-dialog {
+  width: min(90vw, 56rem);
+  height: min(80vh, 42rem);
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+}
+
+.apunte-blocks-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.apunte-blocks-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.apunte-blocks-hdr h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.apunte-blocks-host {
+  flex: 1 1 auto;
+  min-height: 16rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  position: relative;
+}
+
+.apunte-diff {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  max-height: 55vh;
+  overflow: auto;
+  font-size: 0.85rem;
+}
+
+.apunte-diff-add {
+  color: var(--go);
+}
+
+.apunte-diff-del {
+  color: var(--error);
+}

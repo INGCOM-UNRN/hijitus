@@ -2,6 +2,8 @@
  * Guías y ejercicios de un banco (M17; §4.1, §4.2) y los enlaces que los abren
  * (`#banco`, `#guia`, `#codigo`, `#consigna-url`).
  */
+import { openApunte } from './apunte_ui.js';
+import type { ApunteBancoRef } from './apunte_types.js';
 import { EditorState } from '@codemirror/state';
 import { dock, view } from './ctx.js';
 import { helpDialog, showDialog } from './dialogs.js';
@@ -78,6 +80,11 @@ export async function applyShareHash() {
   }
   if (!shared) return;
   history.replaceState(null, '', location.pathname + location.search);
+  // Apunte del curso (§5.1): `#apunte=<slug>&seccion=<ancla>`.
+  if (shared.apunte !== undefined) {
+    await openApunte(shared.apunte, shared.seccion);
+    return;
+  }
   // Una guía de un banco (§4.1): `#banco=<raíz del sitio>&guia=<id>`.
   if (shared.banco !== undefined) {
     if (shared.guia !== undefined) await openGuide(shared.banco, shared.guia);
@@ -113,6 +120,33 @@ export async function applyShareHash() {
     if (ok) r.print(`(El programa del enlace se abrió en «${activeFile(workspace).nombre}». Lo que tenías sigue en su pestaña.)\n`, 'note');
   }
   if (md !== undefined) setConsigna(md, { show: true, url: shared.consigna === undefined ? (url ?? '') : '' });
+}
+
+/**
+ * Abre directamente un ejercicio o guía del banco desde un enlace del Apunte,
+ * sin pasar por la página HTML de la ficha.
+ */
+export async function openBankRef(ref: ApunteBancoRef) {
+  if (ref.clase === 'guia') {
+    await openGuide(ref.raiz, ref.id);
+    return;
+  }
+  const mdUrl = ref.ruta ? new URL(ref.ruta, ref.raiz).href : new URL(`consignas/${ref.id}.md`, ref.raiz).href;
+  consignaMessage(`Descargando ejercicio ${ref.id}…`);
+  r.showTab('consigna');
+  try {
+    const md = await fetchConsigna(mdUrl, location.href);
+    const meta = splitFrontMatter(md).meta;
+    const banco = meta.banco || 'enunciados-python';
+    const id = meta.id || ref.id;
+    const raiz = bankRoot(meta.sitio) ?? bankRoot(ref.raiz);
+    const starter = starterFromFicha(md) ?? '';
+    await openExercise(banco, id, md, mdUrl, starter, raiz ? { raiz } : {});
+  } catch (e) {
+    const msg = `No se pudo abrir el ejercicio ${ref.id}: ${(e as Error).message}.`;
+    r.print(`(${msg})\n`, 'err');
+    consignaMessage(msg, 'consigna-error');
+  }
 }
 
 /** Raíz de un sitio de banco si es una dirección permitida (las de las consignas); si no, undefined. */

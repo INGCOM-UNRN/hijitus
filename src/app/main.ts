@@ -33,6 +33,7 @@ import { busy, hasPendingSave, initFiles, openProject, SAMPLE, saveState, schedu
 import { editorPanel, initTabs } from './tabs.js';
 import { external, initRun, markEditorReady, runner, runtimePromise } from './ejecucion.js';
 import { initConsigna } from './consignaui.js';
+import { initApunte, openApunte } from './apunte_ui.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
@@ -46,7 +47,7 @@ const defaultLayout = () =>
     'col',
     [
       split('row', [group(['editor']), group(['bloques'])], [0.4, 0.6]),
-      split('row', [group(['terminal']), group(['guia', 'consigna', 'casos', 'vars', 'lienzo', 'esquema', 'historial'], 'vars')], [0.4, 0.6]),
+      split('row', [group(['terminal']), group(['apunte', 'guia', 'consigna', 'casos', 'vars', 'lienzo', 'esquema', 'historial'], 'vars')], [0.4, 0.6]),
     ],
     [0.72, 0.28],
   );
@@ -57,6 +58,7 @@ const dock = new Dock(
     { id: 'editor', title: 'Código', el: byId('text') },
     { id: 'bloques', title: 'Bloques', el: byId('blocks') },
     { id: 'terminal', title: 'Terminal', el: byId('console') },
+    { id: 'apunte', title: 'Apunte', el: byId('apunte-wrap') },
     { id: 'guia', title: 'Guía', el: byId('guia-wrap'), available: false },
     { id: 'consigna', title: 'Consigna', el: byId('consigna-wrap') },
     { id: 'casos', title: 'Pruebas', el: byId('casos-wrap') },
@@ -156,6 +158,7 @@ initFiles();
 initEntradas();
 initTheme();
 initConsigna();
+initApunte();
 initProbar();
 initGuias();
 initMenus();
@@ -209,6 +212,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     profile: () => JSON.parse(JSON.stringify(ctl.profile)),
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
+    openApunte,
     runtimePromise,
     detectEnv,
   };

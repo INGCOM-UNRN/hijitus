@@ -178,6 +178,22 @@
         </div>
       </section>
       <div id="guia-wrap"><div id="guia" class="guia"></div></div>
+      <section id="apunte-wrap" class="apunte-wrap" aria-label="Apunte">
+        <div class="apunte-bar">
+          <button id="apunte-prev" type="button" class="apunte-nav-btn" aria-label="Capítulo anterior" title="Capítulo anterior" disabled>◀</button>
+          <select id="apunte-select" class="apunte-select" aria-label="Elegir capítulo o apéndice"></select>
+          <button id="apunte-next" type="button" class="apunte-nav-btn" aria-label="Capítulo siguiente" title="Capítulo siguiente" disabled>▶</button>
+          <input id="apunte-search" type="search" class="apunte-search" placeholder="Buscar en el apunte…" aria-label="Buscar en el apunte" autocomplete="off" />
+          <span class="apunte-font-group" role="group" aria-label="Tamaño de letra">
+            <button id="apunte-font-dec" type="button" class="apunte-nav-btn" title="Achicar letra" aria-label="Achicar letra">A−</button>
+            <button id="apunte-font-inc" type="button" class="apunte-nav-btn" title="Agrandar letra" aria-label="Agrandar letra">A+</button>
+          </span>
+          <button id="apunte-read-mode" type="button" class="apunte-nav-btn" aria-pressed="false" title="Expandir el apunte a toda la ventana">Modo lectura</button>
+        </div>
+        <div id="apunte-search-results" class="apunte-search-results" hidden></div>
+        <nav id="apunte-toc" class="apunte-toc" aria-label="Secciones de esta página" hidden></nav>
+        <article id="apunte-body" class="apunte-body"></article>
+      </section>
       <div id="consigna-wrap">
         <div id="consigna-source" class="consigna-source" hidden>
           <span>De <a id="consigna-link" target="_blank" rel="noopener noreferrer"></a></span>
@@ -238,6 +254,14 @@
           <button id="ask-ok" type="submit" value="ok">Aceptar</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="apunte-blocks-dialog" class="apunte-blocks-dialog" aria-labelledby="apunte-blocks-title">
+      <div class="apunte-blocks-hdr">
+        <h2 id="apunte-blocks-title">Bloques (solo lectura)</h2>
+        <form method="dialog"><button type="submit">Cerrar</button></form>
+      </div>
+      <p id="apunte-blocks-msg" class="apunte-blocks-msg" role="status"></p>
+      <div id="apunte-blocks-host" class="apunte-blocks-host"></div>
     </dialog>
     <footer>
       <span id="status" role="status" aria-live="polite">Cargando el parser…</span>

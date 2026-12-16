@@ -1,0 +1,563 @@
+/**
+ * Panel «Apunte» en el dock de hijitus (SPEC §5.1).
+ *
+ * Navegación por capítulos y secciones, búsqueda, glosario, modo lectura,
+ * ejecución efímera, paso a paso, vista en bloques de solo lectura, memoria,
+ * proyecto «Apunte» con nombres estables y ejercicios con soluciones
+ * progresivas (desbloqueadas al tener código guardado `◐`).
+ */
+import { EditorState } from '@codemirror/state';
+import { showBlocksReadOnly } from './apunte_blocks.js';
+import { renderApuntePagina, type ApunteExerciseState } from './apunte_render.js';
+import {
+  apunteBaseUrl,
+  apunteFileName,
+  apunteItemKey,
+  checkApunteVersion,
+  searchApunte,
+  type ApunteBancoRef,
+  type ApunteIndice,
+  type ApuntePagina,
+} from './apunte_types.js';
+import { setConsigna } from './consignaui.js';
+import { dock, status, view } from './ctx.js';
+import { diffLines } from './diff.js';
+import { runApunteSnippet } from './ejecucion.js';
+import { editorExtensions } from './editor.js';
+import {
+  activate,
+  canSwitch,
+  createFile,
+  fileMeta,
+  fileStates,
+  fileText,
+  openWorkspace,
+  scheduleSave,
+  storage,
+  workspace,
+} from './files.js';
+import { openBankRef } from './guias.js';
+import {
+  APUNTE_PROJECT_ID,
+  apunteWorkspace,
+  findExercise,
+  newKey,
+  type FileEntry,
+  type Workspace,
+} from './project.js';
+
+const POS_KEY = 'hijitus-apunte-pos';
+const FONT_KEY = 'hijitus-apunte-font';
+const MIN_FONT = 85;
+const MAX_FONT = 140;
+
+const baseUrl = () => apunteBaseUrl(new URL(__HIJITUS_APUNTE__, location.href).href);
+
+let indiceCache: ApunteIndice | null = null;
+const paginasCache = new Map<string, ApuntePagina>();
+let currentSlug = '';
+let readingMode = false;
+let initialized = false;
+/** Claves `slug/ejId` que ya tienen código distinto al inicial (`◐`). */
+const startedExercises = new Set<string>();
+
+function el<T extends HTMLElement = HTMLElement>(id: string): T | null {
+  return document.getElementById(id) as T | null;
+}
+
+function setReadingMode(on: boolean) {
+  readingMode = on;
+  document.body.classList.toggle('apunte-reading', on);
+  const btn = el<HTMLButtonElement>('apunte-read-mode');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(on));
+    btn.textContent = on ? 'Salir de lectura' : 'Modo lectura';
+    btn.title = on ? 'Volver al espacio de trabajo (Escape)' : 'Expandir el apunte a toda la ventana';
+  }
+}
+
+function applyFontScale(pct: number) {
+  const clamped = Math.max(MIN_FONT, Math.min(MAX_FONT, pct));
+  const body = el('apunte-body');
+  if (body) body.style.fontSize = `${clamped}%`;
+  try {
+    localStorage.setItem(FONT_KEY, String(clamped));
+  } catch {
+    // localStorage no disponible
+  }
+}
+
+function loadFontScale(): number {
+  try {
+    const raw = Number(localStorage.getItem(FONT_KEY));
+    if (Number.isFinite(raw) && raw >= MIN_FONT && raw <= MAX_FONT) return raw;
+  } catch {
+    // ignorar
+  }
+  return 100;
+}
+
+function savePosition(slug: string, ancla = '', scrollTop = 0) {
+  try {
+    localStorage.setItem(POS_KEY, JSON.stringify({ slug, ancla, scrollTop }));
+  } catch {
+    // ignorar
+  }
+}
+
+function loadPosition(): { slug: string; ancla?: string; scrollTop?: number } | null {
+  try {
+    const raw = localStorage.getItem(POS_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as { slug?: unknown; ancla?: unknown; scrollTop?: unknown };
+    if (typeof p.slug !== 'string' || !p.slug) return null;
+    return {
+      slug: p.slug,
+      ...(typeof p.ancla === 'string' ? { ancla: p.ancla } : {}),
+      ...(typeof p.scrollTop === 'number' ? { scrollTop: p.scrollTop } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchJson<T>(relPath: string): Promise<T> {
+  const url = new URL(relPath, baseUrl()).href;
+  const res = await fetch(url, { credentials: 'omit' });
+  if (!res.ok) throw new Error(`HTTP ${res.status} al cargar ${relPath}`);
+  return (await res.json()) as T;
+}
+
+async function ensureIndice(): Promise<ApunteIndice> {
+  if (indiceCache) return indiceCache;
+  const data = await fetchJson<ApunteIndice>('indice.json');
+  const err = checkApunteVersion(data?.version);
+  if (err) throw new Error(err);
+  indiceCache = data;
+  populateSelect(data);
+  return data;
+}
+
+function populateSelect(indice: ApunteIndice) {
+  const sel = el<HTMLSelectElement>('apunte-select');
+  if (!sel) return;
+  sel.replaceChildren();
+  const grupos = new Map<string, HTMLOptGroupElement>();
+  for (const p of indice.paginas) {
+    let og = grupos.get(p.grupo);
+    if (!og) {
+      og = document.createElement('optgroup');
+      og.label = p.grupo;
+      grupos.set(p.grupo, og);
+      sel.append(og);
+    }
+    const opt = document.createElement('option');
+    opt.value = p.slug;
+    opt.textContent = p.titulo;
+    og.append(opt);
+  }
+}
+
+function updateNavButtons(indice: ApunteIndice, slug: string) {
+  const idx = indice.paginas.findIndex((p) => p.slug === slug);
+  const prev = el<HTMLButtonElement>('apunte-prev');
+  const next = el<HTMLButtonElement>('apunte-next');
+  if (prev) {
+    prev.disabled = idx <= 0;
+    prev.title = idx > 0 ? `Anterior: ${indice.paginas[idx - 1]!.titulo}` : 'Primer capítulo';
+  }
+  if (next) {
+    next.disabled = idx < 0 || idx >= indice.paginas.length - 1;
+    next.title = idx >= 0 && idx < indice.paginas.length - 1 ? `Siguiente: ${indice.paginas[idx + 1]!.titulo}` : 'Último capítulo';
+  }
+  const sel = el<HTMLSelectElement>('apunte-select');
+  if (sel && sel.value !== slug) sel.value = slug;
+}
+
+function renderToc(pagina: ApuntePagina) {
+  const nav = el('apunte-toc');
+  if (!nav) return;
+  nav.replaceChildren();
+  if (pagina.secciones.length === 0) {
+    nav.hidden = true;
+    return;
+  }
+  nav.hidden = false;
+  const det = document.createElement('details');
+  det.className = 'apunte-toc-det';
+  const sum = document.createElement('summary');
+  sum.textContent = `Secciones (${pagina.secciones.length})`;
+  det.append(sum);
+  const ul = document.createElement('ul');
+  for (const s of pagina.secciones) {
+    const li = document.createElement('li');
+    if (s.profundidad >= 3) li.className = 'apunte-toc-sub';
+    const a = document.createElement('a');
+    a.href = `#apunte=${encodeURIComponent(pagina.slug)}&seccion=${encodeURIComponent(s.id)}`;
+    a.textContent = s.titulo;
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      scrollToAncla(s.id);
+      det.open = false;
+    });
+    li.append(a);
+    ul.append(li);
+  }
+  det.append(ul);
+  nav.append(det);
+}
+
+function scrollToAncla(ancla: string) {
+  if (!ancla) return;
+  const body = el('apunte-body');
+  if (!body) return;
+  const target = body.querySelector<HTMLElement>(`[data-ancla="${CSS.escape(ancla)}"]`);
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (target.tabIndex >= -1) target.focus({ preventScroll: true });
+    savePosition(currentSlug, ancla, body.scrollTop);
+  }
+}
+
+async function getApunteWorkspace(): Promise<Workspace | null> {
+  if (workspace.id === APUNTE_PROJECT_ID) return workspace;
+  const all = (await storage?.listWorkspaces().catch(() => [])) ?? [];
+  return all.find((w) => w.id === APUNTE_PROJECT_ID) ?? null;
+}
+
+/** Recalcula qué ejercicios del Apunte tienen código guardado distinto al inicial (`◐`). */
+export async function refreshApunteProgress() {
+  startedExercises.clear();
+  const ws = await getApunteWorkspace();
+  if (ws) {
+    for (const f of ws.archivos) {
+      if (f.ejercicio?.banco !== 'apunte') continue;
+      let text = '';
+      if (workspace.id === APUNTE_PROJECT_ID) {
+        text = await fileText(f);
+      } else {
+        text = (await storage?.loadText(f.clave).catch(() => null)) ?? '';
+      }
+      if (text.trim() !== '' && text.trim() !== f.ejercicio.inicial.trim()) {
+        startedExercises.add(f.ejercicio.id);
+      }
+    }
+  }
+  syncExerciseDom();
+}
+
+function syncExerciseDom() {
+  const body = el('apunte-body');
+  if (!body || !currentSlug) return;
+  for (const badge of body.querySelectorAll<HTMLElement>('[data-ej-badge]')) {
+    const ejId = badge.dataset.ejBadge!;
+    const started = startedExercises.has(apunteItemKey(currentSlug, ejId));
+    badge.textContent = started ? '◐' : '○';
+    badge.className = `apunte-ej-estado apunte-ej-${started ? 'empezado' : 'nuevo'}`;
+    badge.title = started ? 'Con código guardado' : 'Sin empezar';
+    badge.setAttribute('aria-label', badge.title);
+  }
+  for (const wrap of body.querySelectorAll<HTMLElement>('[data-sol-ejercicio]')) {
+    const ejId = wrap.dataset.solEjercicio!;
+    const started = startedExercises.has(apunteItemKey(currentSlug, ejId));
+    const locked = wrap.querySelector<HTMLElement>('.apunte-sol-locked');
+    const det = wrap.querySelector<HTMLDetailsElement>('.apunte-solucion');
+    if (locked) locked.hidden = started;
+    if (det) det.hidden = !started;
+  }
+}
+
+function getExerciseState(slug: string, ejId: string): ApunteExerciseState {
+  return startedExercises.has(apunteItemKey(slug, ejId)) ? 'empezado' : 'nuevo';
+}
+
+async function openInApunteProject(
+  slug: string,
+  id: string,
+  initialCode: string,
+  opts: { consigna?: string; isExercise?: boolean } = {},
+) {
+  if (!canSwitch()) return;
+  setReadingMode(false);
+  const itemKey = apunteItemKey(slug, id);
+  const fname = apunteFileName(slug, id);
+  const meta = { external: false, consigna: opts.consigna ?? '', consignaUrl: '' };
+  const target = await getApunteWorkspace();
+
+  if (!target) {
+    const file: FileEntry = {
+      nombre: fname,
+      clave: newKey(),
+      ejercicio: { banco: 'apunte', id: itemKey, inicial: initialCode, pistas: 0 },
+    };
+    fileStates.set(file.clave, EditorState.create({ doc: initialCode, extensions: editorExtensions() }));
+    fileMeta.set(file.clave, meta);
+    await openWorkspace(apunteWorkspace(file));
+    scheduleSave();
+    dock.show('editor');
+    if (opts.consigna) setConsigna(opts.consigna, { show: true, url: '' });
+    view.focus();
+    status([{ text: `Abierto en «${file.nombre}» del proyecto «Apunte».` }]);
+    return;
+  }
+
+  if (target.id !== workspace.id) await openWorkspace(target);
+  if (workspace.id !== APUNTE_PROJECT_ID) return;
+
+  const existing = findExercise(workspace, 'apunte', itemKey);
+  if (existing) {
+    await activate(existing.clave);
+    dock.show('editor');
+    if (opts.consigna) setConsigna(opts.consigna, { show: true, url: '' });
+    view.focus();
+    status([{ text: `Se abrió tu versión de «${existing.nombre}» en el proyecto «Apunte».` }]);
+    return;
+  }
+
+  const ok = await createFile(fname, initialCode, meta, {
+    banco: 'apunte',
+    id: itemKey,
+    inicial: initialCode,
+    pistas: 0,
+  });
+  if (ok) {
+    dock.show('editor');
+    if (opts.consigna) setConsigna(opts.consigna, { show: true, url: '' });
+    view.focus();
+    status([{ text: `Abierto en «${fname}» del proyecto «Apunte».` }]);
+  }
+}
+
+async function compareWithMySolution(slug: string, ejId: string, solCode: string) {
+  const itemKey = apunteItemKey(slug, ejId);
+  const ws = await getApunteWorkspace();
+  const entry = ws ? findExercise(ws, 'apunte', itemKey) : undefined;
+  let myCode = '';
+  if (entry) {
+    if (workspace.id === APUNTE_PROJECT_ID) myCode = await fileText(entry);
+    else myCode = (await storage?.loadText(entry.clave).catch(() => null)) ?? '';
+  }
+
+  const dlg = document.getElementById('help-dialog') as HTMLDialogElement | null;
+  const title = document.getElementById('help-title');
+  const body = document.getElementById('help-body');
+  if (!dlg || !title || !body) return;
+
+  title.textContent = `Comparar solución (${ejId})`;
+  body.replaceChildren();
+
+  const legend = document.createElement('p');
+  legend.className = 'apunte-diff-legend';
+  legend.textContent = 'Líneas en rojo (−): tu código actual · Líneas en verde (+): solución del apunte.';
+  body.append(legend);
+
+  const pre = document.createElement('pre');
+  pre.className = 'apunte-diff';
+  for (const line of diffLines(myCode, solCode)) {
+    const row = document.createElement('div');
+    row.className = `apunte-diff-line apunte-diff-${line.kind}`;
+    const prefix = line.kind === 'add' ? '+ ' : line.kind === 'del' ? '− ' : '  ';
+    row.textContent = `${prefix}${line.text}`;
+    pre.append(row);
+  }
+  body.append(pre);
+  if (!dlg.open) dlg.showModal();
+}
+
+function showStatusMessage(text: string, isError = false, retry?: () => void) {
+  const body = el('apunte-body');
+  if (!body) return;
+  body.replaceChildren();
+  const p = document.createElement('p');
+  p.className = isError ? 'apunte-error' : 'apunte-loading';
+  p.textContent = text;
+  body.append(p);
+  if (retry) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'apunte-act-btn';
+    btn.textContent = 'Reintentar';
+    btn.addEventListener('click', retry);
+    body.append(btn);
+  }
+}
+
+async function loadPage(slug: string, ancla = '', restoreScroll?: number) {
+  showStatusMessage('Cargando apunte…');
+  try {
+    const indice = await ensureIndice();
+    const meta = indice.paginas.find((p) => p.slug === slug) ?? indice.paginas[0];
+    if (!meta) {
+      showStatusMessage('El índice del apunte no contiene páginas.', true);
+      return;
+    }
+    let pagina = paginasCache.get(meta.slug);
+    if (!pagina) {
+      pagina = await fetchJson<ApuntePagina>(meta.archivo);
+      const err = checkApunteVersion(pagina?.version);
+      if (err) throw new Error(err);
+      paginasCache.set(meta.slug, pagina);
+    }
+
+    currentSlug = meta.slug;
+    await refreshApunteProgress();
+    updateNavButtons(indice, meta.slug);
+    renderToc(pagina);
+
+    const body = el('apunte-body');
+    if (!body) return;
+    body.replaceChildren(
+      renderApuntePagina(pagina, indice, baseUrl(), document, {
+        onNavigate: (p, a) => void loadPage(p, a),
+        onOpenBank: (ref: ApunteBancoRef) => {
+          setReadingMode(false);
+          void openBankRef(ref);
+        },
+        onRunCode: (code, entrada, opts) => {
+          setReadingMode(false);
+          void runApunteSnippet(code, opts.mode, {
+            ...(entrada ? { inputs: entrada } : {}),
+            ...(opts.memory ? { memory: true } : {}),
+            ...(opts.label ? { label: opts.label } : {}),
+          });
+        },
+        onToEditor: (s, id, code) => void openInApunteProject(s, id, code),
+        onViewBlocks: (code) => showBlocksReadOnly(code),
+        onSolveExercise: (s, ejId, enunciado) => {
+          const starter = `# Ejercicio ${ejId}\n`;
+          const md = `# Ejercicio ${ejId}\n\n${enunciado}`;
+          void openInApunteProject(s, ejId, starter, { consigna: md, isExercise: true });
+        },
+        onCompareSolution: (s, ejId, solCode) => void compareWithMySolution(s, ejId, solCode),
+        getExerciseState,
+      }),
+    );
+
+    if (ancla) {
+      scrollToAncla(ancla);
+    } else if (restoreScroll !== undefined) {
+      body.scrollTop = restoreScroll;
+    } else {
+      body.scrollTop = 0;
+    }
+    savePosition(meta.slug, ancla, body.scrollTop);
+  } catch (e) {
+    showStatusMessage(`No se pudo cargar el apunte: ${(e as Error).message}`, true, () => {
+      indiceCache = null;
+      void loadPage(slug, ancla);
+    });
+  }
+}
+
+/** Abre el panel Apunte en la página y sección indicadas (o la última leída). */
+export async function openApunte(slug?: string, seccion?: string) {
+  dock.show('apunte');
+  if (slug) {
+    await loadPage(slug, seccion ?? '');
+    return;
+  }
+  if (!currentSlug) {
+    const pos = loadPosition();
+    await loadPage(pos?.slug ?? '', pos?.ancla ?? '', pos?.scrollTop);
+  } else {
+    await refreshApunteProgress();
+  }
+}
+
+/** Inicializa los controles del panel Apunte. */
+export function initApunte() {
+  if (initialized) return;
+  initialized = true;
+
+  applyFontScale(loadFontScale());
+
+  const sel = el<HTMLSelectElement>('apunte-select');
+  sel?.addEventListener('change', () => {
+    if (sel.value) void loadPage(sel.value);
+  });
+
+  el<HTMLButtonElement>('apunte-prev')?.addEventListener('click', () => {
+    if (!indiceCache) return;
+    const idx = indiceCache.paginas.findIndex((p) => p.slug === currentSlug);
+    if (idx > 0) void loadPage(indiceCache.paginas[idx - 1]!.slug);
+  });
+
+  el<HTMLButtonElement>('apunte-next')?.addEventListener('click', () => {
+    if (!indiceCache) return;
+    const idx = indiceCache.paginas.findIndex((p) => p.slug === currentSlug);
+    if (idx >= 0 && idx < indiceCache.paginas.length - 1) void loadPage(indiceCache.paginas[idx + 1]!.slug);
+  });
+
+  el<HTMLButtonElement>('apunte-font-dec')?.addEventListener('click', () => applyFontScale(loadFontScale() - 10));
+  el<HTMLButtonElement>('apunte-font-inc')?.addEventListener('click', () => applyFontScale(loadFontScale() + 10));
+
+  el<HTMLButtonElement>('apunte-read-mode')?.addEventListener('click', () => setReadingMode(!readingMode));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && readingMode) {
+      e.preventDefault();
+      setReadingMode(false);
+    }
+  });
+
+  const searchInput = el<HTMLInputElement>('apunte-search');
+  const searchResults = el('apunte-search-results');
+  searchInput?.addEventListener('input', () => {
+    if (!searchResults) return;
+    const q = searchInput.value.trim();
+    if (!q || !indiceCache) {
+      searchResults.hidden = true;
+      searchResults.replaceChildren();
+      return;
+    }
+    const hits = searchApunte(indiceCache.busqueda, q);
+    searchResults.replaceChildren();
+    if (hits.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'apunte-search-empty';
+      empty.textContent = 'Sin resultados.';
+      searchResults.append(empty);
+    } else {
+      const ul = document.createElement('ul');
+      for (const h of hits) {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'apunte-search-hit';
+        const tit = document.createElement('strong');
+        tit.textContent = h.titulo;
+        const snip = document.createElement('span');
+        snip.textContent = h.texto.slice(0, 110);
+        btn.append(tit, snip);
+        btn.addEventListener('click', () => {
+          searchResults.hidden = true;
+          searchInput.value = '';
+          void loadPage(h.pagina, h.ancla);
+        });
+        li.append(btn);
+        ul.append(li);
+      }
+      searchResults.append(ul);
+    }
+    searchResults.hidden = false;
+  });
+
+  const body = el('apunte-body');
+  let scrollTimer: ReturnType<typeof setTimeout> | null = null;
+  body?.addEventListener('scroll', () => {
+    if (!currentSlug) return;
+    if (scrollTimer) clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => savePosition(currentSlug, '', body.scrollTop), 300);
+  });
+
+  // Cargar automáticamente al hacer clic en la pestaña del panel Apunte por primera vez.
+  document.addEventListener('click', (e) => {
+    const tab = (e.target as HTMLElement | null)?.closest?.('#tab-apunte');
+    if (tab && !currentSlug) void openApunte();
+  });
+
+  // Refrescar progreso (○ → ◐) cuando el estudiante escribe código en el proyecto «Apunte».
+  window.addEventListener('hijitus:saved', () => {
+    if (workspace.id === APUNTE_PROJECT_ID) void refreshApunteProgress();
+  });
+}
