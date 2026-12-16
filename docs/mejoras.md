@@ -532,7 +532,7 @@ falta).
   - se maneja con teclado y pasa axe.
 - **Estado:** pendiente
 
-#### M32 · Ayuda en cada bloque de la paleta
+#### M32 · Ayuda en cada bloque de la paleta ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 3 · **Depende de:** —
 - **Qué:** tooltip con la sintaxis Python y un ejemplo corto (§0: sintaxis, no lenguaje natural).
@@ -562,7 +562,7 @@ falta).
   - se respeta `prefers-reduced-motion`.
 - **Estado:** pendiente
 
-#### M35 · Historial de versiones con diferencias
+#### M35 · Historial de versiones con diferencias ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** un panel que lista las versiones guardadas (`versions`, hasta 50), muestra la diferencia con
@@ -571,14 +571,14 @@ falta).
 - **Hecho cuando:** restaurar es una transacción de CodeMirror (se puede deshacer). Lo prueba una e2e.
 - **Estado:** hecha
 
-#### M36 · Exportar los bloques como imagen
+#### M36 · Exportar los bloques como imagen ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 5 · **Depende de:** —
 - **Qué:** Archivo › Exportar bloques como SVG o PNG.
 - **Hecho cuando:** la imagen incluye todas las pilas con el tema actual. Lo prueba una e2e.
 - **Estado:** hecha
 
-#### M37 · El caso mínimo que falla
+#### M37 · El caso mínimo que falla ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 3 · **Depende de:** —
 - **Qué:** en Pruebas, destacar el primer caso fallido con la diferencia de salida marcada desde el
@@ -681,7 +681,7 @@ falta).
 - **Hecho cuando:** una e2e con `reducedMotion: 'reduce'` verifica que no hay transiciones.
 - **Estado:** pendiente
 
-#### M46 · Aviso antes de cerrar
+#### M46 · Aviso antes de cerrar ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** `beforeunload` si hay una ejecución en curso o un guardado pendiente (`saveNow`).
@@ -1044,7 +1044,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 
 ### Calidad de vida: ejecución y consola
 
-#### M71 · Enviar la selección a la terminal
+#### M71 · Enviar la selección a la terminal ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Shift+Enter en el editor manda la selección (o la sentencia del cursor) a la terminal `>>>`,
@@ -1056,7 +1056,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - lo prueba una e2e.
 - **Estado:** hecha
 
-#### M72 · Historial de la terminal persistente y Ctrl+R
+#### M72 · Historial de la terminal persistente y Ctrl+R ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** ↑/↓ ya recorren las líneas anteriores de la sesión. Este historial pasa a guardarse por
@@ -1068,7 +1068,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - lo prueba una e2e.
 - **Estado:** hecha
 
-#### M73 · Separador entre ejecuciones
+#### M73 · Separador entre ejecuciones ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cada ejecución empieza con una línea tenue («Ejecución 3 · 14:02») y una preferencia permite
@@ -1080,7 +1080,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - lo prueba una e2e.
 - **Estado:** hecha
 
-#### M74 · Copiar o descargar la salida
+#### M74 · Copiar o descargar la salida ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** botones en la terminal para copiar la salida de la última ejecución y descargar toda la
@@ -1090,7 +1090,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   mensajes de la interfaz (e2e con el portapapeles).
 - **Estado:** hecha
 
-#### M75 · Errores clicables
+#### M75 · Errores clicables ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en el traceback y en el mensaje amigable, «línea 12» es un enlace que lleva a la línea y
@@ -1125,7 +1125,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - El plan decía `main.ts`: quedó en `run.ts`, `project.ts` y `entradasui.ts`.
   - Unitarias en `test/project.test.ts`; e2e en `debugui.e2e`, que lee el zip con `zipfile`.
 
-#### M77 · «Esperando entrada» bien visible
+#### M77 · «Esperando entrada» bien visible ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** mientras el programa espera un `input()`, la pestaña de la terminal y la barra de estado lo
@@ -1176,7 +1176,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - 100.000 líneas: antes 11,3 s, ahora 0,6 s. El cuadro más largo es de 33–55 ms con CPU ×4. Es una fila nueva en `tools/bench.mjs`.
   - Hay una e2e en `debugui.e2e`.
 
-#### M80 · Tiempo de ejecución
+#### M80 · Tiempo de ejecución ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** al terminar, la barra de estado dice «Terminó en 0,8 s», sin contar el tiempo esperando
@@ -1429,7 +1429,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - el tamaño es una preferencia más del diálogo de M99 (`prefs.ts`), y se exporta con las demás.
 - **Estado:** pendiente
 
-#### M99 · Preferencias en un diálogo
+#### M99 · Preferencias en un diálogo ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M98
 - **Qué:** un diálogo reúne lo que hoy está repartido (tema, entrada precargada, límite de tiempo,
