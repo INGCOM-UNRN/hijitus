@@ -262,6 +262,7 @@ export function defineBlocks() {
   define('py_aug_assign', {
     kind: 'stmt',
     colour: HUE.vars,
+    tooltip: 'Asignación compuesta: x += 1, total *= 2',
     build(b) {
       b.appendValueInput('TARGET');
       b.appendValueInput('VALUE').appendField(dd(['+=', '-=', '*=', '/=', '//=', '%=', '**=']), 'OP');
@@ -272,6 +273,7 @@ export function defineBlocks() {
     kind: 'stmt',
     colour: HUE.control,
     init: { elifs: 0, else: false },
+    tooltip: 'Condicional: if cond: … elif cond2: … else: …',
     build(b) {
       const k = 1 + (b.st.elifs ?? 0);
       for (let i = 0; i < k; i++) {
@@ -352,6 +354,7 @@ export function defineBlocks() {
   define('py_while', {
     kind: 'stmt',
     colour: HUE.control,
+    tooltip: 'Bucle: while cond: repite mientras sea True (while n > 0:)',
     build(b) {
       b.appendValueInput('COND').appendField('while');
       b.appendDummyInput().appendField(':');
@@ -363,6 +366,7 @@ export function defineBlocks() {
     kind: 'stmt',
     colour: HUE.control,
     init: { n: 1 },
+    tooltip: 'Bucle: for x in iterable: recorre elementos (for i in range(5):)',
     build(b) {
       const head = b.appendValueInput('ITER').appendField('for');
       const n = b.st.n ?? 1;
@@ -378,6 +382,7 @@ export function defineBlocks() {
     kind: 'stmt',
     colour: HUE.fn,
     init: { n: 0, doc: false, defaults: 0 },
+    tooltip: 'Función: def nombre(p0, p1=0): …',
     build(b) {
       const n = b.st.n ?? 0;
       // Los últimos `defaults` parámetros tienen valor por defecto (v2): `p=valor`.
@@ -413,6 +418,7 @@ export function defineBlocks() {
     kind: 'stmt',
     colour: HUE.fn,
     init: { value: true },
+    tooltip: 'return valor: devuelve el resultado de una función',
     build(b) {
       if (b.st.value) b.appendValueInput('VALUE').appendField('return');
       else b.appendDummyInput().appendField('return');
@@ -420,19 +426,26 @@ export function defineBlocks() {
     menu: (b) => [toggle(b, 'value', '＋ valor', '− valor')],
   });
 
+  const controlTips = {
+    break: 'break: sale del bucle actual',
+    continue: 'continue: salta a la siguiente iteración del bucle',
+    pass: 'pass: sentencia vacía (no hace nada)',
+  } as const;
   for (const k of ['break', 'continue', 'pass'] as const) {
-    define(`py_${k}`, { kind: 'stmt', colour: HUE.control, build: (b) => void b.appendDummyInput().appendField(k) });
+    define(`py_${k}`, { kind: 'stmt', colour: HUE.control, tooltip: controlTips[k], build: (b) => void b.appendDummyInput().appendField(k) });
   }
 
   define('py_import', {
     kind: 'stmt',
     colour: HUE.io,
+    tooltip: 'import modulo: carga un módulo (import math)',
     build: (b) => void b.appendDummyInput().appendField('import').appendField(dd(['math', 'random', 'lienzo', 'turtle']), 'MODULE'),
   });
 
   define('py_comment', {
     kind: 'stmt',
     colour: HUE.comment,
+    tooltip: '# comentario: nota que Python ignora al ejecutar',
     build: (b) => void b.appendDummyInput().appendField(txt('# comentario'), 'TEXT'),
   });
 
@@ -447,21 +460,29 @@ export function defineBlocks() {
   define('py_number', {
     kind: 'expr',
     colour: HUE.math,
+    tooltip: 'Número entero o decimal (0, 42, 3.14)',
     build: (b) =>
       void b.appendDummyInput().appendField(
         txt('0'),
         'RAW',
       ),
   });
-  define('py_string', { kind: 'expr', colour: HUE.text, build: (b) => void b.appendDummyInput().appendField(txt('""'), 'RAW') });
+  define('py_string', {
+    kind: 'expr',
+    colour: HUE.text,
+    tooltip: 'Cadena de texto ("hola", \'abc\')',
+    build: (b) => void b.appendDummyInput().appendField(txt('""'), 'RAW'),
+  });
   define('py_const', {
     kind: 'expr',
     colour: HUE.logic,
+    tooltip: 'Constante lógica o nula: True, False, None',
     build: (b) => void b.appendDummyInput().appendField(dd(['True', 'False', 'None']), 'VALUE'),
   });
   define('py_name', {
     kind: 'expr',
     colour: HUE.vars,
+    tooltip: 'Variable o nombre en su ámbito (x, total)',
     build: (b) => void b.appendDummyInput().appendField(new NameField('x') as unknown as Blockly.FieldDropdown, 'NAME'),
     menu: (b) => [
       {
@@ -475,6 +496,7 @@ export function defineBlocks() {
   define('py_binop', {
     kind: 'expr',
     colour: HUE.math,
+    tooltip: 'Operación aritmética: a + b, a // b, a ** b',
     build(b) {
       b.appendValueInput('A');
       b.appendValueInput('B').appendField(dd(['+', '-', '*', '/', '//', '%', '**']), 'OP');
@@ -483,6 +505,7 @@ export function defineBlocks() {
   define('py_unary', {
     kind: 'expr',
     colour: HUE.math,
+    tooltip: 'Signo unario: -x, +x',
     build: (b) => void b.appendValueInput('X').appendField(dd(['-', '+']), 'OP'),
   });
   define('py_listcomp', {
@@ -513,12 +536,18 @@ export function defineBlocks() {
     },
   });
 
-  define('py_not', { kind: 'expr', colour: HUE.logic, build: (b) => void b.appendValueInput('X').appendField('not') });
+  define('py_not', {
+    kind: 'expr',
+    colour: HUE.logic,
+    tooltip: 'not x: negación lógica (True si x es falso)',
+    build: (b) => void b.appendValueInput('X').appendField('not'),
+  });
 
   define('py_boolop', {
     kind: 'expr',
     colour: HUE.logic,
     init: { n: 2 },
+    tooltip: 'Operación lógica: a and b, a or b',
     build(b) {
       const n = b.st.n ?? 2;
       b.appendValueInput('V0');
@@ -542,6 +571,7 @@ export function defineBlocks() {
     kind: 'expr',
     colour: HUE.logic,
     init: { n: 1 },
+    tooltip: 'Comparación: a == b, a < b, x in xs',
     build(b) {
       b.appendValueInput('L');
       const n = b.st.n ?? 1;
@@ -555,6 +585,7 @@ export function defineBlocks() {
     kind: 'expr',
     colour: HUE.io,
     init: { n: 1, kw: [] },
+    tooltip: 'Llamada a función: f(a, b) o print(x, end=" ")',
     build(b) {
       const head = b.appendDummyInput('HEAD').appendField(txt('print'), 'CALLEE').appendField('(');
       void head;
@@ -586,6 +617,7 @@ export function defineBlocks() {
     kind: 'expr',
     colour: HUE.data,
     init: { n: 1 },
+    tooltip: 'Llamada a método: obj.metodo(a) (xs.append(1))',
     build(b) {
       b.appendValueInput('OBJ');
       b.appendDummyInput('M').appendField('.').appendField(new FieldMethod('append') as unknown as Blockly.Field, 'METHOD').appendField('(');
@@ -598,6 +630,7 @@ export function defineBlocks() {
   define('py_attribute', {
     kind: 'expr',
     colour: HUE.math,
+    tooltip: 'Atributo de módulo: modulo.nombre (math.pi)',
     build: (b) =>
       void b.appendDummyInput().appendField(dd(['math', 'random', 'lienzo', 'turtle']), 'MODULE').appendField('.').appendField(txt('pi'), 'ATTR'),
   });
@@ -605,6 +638,7 @@ export function defineBlocks() {
   define('py_subscript', {
     kind: 'expr',
     colour: HUE.data,
+    tooltip: 'Acceso por índice o clave: xs[i], d["k"]',
     build(b) {
       b.appendValueInput('VALUE');
       b.appendValueInput('INDEX').appendField('[');
@@ -614,6 +648,7 @@ export function defineBlocks() {
   define('py_slice', {
     kind: 'expr',
     colour: HUE.data,
+    tooltip: 'Rebanada: xs[inicio:fin] (xs[1:4])',
     build(b) {
       b.appendValueInput('VALUE');
       b.appendValueInput('LO').appendField('[');
@@ -622,14 +657,15 @@ export function defineBlocks() {
     },
   });
 
-  for (const [type, open, close] of [
-    ['py_list', '[', ']'],
-    ['py_tuple', '', ''],
+  for (const [type, open, close, tip] of [
+    ['py_list', '[', ']', 'Lista mutable: [a, b, c]'],
+    ['py_tuple', '', '', 'Tupla inmutable: a, b'],
   ] as const) {
     define(type, {
       kind: 'expr',
       colour: HUE.data,
       init: { n: 2 },
+      tooltip: tip,
       build(b) {
         if (open) b.appendDummyInput('OPEN').appendField(open);
         valueList(b, 'I', b.st.n ?? 0);
@@ -643,6 +679,7 @@ export function defineBlocks() {
     kind: 'expr',
     colour: HUE.data,
     init: { n: 1 },
+    tooltip: 'Diccionario clave-valor: {"a": 1, "b": 2}',
     build(b) {
       b.appendDummyInput('OPEN').appendField('{');
       for (let i = 0; i < (b.st.n ?? 0); i++) {

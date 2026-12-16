@@ -492,7 +492,7 @@ falta).
 - **Dónde:** `src/blocks/defs.ts`.
 - **Hecho cuando:** todos los bloques `py_*` tienen tooltip, y una prueba unitaria falla si un bloque
   nuevo no lo tiene.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M33 · Autocompletado por ámbito
 

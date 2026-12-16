@@ -1,4 +1,6 @@
+import * as Blockly from 'blockly/core';
 import { describe, expect, it } from 'vitest';
+import { defineBlocks } from '../src/blocks/defs.js';
 import { normalize, paletteKey, pushRecent, searchPalette, type PaletteEntry } from '../src/app/paleta.js';
 
 const entry = (type: string, own: string, words = '', tip = ''): PaletteEntry => ({
@@ -40,5 +42,20 @@ describe('paleta', () => {
     for (let i = 0; i < 10; i++) list = pushRecent(list, { type: `t${i}` });
     expect(list).toHaveLength(8);
     expect(list[0]!.type).toBe('t9');
+  });
+
+  it('todos los bloques py_* tienen tooltip (M32)', () => {
+    defineBlocks();
+    const ws = new Blockly.Workspace();
+    const pyTypes = Object.keys(Blockly.Blocks).filter((t) => t.startsWith('py_'));
+    expect(pyTypes.length).toBeGreaterThan(20);
+    const faltantes: string[] = [];
+    for (const type of pyTypes) {
+      const b = ws.newBlock(type);
+      const tip = b.getTooltip().trim();
+      if (!tip) faltantes.push(type);
+    }
+    ws.dispose();
+    expect(faltantes).toEqual([]);
   });
 });
