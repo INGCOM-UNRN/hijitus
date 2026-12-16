@@ -397,6 +397,43 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('#blocks .hijitus-breakpoint').count()).toBe(0);
   });
 
+  it('F9 pone y quita el breakpoint desde el texto y desde el lienzo, y se ve en las dos vistas (M82)', async () => {
+    await setText('a = 1\nb = a + 1\nprint(b)\n');
+    await page.waitForTimeout(400);
+    // Texto: la línea del cursor.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.focus();
+      v.dispatch({ selection: { anchor: v.state.doc.line(2).from + 3 } });
+    });
+    await page.keyboard.press('F9');
+    await page.waitForTimeout(50);
+    expect(await page.evaluate(() => (window as any).__hijitus.breakpoints())).toEqual([2]);
+    expect(await page.locator('#blocks .hijitus-breakpoint').count()).toBe(1);
+    await page.keyboard.press('F9');
+    await page.waitForTimeout(50);
+    expect(await page.evaluate(() => (window as any).__hijitus.breakpoints())).toEqual([]);
+    expect(await page.locator('#blocks .hijitus-breakpoint').count()).toBe(0);
+
+    // Lienzo: una expresión dentro de print(b) pone el de su sentencia.
+    await page.evaluate(() => {
+      const { ws, Blockly } = (window as any).__hijitus;
+      const stmt = ws.getTopBlocks(true).flatMap((t: any) => t.getDescendants(true)).find((x: any) => x.type === 'py_expr');
+      Blockly.getFocusManager().focusNode(stmt.getChildren(true)[0]);
+    });
+    await page.keyboard.press('F9');
+    await page.waitForTimeout(50);
+    expect(await page.evaluate(() => (window as any).__hijitus.breakpoints())).toEqual([3]);
+    expect(await page.locator('.cm-breakpoint >> visible=true').count()).toBe(1);
+    expect(await page.locator('#blocks .hijitus-breakpoint').count()).toBe(1);
+    await page.click('#btn-run');
+    await paused();
+    expect(await activeText()).toEqual(['print(b)']);
+    await page.click('#btn-run');
+    await idle();
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, false));
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

@@ -1136,14 +1136,20 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - Pruebas: la e2e está en `debugui.e2e`, y el contraste en los dos temas en `a11y.e2e`.
   - La vista de memoria todavía no marca los cambios.
 
-#### M82 · F9 en las dos vistas
+#### M82 · F9 en las dos vistas ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** F9 pone o quita el breakpoint de la línea del cursor en el texto, o del bloque seleccionado
   en el lienzo. Se suma a la lista de atajos.
 - **Dónde:** `main.ts`, `debugui.ts` (`setBreakpoint`).
 - **Hecho cuando:** el breakpoint puesto desde una vista se ve en la otra y detiene la ejecución (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `toggleBreakpointHere` en `canvas.ts`. Con el foco en el lienzo actúa sobre el bloque
+    seleccionado; si es una expresión, sobre su sentencia. Con el foco en el texto, sobre la línea
+    del cursor.
+  - Se llama desde el atajo global de `ejecucion.ts` y desde Ejecutar › Poner o quitar breakpoint;
+    el menú usa la línea del cursor.
+  - Está en la lista de atajos. La e2e está en `debugui.e2e`.
 
 #### M83 · Valor al pasar el mouse por el texto
 

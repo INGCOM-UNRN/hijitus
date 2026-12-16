@@ -17,6 +17,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['F10', 'Paso'],
       ['F11', 'Entrar en la función'],
       ['Shift+F11', 'Salir de la función'],
+      ['F9', 'Poner o quitar el breakpoint de la línea del cursor, o del bloque seleccionado'],
     ],
   },
   {

@@ -6,7 +6,7 @@ import { ctl, dock, status, view, ws } from './ctx.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd } from '../runtime/protocol.js';
-import { showSelected } from './canvas.js';
+import { showSelected, toggleBreakpointHere } from './canvas.js';
 import { scheduleSave } from './files.js';
 import { renderTabs } from './tabs.js';
 
@@ -190,6 +190,10 @@ export function initRun() {
     'keydown',
     (e) => {
       const k = e.key;
+      if (k === 'F9' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (toggleBreakpointHere()) e.preventDefault();
+        return;
+      }
       if (k !== 'F5' && k !== 'F10' && k !== 'F11') return;
       e.preventDefault();
       if (k === 'F5') e.shiftKey ? r.stop() : continueOrRun();

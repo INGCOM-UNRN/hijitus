@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **depurador**: F9 pone o quita el breakpoint de la línea del cursor en el texto, o del bloque seleccionado en el lienzo; también en Ejecutar › Poner o quitar breakpoint
 - **depurador**: en cada paso, el inspector marca las variables nuevas («nueva») y las que cambiaron («cambió», con el valor anterior en el tooltip), también cuando una lista cambia a través de otra variable
 - **ui**: Ver › Preferencias… (Ctrl+,) reúne el tema (que ahora puede seguir al del sistema), la entrada precargada, la vista de memoria y el límite de tiempo, y suma la sangría de los archivos nuevos y si la terminal se limpia al ejecutar; las preferencias se pueden exportar a un archivo e importar
 - **ui**: aviso antes de cerrar o recargar la pestaña si hay una ejecución en curso o un guardado pendiente

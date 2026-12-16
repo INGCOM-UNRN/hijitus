@@ -179,6 +179,27 @@ function blockLine(b: Blockly.Block): number | null {
   return view.state.doc.lineAt(Math.min(s.range.from, view.state.doc.length)).number;
 }
 
+/**
+ * F9 (M82): pone o quita el breakpoint de la línea del cursor del texto, o de
+ * la sentencia del bloque con el foco en el lienzo (de una expresión, la de
+ * su sentencia). Con el foco en otro lado no hace nada, salvo con `orText`
+ * (desde el menú, que se lleva el foco): entonces, la línea del cursor.
+ */
+export function toggleBreakpointHere(orText = false): boolean {
+  let line: number | null = null;
+  if (byId('blocks').contains(document.activeElement)) {
+    const id = focusedBlockId() ?? Blockly.getSelected()?.id ?? null;
+    let b = id ? ws.getBlockById(id) : null;
+    while (b && !ctl.parsed.has(b.id)) b = b.getParent();
+    line = b ? blockLine(b) : null;
+  } else if (view.hasFocus || orText) {
+    line = view.state.doc.lineAt(view.state.selection.main.head).number;
+  }
+  if (line === null) return false;
+  setBreakpoint(view, line, !breakpointLines(view.state).includes(line));
+  return true;
+}
+
 /** Un breakpoint se ve en ambas vistas: en el margen del texto y como contorno del bloque. */
 /** Bloques marcados con breakpoint: así solo se toca el DOM de los que cambian. */
 let bpMarked = new Set<Blockly.BlockSvg>();

@@ -12,7 +12,7 @@ import { buildMenubar, type Menu } from './menubar.js';
 import { activeFile, neighbor, openFiles } from './project.js';
 import { theme, themeButton } from './theme.js';
 import { draftCommand } from './editor.js';
-import { expandAll, focusCurrentFunction, toggleTextBlocks } from './canvas.js';
+import { expandAll, focusCurrentFunction, toggleBreakpointHere, toggleTextBlocks } from './canvas.js';
 import {
   activate,
   busy,
@@ -175,6 +175,7 @@ export function initMenus() {
         { label: 'Salir', shortcut: 'Shift+F11', ...viaButton(buttons.out) },
         'sep',
         { label: 'Terminar', shortcut: 'Shift+F5', ...viaButton(buttons.stop) },
+        { label: 'Poner o quitar breakpoint', shortcut: 'F9', action: () => void toggleBreakpointHere(true) },
         'sep',
         { label: 'Ejecutar sin aislar (el archivo es mío)', action: () => void setExternal(false), enabled: () => external && !busy() },
       ],
