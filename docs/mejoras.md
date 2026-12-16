@@ -1159,7 +1159,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - Hay e2e en `runtime.e2e` (doble pregunta, fin durante la pregunta, Probar casos) y en
     `debugui.e2e` (la consola).
 
-#### M79 · Consola para salidas largas
+#### M79 · Consola para salidas largas ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** el desplazamiento automático se pausa si el alumno sube, con un botón «Ir al final»; la
@@ -1169,7 +1169,12 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - imprimir 100.000 líneas no traba la página (medido en el benchmark de §6.1);
   - subir durante la salida no salta al final;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - La salida del Worker se escribe una vez por cuadro.
+  - La consola son bloques de 500 líneas: los cerrados llevan `content-visibility: auto`, que es la virtualización.
+  - Subir pausa el seguimiento, con «Ir al final» en la barra de la terminal.
+  - 100.000 líneas: antes 11,3 s, ahora 0,6 s. El cuadro más largo es de 33–55 ms con CPU ×4. Es una fila nueva en `tools/bench.mjs`.
+  - Hay una e2e en `debugui.e2e`.
 
 #### M80 · Tiempo de ejecución
 

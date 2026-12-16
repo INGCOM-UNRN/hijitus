@@ -217,6 +217,40 @@ async function main() {
       return performance.now() - t0;
     });
     record('Stop', 'Clic → listo para ejecutar de nuevo', '< 1,5 s', stopMs, stopMs < 1500);
+
+    // ---------------- consola larga (M79): no es de §6.1, pero se mide igual
+    await page.evaluate(() => {
+      const v = window.__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'for i in range(100000):\n    print("línea", i)\n' } });
+    });
+    await page.waitForTimeout(1000);
+    const consola = await page.evaluate(async () => {
+      const r = window.__hijitus.runner();
+      let worst = 0;
+      let last = performance.now();
+      let on = true;
+      const tick = () => {
+        const t = performance.now();
+        worst = Math.max(worst, t - last);
+        last = t;
+        if (on) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      const t0 = performance.now();
+      document.getElementById('btn-run').click();
+      await new Promise((res) => setTimeout(res, 50));
+      while (r.current !== 'idle') await new Promise((res) => setTimeout(res, 20));
+      on = false;
+      return { worst, total: performance.now() - t0 };
+    });
+    record(
+      'Consola: 100.000 líneas (M79)',
+      'Cuadro más largo mientras imprime',
+      '< 100 ms',
+      consola.worst,
+      consola.worst < 100,
+      `todo en ${(consola.total / 1000).toFixed(2).replace('.', ',')} s`,
+    );
   } finally {
     await browser.close();
     server.kill();

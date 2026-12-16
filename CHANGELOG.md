@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **terminal**: las salidas largas ya no traban la página (100.000 líneas en menos de un segundo); al subir durante la salida la terminal deja de saltar al final, y «Ir al final» la retoma
 - **ejecución**: «Repetir con la misma entrada» (Ctrl+Shift+F5) vuelve a ejecutar respondiendo solos los `input()` como la última vez; y entradas guardadas con nombre por archivo para la entrada precargada, que viajan en el zip del proyecto
 - **depurador**: en una pausa, las variables de la sentencia actual muestran su valor en globos sobre sus bloques
 - **depurador**: breakpoints con condición (botón derecho en el margen o en el bloque), que pausan solo cuando la condición es verdadera; y «Ejecutar hasta el cursor» (Ctrl+F10)

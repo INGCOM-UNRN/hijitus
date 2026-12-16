@@ -48,6 +48,40 @@ type FinishedEvent = Extract<Parameters<Parameters<Runtime['on']>[0]>[0], { type
 
 /** Líneas que conserva la consola (§4.9). */
 const MAX_LINES = 10_000;
+
+/** M79: líneas por bloque de la consola. */
+const CHUNK_LINES = 500;
+/** Alto de una línea de la consola (13 px × 1,4 en `style.css`), para estimar el de un bloque. */
+const LINE_PX = 18.2;
+
+/** Índice del `n`-ésimo salto de línea de `s` (desde 1), o -1 si tiene menos. */
+function nthNewline(s: string, n: number): number {
+  let i = -1;
+  for (let k = 0; k < n; k++) {
+    i = s.indexOf('\n', i + 1);
+    if (i < 0) return -1;
+  }
+  return i;
+}
+
+/** Cantidad de saltos de línea de `s`. */
+function countLines(s: string): number {
+  let n = 0;
+  for (let i = s.indexOf('\n'); i >= 0; i = s.indexOf('\n', i + 1)) n++;
+  return n;
+}
+
+/** Las últimas `n` líneas de `s` (contando el final sin salto como parte de la última). */
+function lastLines(s: string, n: number): string {
+  if (n <= 0) return '';
+  let i = s.length;
+  if (s.endsWith('\n')) i--;
+  for (let k = 0; k < n; k++) {
+    i = s.lastIndexOf('\n', i - 1);
+    if (i < 0) return s;
+  }
+  return s.slice(i + 1);
+}
 const REPL_HIST_PREFIX = 'hijitus-repl:';
 const MAX_REPL_HIST = 200;
 
@@ -289,6 +323,13 @@ export class Runner {
   constructor(private readonly d: RunnerDeps) {
     this.preload = document.getElementById('preload') as HTMLTextAreaElement;
     this.out = document.getElementById('console-out')!;
+    // M79: subir deja de seguir la salida; volver al final (o «Ir al final») la retoma.
+    this.toEnd = document.getElementById('console-end') as HTMLButtonElement;
+    this.toEnd.addEventListener('click', () => this.scrollToEnd(true));
+    this.out.addEventListener('scroll', () => {
+      this.follow = this.out.scrollHeight - this.out.scrollTop - this.out.clientHeight < 24;
+      this.updateFollow();
+    });
     this.vars = document.getElementById('vars-body')!;
     this.watchList = document.getElementById('watch-list')!;
     this.watchMsg = document.getElementById('watch-msg')!;
@@ -332,6 +373,7 @@ export class Runner {
     });
     document.getElementById('console-save')!.addEventListener('click', () => {
       const a = document.createElement('a');
+      this.flushConsole();
       const blob = new Blob([this.out.textContent ?? ''], { type: 'text/plain;charset=utf-8' });
       a.href = URL.createObjectURL(blob);
       a.download = 'consola.txt';
@@ -743,6 +785,7 @@ export class Runner {
     this.runCount++;
     this.lastRunOutput = '';
     if (prefs().limpiarConsola) this.clearConsole();
+    this.flushConsole();
     if (this.out.childNodes.length) this.printRunSeparator(mode);
     this.setReplBuffer([]);
     this.vars.replaceChildren();
@@ -915,10 +958,12 @@ export class Runner {
   // ------------------------------------------------------------------ eventos
 
   private onEvent(e: Parameters<Parameters<Runtime['on']>[0]>[0]) {
+    // M79: lo que no es salida no espera al cuadro siguiente: la salida de antes va primero.
+    if (e.type !== 'stdout' && e.type !== 'stderr' && e.type !== 'traza' && e.type !== 'draw') this.flushConsole();
     switch (e.type) {
       case 'stdout':
         if (!this.replActive && !this.casoWait) this.lastRunOutput += e.text;
-        this.print(e.text);
+        this.queueOutput(e.text);
         break;
       case 'draw':
         this.draw(e.ops);
@@ -928,10 +973,10 @@ export class Runner {
         break;
       case 'stderr':
         if (!this.replActive && !this.casoWait) this.lastRunOutput += e.text;
-        this.print(e.text, 'err');
+        this.queueOutput(e.text, 'err');
         break;
       case 'traza':
-        this.print(e.text, 'traza');
+        this.queueOutput(e.text, 'traza');
         break;
       case 'input_request':
         if (this.replay?.length) {
@@ -1235,7 +1280,7 @@ export class Runner {
     cut.addEventListener('click', () => this.stop());
     el.append(msg, keep, ' · ', cut);
     this.appendConsoleNode(el, '\n');
-    this.out.scrollTop = this.out.scrollHeight;
+    this.scrollToEnd(true);
     this.d.showPanel('terminal');
     this.d.warn?.(`El programa lleva ${seconds} s corriendo: ¿seguís esperando?`);
     this.ask = { el, tick: setInterval(say, 500) };
@@ -1264,8 +1309,9 @@ export class Runner {
     sep.setAttribute('role', 'separator');
     sep.setAttribute('aria-label', label);
     sep.textContent = label;
-    this.out.appendChild(sep);
-    this.out.scrollTop = this.out.scrollHeight;
+    this.appendConsoleNode(sep, '');
+    // Una ejecución nueva vuelve a seguir la salida.
+    this.scrollToEnd(true);
   }
 
   private showError(err: ErrorInfo) {
@@ -1288,40 +1334,184 @@ export class Runner {
   // ------------------------------------------------------------------ consola
 
   clearConsole() {
+    this.pendingOut = [];
+    this.pendingLines = 0;
     this.out.replaceChildren();
+    this.chunk = null;
+    this.chunkLines = 0;
     this.lines = 0;
     this.dropped = false;
+    this.follow = true;
+    this.updateFollow();
   }
 
-  /** Agrega texto a la consola. Nunca se interpreta como HTML (§5). */
+  /** Agrega texto a la consola, enseguida (los avisos de la interfaz). Nunca se interpreta como HTML (§5). */
   print(text: string, cls?: string) {
-    const span = document.createElement('span');
-    if (cls) span.className = cls;
-    span.textContent = text;
-    this.out.appendChild(span);
-    this.appendConsoleTrim(text);
+    this.queueOutput(text, cls);
+    this.flushConsole();
+  }
+
+  /**
+   * M79: la salida del programa no toca el DOM enseguida: se junta y se escribe
+   * una vez por cuadro (o antes, con cualquier otro evento o aviso), así una
+   * salida larga no traba la página.
+   */
+  private queueOutput(text: string, cls?: string) {
+    if (!text) return;
+    const last = this.pendingOut.at(-1);
+    if (last && last.cls === cls) last.text += text;
+    else this.pendingOut.push({ text, ...(cls ? { cls } : {}) });
+    this.pendingLines += countLines(text);
+    // Lo que no va a entrar en la ventana se descarta antes de llegar al DOM.
+    if (this.pendingLines > 2 * MAX_LINES) this.dropPending();
+    this.scheduleFlush();
+  }
+
+  private pendingOut: { text: string; cls?: string }[] = [];
+  private pendingLines = 0;
+  private flushFrame = 0;
+  private flushTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * M79: la consola está hecha de bloques de hasta `CHUNK_LINES` líneas, que
+   * cortan siempre después de un salto de línea. Con `content-visibility:
+   * auto`, el navegador no arma ni pinta los que no se ven: es la
+   * virtualización, sin reescribir el desplazamiento. `chunk` es el abierto.
+   */
+  private chunk: HTMLElement | null = null;
+  private chunkLines = 0;
+
+  private scheduleFlush() {
+    if (this.flushFrame) return;
+    // El cuadro siguiente; con la pestaña oculta no hay cuadros, y el temporizador la reemplaza.
+    this.flushFrame = requestAnimationFrame(() => this.flushConsole());
+    this.flushTimer = setTimeout(() => this.flushConsole(), 250);
+  }
+
+  /** Deja en lo pendiente solo las últimas `MAX_LINES` líneas; lo que había en la consola se va. */
+  private dropPending() {
+    let keep = MAX_LINES;
+    const out: { text: string; cls?: string }[] = [];
+    for (let i = this.pendingOut.length - 1; i >= 0 && keep > 0; i--) {
+      const p = this.pendingOut[i]!;
+      const n = countLines(p.text);
+      if (n <= keep) {
+        out.unshift(p);
+        keep -= n;
+      } else {
+        out.unshift({ ...p, text: lastLines(p.text, keep) });
+        keep = 0;
+      }
+    }
+    this.pendingOut = out;
+    this.pendingLines = MAX_LINES - keep;
+    this.out.replaceChildren();
+    this.chunk = null;
+    this.chunkLines = 0;
+    this.lines = 0;
+    this.noteDropped();
+  }
+
+  /** El bloque abierto, o uno nuevo. */
+  private openChunk(): HTMLElement {
+    if (!this.chunk) {
+      this.chunk = document.createElement('div');
+      this.chunk.className = 'console-chunk';
+      this.chunkLines = 0;
+      this.out.append(this.chunk);
+    }
+    return this.chunk;
+  }
+
+  /** Cierra el bloque abierto si se llenó y lo último termina en un salto de línea. */
+  private maybeCloseChunk(endsWithNewline: boolean) {
+    if (!this.chunk || this.chunkLines < CHUNK_LINES || !endsWithNewline) return;
+    this.chunk.dataset.lines = String(this.chunkLines);
+    // El lugar que ocupa mientras el navegador no lo arma, estimado por las líneas (medirlo
+    // forzaría un layout por bloque). Con `auto`, una vez dibujado vale su altura real.
+    this.chunk.style.containIntrinsicSize = `auto ${Math.ceil(this.chunkLines * LINE_PX)}px`;
+    this.chunk.classList.add('closed');
+    this.chunk = null;
+  }
+
+  /** Escribe en el DOM lo pendiente, partido en bloques, con un recorte y un desplazamiento por vez. */
+  flushConsole() {
+    cancelAnimationFrame(this.flushFrame);
+    clearTimeout(this.flushTimer);
+    this.flushFrame = 0;
+    if (!this.pendingOut.length) return;
+    const items = this.pendingOut;
+    this.pendingOut = [];
+    this.pendingLines = 0;
+    for (const p of items) {
+      let text = p.text;
+      while (text) {
+        // Hasta llenar el bloque abierto, cortando después de un salto de línea.
+        // Si está lleno pero sin terminar en un salto, sigue hasta el próximo.
+        const cut = nthNewline(text, Math.max(1, CHUNK_LINES - this.chunkLines));
+        const piece = cut < 0 ? text : text.slice(0, cut + 1);
+        text = cut < 0 ? '' : text.slice(cut + 1);
+        const span = document.createElement('span');
+        if (p.cls) span.className = p.cls;
+        span.textContent = piece;
+        this.openChunk().append(span);
+        const n = countLines(piece);
+        this.chunkLines += n;
+        this.lines += n;
+        this.maybeCloseChunk(piece.endsWith('\n'));
+      }
+    }
+    this.trimConsole();
   }
 
   private appendConsoleNode(node: HTMLElement, text: string) {
-    this.out.appendChild(node);
-    this.appendConsoleTrim(text);
+    this.flushConsole();
+    this.openChunk().append(node);
+    const n = countLines(text);
+    this.chunkLines += n;
+    this.lines += n;
+    this.maybeCloseChunk(text.endsWith('\n'));
+    this.trimConsole();
   }
 
-  private appendConsoleTrim(text: string) {
-    this.lines += (text.match(/\n/g) ?? []).length;
-    while (this.lines > MAX_LINES && this.out.firstChild) {
-      const first = this.out.firstChild as HTMLElement;
-      this.lines -= (first.textContent?.match(/\n/g) ?? []).length;
+  private noteDropped() {
+    if (this.dropped && this.out.querySelector(':scope > .dropped')) return;
+    this.dropped = true;
+    const note = document.createElement('span');
+    note.className = 'note dropped';
+    note.textContent = `(Se descartaron líneas viejas: la consola guarda las últimas ${MAX_LINES}.)\n`;
+    this.out.prepend(note);
+  }
+
+  /** Quita los bloques viejos mientras sobren líneas (la ventana queda entre `MAX_LINES` y un bloque más). */
+  private trimConsole() {
+    for (;;) {
+      let first = this.out.firstElementChild as HTMLElement | null;
+      if (first?.classList.contains('dropped')) first = first.nextElementSibling as HTMLElement | null;
+      if (!first || first === this.chunk || !first.classList.contains('closed')) break;
+      const n = Number(first.dataset.lines ?? 0);
+      if (this.lines - n < MAX_LINES) break;
       first.remove();
-      if (!this.dropped) {
-        this.dropped = true;
-        const note = document.createElement('span');
-        note.className = 'note';
-        note.textContent = `(Se descartaron líneas viejas: la consola guarda las últimas ${MAX_LINES}.)\n`;
-        this.out.prepend(note);
-      }
+      this.lines -= n;
+      this.noteDropped();
     }
-    this.out.scrollTop = this.out.scrollHeight;
+    this.scrollToEnd();
+  }
+
+  // ------------------------------------------------------------------ seguir el final (M79)
+
+  /** ¿La consola sigue la salida? Deja de hacerlo si el alumno sube, hasta que vuelve al final. */
+  private follow = true;
+  private readonly toEnd: HTMLButtonElement;
+
+  /** Al final, si la consola sigue la salida (o si `force`: una ejecución nueva). */
+  private scrollToEnd(force = false) {
+    if (force) this.follow = true;
+    if (this.follow) this.out.scrollTop = this.out.scrollHeight;
+    this.updateFollow();
+  }
+
+  private updateFollow() {
+    this.toEnd.hidden = this.follow;
   }
 
   // ------------------------------------------------------------------ inspector (§4.7)

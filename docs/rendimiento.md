@@ -20,6 +20,7 @@ Cada métrica sigue la definición "desde → hasta" de la tabla de §6.1:
 Antes eran 15 y 20 muestras: con 15, el p95 era la muestra más lenta, y una sola pausa de recolección de basura decidía el resultado. Con 40, el p95 es la 38.ª. `--profile` muestra todas las muestras y el desglose de las tres peores.
 - **Paso del depurador:** desde el comando hasta que el resaltado cambió en el texto y en los bloques, en Modo A. Se toma el p95 de 20 pasos.
 - **Stop:** desde el pedido hasta que se puede ejecutar de nuevo, sobre un bucle infinito.
+- **Consola: 100.000 líneas (M79):** no es de §6.1. Es el cuadro más largo de la página mientras un programa imprime 100.000 líneas; el objetivo es < 100 ms.
 
 ### Límites de la emulación
 

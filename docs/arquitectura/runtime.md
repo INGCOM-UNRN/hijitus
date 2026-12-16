@@ -43,6 +43,12 @@ Pyodide en un Worker (SPEC §3–§5): modos, harness, depurador, consola, sandb
   - En `_on_line`, `_check_condition` evalúa la condición. Si es falsa, no se pausa; en RUN se devuelve `None` y no `DISABLE`, para seguir mirando la línea. Si la condición da error, se pausa con `paused.conditionError`, y la consola lo muestra.
   - «Ejecutar hasta el cursor» (Ctrl+F10) es un breakpoint de un solo uso (`Runner.tempLine`) en la sentencia del cursor o del bloque con el foco. Viaja con los breakpoints hasta la próxima pausa, sea cual sea. Sin ejecución, depura con `start.continueFirst`: el harness empieza con Continuar.
   - Mientras el Worker atiende un `WATCH` o un `CONDITIONS`, lo siguiente espera en `pendingRefresh` o en `queuedCmd`: en el Modo A, un comando escrito antes de que el Worker vuelva a esperar se perdería.
+- **Consola para salidas largas (M79):**
+  - La salida del Worker (`stdout`, `stderr`, `traza`) no toca el DOM enseguida. `queueOutput` la junta y `flushConsole` la escribe una vez por cuadro, o antes si llega cualquier otro evento. Los avisos de la interfaz (`print`) se escriben enseguida.
+  - Si lo pendiente pasa de `2 × MAX_LINES`, se descarta antes de llegar al DOM.
+  - La consola son bloques `.console-chunk` de 500 líneas (cortan después de un salto). Los cerrados llevan `content-visibility: auto` y un `contain-intrinsic-size` estimado por las líneas: esa es la virtualización. Medir cada bloque forzaba un layout por bloque. El recorte quita bloques enteros.
+  - Subir deja de seguir la salida y muestra «Ir al final» (`#console-end`). Volver al final, el botón o una ejecución nueva la retoman.
+  - 100.000 líneas: antes 11,3 s, con cuadros de 177 ms; ahora 0,6 s, y con CPU ×4 el cuadro más largo es de 33–55 ms. El benchmark lo mide en la fila «Consola: 100.000 líneas».
 - **Repetir con la misma entrada y entradas guardadas (M76):**
   - El Runner anota lo que se escribe en cada `input()` (`runInputs`) o la entrada precargada de la ejecución (`runPreloaded`). Al terminar, eso queda en `lastInputs`.
   - «Repetir con la misma entrada» (`#console-repeat`, Ctrl+Shift+F5, Ejecutar) vuelve a ejecutar. Si la entrada fue escrita, responde cada `input_request` desde `replay` con `answerInput`, que la muestra igual que si se escribiera, y así la salida es la misma. Si fue precargada, precarga la misma, aunque la caja haya cambiado. Si el programa pide más que antes, se escribe a mano.

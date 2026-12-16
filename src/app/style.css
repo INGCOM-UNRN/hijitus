@@ -264,6 +264,13 @@ main {
   font: 13px/1.4 ui-monospace, monospace;
   white-space: pre-wrap;
 }
+/* M79: los bloques cerrados que no se ven no se arman ni se pintan. */
+#console-out .console-chunk.closed {
+  content-visibility: auto;
+}
+#console-end {
+  font-weight: 600;
+}
 #console-out .err {
   color: #ff8a80;
 }

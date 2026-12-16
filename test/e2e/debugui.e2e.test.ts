@@ -837,6 +837,46 @@ describe('ejecución desde la interfaz', () => {
     await page.click('#preload-toggle');
   });
 
+  it('una salida larga: subir no salta al final, «Ir al final» lo retoma y la consola guarda las últimas líneas (M79)', async () => {
+    await setText('import time\nfor i in range(40):\n    print("\\n".join(str(i * 1000 + k) for k in range(1000)))\n    time.sleep(0.05)\n');
+    await page.waitForTimeout(400);
+    await page.click('#console-clear');
+    const dist = () => page.evaluate(() => {
+      const o = document.getElementById('console-out')!;
+      return o.scrollHeight - o.scrollTop - o.clientHeight;
+    });
+    await page.click('#btn-run');
+    await page.waitForFunction(() => {
+      const o = document.getElementById('console-out')!;
+      return o.scrollHeight > 10 * o.clientHeight;
+    }, null, { timeout: 60_000 });
+    expect(await dist()).toBeLessThan(5);
+    expect(await page.locator('#console-end').isHidden()).toBe(true);
+    // Subir con la rueda mientras sale: deja de seguir la salida.
+    const box = (await page.locator('#console-out').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -3000);
+    await page.locator('#console-end').waitFor({ state: 'visible' });
+    const top = await page.evaluate(() => document.getElementById('console-out')!.scrollTop);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => document.getElementById('console-out')!.scrollTop)).toBeLessThanOrEqual(top);
+    expect(await dist()).toBeGreaterThan(1000);
+    await idle();
+    expect(await dist()).toBeGreaterThan(1000);
+    // Guarda las últimas 10.000 líneas (más un bloque), con el aviso arriba.
+    const text = await page.evaluate(() => document.getElementById('console-out')!.textContent!);
+    expect(text).toMatch(/^\(Se descartaron líneas viejas: la consola guarda las últimas 10000\.\)\n/);
+    expect(text.endsWith('\n39999\n')).toBe(true);
+    const lines = text.split('\n').length;
+    expect(lines).toBeGreaterThanOrEqual(10_000);
+    expect(lines).toBeLessThan(10_600);
+    // «Ir al final» vuelve a seguir la salida.
+    await page.click('#console-end');
+    expect(await dist()).toBeLessThan(5);
+    expect(await page.locator('#console-end').isHidden()).toBe(true);
+    await page.click('#console-clear');
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);
