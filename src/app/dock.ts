@@ -134,6 +134,15 @@ export class Dock {
     return structuredClone(this.root);
   }
 
+  /** Marca o desmarca una pestaña como esperando entrada del alumno (M77). */
+  setWaiting(id: PanelId, on: boolean) {
+    const tab = this.tabs.get(id);
+    if (!tab) return;
+    tab.classList.toggle('waiting', on);
+    if (on) tab.setAttribute('data-waiting', 'true');
+    else tab.removeAttribute('data-waiting');
+  }
+
   // ------------------------------------------------------------------ guardado
 
   private load(): Node | null {

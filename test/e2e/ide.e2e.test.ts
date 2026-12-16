@@ -168,8 +168,20 @@ describe('terminal >>>', () => {
   });
 
   it('muestra un separador con role="separator" al iniciar cada ejecución (M73)', async () => {
+    await page.evaluate(() => (window as any).__hijitus.runner().clearConsole());
     await setText('print("primera")\n');
     await page.waitForTimeout(300);
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    await page.evaluate(() => (window as any).__hijitus.runner().print('x\n'));
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    // Con limpiarConsola apagado, aparece el separador entre ejecuciones.
+    await page.click('#menubar >> text="Ver"');
+    await page.click('[role="menu"]:visible >> text=Preferencias');
+    await page.uncheck('#pref-limpiar');
+    await page.click('#ask-ok');
+    await page.waitForSelector('#ask-dialog', { state: 'hidden' });
     await page.click('#btn-run');
     await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
     await page.waitForFunction(() => document.querySelectorAll('#console-out [role="separator"]').length >= 1);

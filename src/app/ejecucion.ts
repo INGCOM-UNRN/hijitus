@@ -88,6 +88,8 @@ function onRunState(s: RunState) {
   for (const b of [buttons.over, buttons.into, buttons.out]) b.disabled = s !== 'paused';
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
   buttons.casos.disabled = s !== 'idle';
+  dock.setWaiting('terminal', s === 'input');
+  if (s === 'input') status([{ text: 'Esperando entrada (input())…', cls: 'warn' }]);
   const env = runner?.env;
   if (env === 'C') buttons.debug.disabled = true;
   renderTabs();

@@ -74,7 +74,7 @@ function hasHole(m: Module): boolean {
 
 /** Pestañas del panel de la derecha y su contenido. */
 /** Los paneles que el Runner pone al frente (ver `dock.ts`). */
-export type Tab = 'guia' | 'consigna' | 'casos' | 'vars' | 'lienzo';
+export type Tab = 'terminal' | 'guia' | 'consigna' | 'casos' | 'vars' | 'lienzo';
 
 export class Runner {
   private state: RunState;
@@ -568,7 +568,7 @@ export class Runner {
     this.runCount++;
     this.lastRunOutput = '';
     if (prefs().limpiarConsola) this.clearConsole();
-    this.printRunSeparator(mode);
+    if (this.out.childNodes.length) this.printRunSeparator(mode);
     this.setReplBuffer([]);
     this.vars.replaceChildren();
     this.lastVars = null;
@@ -695,6 +695,7 @@ export class Runner {
         this.print(e.text, 'traza');
         break;
       case 'input_request':
+        this.showTab('terminal');
         this.set('input');
         this.inputRow.hidden = false;
         this.inputField.focus();

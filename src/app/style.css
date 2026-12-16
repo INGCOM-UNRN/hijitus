@@ -2103,3 +2103,26 @@ body.dock-resizing-col * {
   outline: 2px solid var(--step);
   border-radius: 2px;
 }
+.dock-tab.waiting {
+  color: var(--warn);
+  font-weight: 700;
+  animation: hijitus-wait-pulse 1.2s ease-in-out infinite;
+}
+.dock-tab.waiting::after {
+  content: ' · entrada';
+  font-size: 11px;
+  font-weight: 600;
+}
+@keyframes hijitus-wait-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-tab.waiting {
+    animation: none;
+  }
+}

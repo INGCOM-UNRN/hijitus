@@ -1079,7 +1079,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - la marca aparece en los modos A, B y J, y desaparece al responder;
   - sin animación si `prefers-reduced-motion`;
   - lo prueba una e2e por modo.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M78 · Watchdog con «seguir esperando»
 

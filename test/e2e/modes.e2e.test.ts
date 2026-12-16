@@ -78,9 +78,12 @@ describe('Modo B: XHR síncrono por Service Worker', () => {
     await page.waitForTimeout(400);
     await page.click('#btn-run');
     await page.locator('#console-input input').waitFor({ state: 'visible' });
+    expect(await page.locator('#tab-terminal.waiting').count()).toBe(1);
+    expect(await page.locator('#status').innerText()).toContain('Esperando entrada');
     await page.fill('#console-input input', 'ñandú 🐍');
     await page.press('#console-input input', 'Enter');
     await state(page, 'idle');
+    expect(await page.locator('#tab-terminal.waiting').count()).toBe(0);
     expect(await page.locator('#console-out').innerText()).toBe('¿n? ñandú 🐍\nñandú 🐍!\n');
 
     await setText(page, 'a = 1\nb = a + 1\nprint(b)\n');
