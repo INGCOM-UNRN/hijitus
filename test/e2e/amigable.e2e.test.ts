@@ -22,7 +22,8 @@ const synced = () => page.waitForFunction(() => document.getElementById('status'
 /** Ejecuta el programa y devuelve la consola: el texto y lo que tiene cada clase. */
 async function run(code: string) {
   await setText(code);
-  await synced();
+  // Que la sincronización termine, también con un error de sintaxis (que no dice «Sincronizado»).
+  await page.waitForFunction(() => ['al-dia', 'error'].includes((window as any).__hijitus.syncState().texto), null, { timeout: 60_000 });
   await page.click('#btn-run');
   await idle();
   return page.evaluate(() => {
