@@ -641,7 +641,7 @@ falta).
 - **Dónde:** `main.ts`.
 - **Hecho cuando:** sin nada pendiente no hay aviso, y con un programa corriendo sí. Lo prueba una
   e2e.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 ### Rendimiento, seguridad y privacidad
 

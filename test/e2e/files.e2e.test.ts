@@ -322,4 +322,40 @@ describe('migración', () => {
     expect(errs).toEqual([]);
     await ctx.close();
   });
+
+  it('avisa antes de cerrar solo si hay ejecución en curso (M46)', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    const p = await ctx.newPage();
+    let dialogs = 0;
+    p.on('dialog', async (d) => {
+      if (d.type() === 'beforeunload') {
+        dialogs++;
+        await d.accept();
+      } else {
+        await d.dismiss();
+      }
+    });
+    await p.goto(base);
+    await p.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+    await p.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+
+    // Esperar a que termine cualquier autosave pendiente.
+    await p.waitForTimeout(1100);
+    await p.goto(`${base}test/e2e/fixtures/consigna.md`);
+    expect(dialogs).toBe(0);
+
+    await p.goto(base);
+    await p.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+    await p.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    await p.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'import time\ntime.sleep(5)\n' } });
+    });
+    await p.waitForTimeout(1100);
+    await p.click('#btn-run');
+    await p.waitForFunction(() => (window as any).__hijitus.runner().current === 'running', null, { timeout: 30_000 });
+    await p.goto(`${base}test/e2e/fixtures/consigna.md`);
+    expect(dialogs).toBe(1);
+    await ctx.close();
+  }, 90_000);
 });

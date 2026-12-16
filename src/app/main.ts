@@ -28,7 +28,7 @@ import { editorExtensions, initEditor, refreshIndentWarn, refreshNames, reserved
 import { createBlocksWorkspace, flash, foldsAfterRender, initCanvas, refreshBreakpointMarks } from './canvas.js';
 import { initCanvasKeys } from './canvaskeys.js';
 import { initBlockCmds } from './blockcmds.js';
-import { initFiles, openProject, SAMPLE, saveState, scheduleLayoutSave, storage, switchToken, syncWithLayout, workspace } from './files.js';
+import { busy, hasPendingSave, initFiles, openProject, SAMPLE, saveState, scheduleLayoutSave, storage, switchToken, syncWithLayout, workspace } from './files.js';
 import { editorPanel, initTabs } from './tabs.js';
 import { external, initRun, markEditorReady, runner, runtimePromise } from './ejecucion.js';
 import { initConsigna } from './consignaui.js';
@@ -156,6 +156,13 @@ initProbar();
 initGuias();
 initMenus();
 initTabs();
+
+// Aviso antes de cerrar si hay una ejecución en curso o un guardado pendiente (M46).
+window.addEventListener('beforeunload', (e) => {
+  if (!busy() && !hasPendingSave()) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 // ------------------------------------------------------------------ arranque
 

@@ -101,6 +101,11 @@ let layoutTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Último estado del guardado, para la barra de estado. */
 export let saveState = '';
+let saving = false;
+
+export function hasPendingSave(): boolean {
+  return saveTimer !== undefined || saving;
+}
 
 export function scheduleSave() {
   if (!storage || !shownKey) return;
@@ -113,6 +118,7 @@ async function saveNow(): Promise<void> {
   if (saveTimer === undefined || !storage || !shownKey) return;
   clearTimeout(saveTimer);
   saveTimer = undefined;
+  saving = true;
   const text = view.state.doc.toString();
   await storage
     .saveText(shownKey, text, external, consigna, consignaUrl)
@@ -125,7 +131,10 @@ async function saveNow(): Promise<void> {
       if (workspace.banco) void refreshGuide();
       if (casosResults.has(shownKey)) void refreshCasos();
     })
-    .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`));
+    .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`))
+    .finally(() => {
+      saving = false;
+    });
 }
 
 export function scheduleLayoutSave() {
