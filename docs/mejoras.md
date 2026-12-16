@@ -38,6 +38,7 @@ falta).
 | 4. Docente y banco | Herramientas para autores y correctores                                                         | M38, M39, M40, M41, M42                                                                                                                                                                                                                                                      |
 | 5. Largo plazo     | Alto costo o valor más acotado                                                                  | M07, M08, M23, M27, M28, M36                                                                                                                                                                                                                                                 |
 | 6. Calidad de vida | Fricciones del uso diario. Casi todas sin dependencias: se pueden intercalar con las otras olas | Alta: M55, M75, M77, M81, M92, M64, M98. Media: M51, M52, M54, M57, M58, M59, M61, M65, M66, M68, M70, M71, M72, M73, M74, M76, M78, M79, M82, M83, M84, M87, M91, M93, M95, M96, M97. Baja: M53, M56, M60, M62, M63, M67, M69, M80, M85, M86, M88, M89, M90, M94, M99, M100 |
+| 7. Apunte integrado | Leer y estudiar el apunte del curso dentro de hijitus sin frontera de confianza, con perfiles de ventanas | M101, M102, M103, M104, M105, M106 |
 
 ## 2. Fichas
 
@@ -1484,6 +1485,148 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Hecho cuando:** los avisos de error quedan en la lista aunque el siguiente los tape, y la lista
   se lee con lector de pantalla (región `log`) (e2e).
 - **Estado:** pendiente
+
+### Apunte integrado y perfiles de vista
+
+Origen: propuesta «el apunte dentro de hijitus» (diciembre de 2026), con las decisiones fijadas:
+apéndices de profundización/referencia incluidos y rúbrica/IA excluidos (Q1), vista en el dock con
+botón «Modo lectura» a ventana completa sin Fullscreen API (Q2), diagramas `mermaid` prerenderizados
+a SVG en el exportador (Q3) y soluciones con desbloqueo progresivo tras un intento `◐` (Q4).
+
+#### M101 · Contrato del Apunte v1 y confianza por dirección fija ✅
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 7 · **Depende de:** —
+- **Qué:** definir el contrato versionado `apunte-v1` (`indice.json`, `paginas/<slug>.json`,
+  `figuras/*.svg`), fijar la dirección del apunte en build (`HIJITUS_APUNTE`), sumar la fila en la
+  tabla de amenazas de `SPEC.md` §5, exportar desde `apunte-ingreso` con prerenderización de
+  `mermaid`, validar contrato y ejemplos en CI, y enlazar cada capítulo del sitio estático a
+  `#apunte=<slug>`.
+- **Dónde:** `SPEC.md` (§5, §5.1), `vite.config.ts`, `src/app/env.d.ts`, `src/app/share.ts`,
+  `src/app/apunte_types.ts`; en `apunte-ingreso`: `herramientas/esquema_apunte.json`,
+  `herramientas/exportar_hijitus.py`, `plugins/hijitus-link-myst.mjs`, `.github/workflows/deploy.yml`.
+- **Hecho cuando:**
+  - `SPEC.md` documenta el contrato `1.0` y el riesgo de confianza por origen/ruta fija;
+  - ningún parámetro de URL puede cambiar la base del apunte (`#apunte=` solo elige slug y ancla);
+  - `apunte-ingreso` exporta los 7 capítulos y apéndices `A`–`G`, prerenderiza los `mermaid`, valida
+    el contrato y verifica con CPython todos los bloques ejecutables en CI.
+- **Estado:** hecha (`c3466fe`, `1ecbab8`; en `apunte-ingreso`: `4126292`, `c7a8d3f`, `7b627b3`,
+  `bdc33c2`). Exportadas 14 páginas, 141 términos de glosario, 404 entradas de búsqueda y 532/532
+  ejemplos ejecutables verificados con CPython.
+- **Desvíos respecto a la propuesta:**
+  - La validación de esquema en `exportar_hijitus.py` implementa el validador del contrato en Python
+    sin dependencia externa (`jsonschema`), manteniendo `esquema_apunte.json` como especificación.
+  - En el sitio estático de `apunte-ingreso`, el enlace «Estudiar esta sección en Hijitus» se inyecta
+    una vez al inicio de cada capítulo/apéndice, no en cada subsección individual.
+  - Los nombres de archivo del proyecto «Apunte» no usan subcarpetas (`cap3/contador.py`) porque
+    `project.ts` (`NAME_RE`) no admite `/`; se usan nombres planos estables con prefijo de capítulo
+    (`lazos_contador-01.py`) y clave estable `slug/id`.
+
+#### M102 · Panel «Apunte»: renderizador v1, navegación, búsqueda, glosario y modo lectura ✅
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 7 · **Depende de:** M101
+- **Qué:** agregar el panel `apunte` al dock con un renderizador DOM puro del contrato `apunte-v1`
+  (separado de `markdown.ts`, nunca `innerHTML`, figuras SVG como `<img>`), navegación por capítulos
+  y secciones, búsqueda, glosario en `{term}`, tamaño de letra configurable, persistencia de posición
+  de lectura, tarjetas claras para figuras en tema oscuro y botón «Modo lectura» (Q2).
+- **Dónde:** `src/app/apunte_render.ts`, `src/app/apunte_ui.ts`, `src/app/main.ts`, `index.html`,
+  `src/app/style.css`.
+- **Hecho cuando:**
+  - el panel renderiza el subconjunto del contrato sin `innerHTML` y pasa axe-core contraste AA en
+    tema claro y oscuro;
+  - `#apunte=<slug>&seccion=<ancla>` abre el panel en la sección indicada;
+  - «Modo lectura» expande el panel a toda la ventana sin Fullscreen API y sale con Escape.
+- **Estado:** hecha (`0525b32`, `3f81408`). Verificado con `test/apunte.test.ts` y
+  `test/e2e/apunte.e2e.test.ts` (axe-core AA en ambos temas).
+- **Desvíos respecto a la propuesta:**
+  - Las definiciones del glosario en `{term}` se muestran con el tooltip nativo `title` al pasar el
+    mouse (y navegan a la definición al hacer clic); todavía no hay un popover flotante propio
+    activable también por foco de teclado.
+  - El índice de búsqueda se construye por sección en `exportar_hijitus.py` (`indice.busqueda`) en
+    lugar de consumir `myst.search.json`.
+
+#### M103 · Acciones sobre bloques de código del Apunte y proyecto «Apunte» ✅
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 7 · **Depende de:** M102
+- **Qué:** ofrecer en cada bloque ejecutable del apunte las cinco acciones: **Ejecutar** (efímero,
+  sin tocar los archivos del estudiante), **Paso a paso** (pausado en la primera línea), **Al editor**
+  (copia con nombre estable al proyecto «Apunte» sin aislamiento), **Ver en bloques** (diálogo de
+  solo lectura con `src/sync` e `IncrementalRenderer`) y **Memoria** (ejecuta con la vista de memoria
+  abierta). Los fragmentos no muestran acciones.
+- **Dónde:** `src/app/run.ts` (`startEphemeral`), `src/app/ejecucion.ts` (`runApunteSnippet`),
+  `src/app/project.ts` (`apunteWorkspace`), `src/app/apunte_blocks.ts`, `src/app/apunte_render.ts`,
+  `src/app/apunte_ui.ts`.
+- **Hecho cuando:**
+  - las cinco acciones funcionan sin marcar el código del apunte como externo;
+  - Ejecutar no modifica el documento activo del estudiante;
+  - Ver en bloques usa el mismo parser/renderer que hijitus en modo solo lectura.
+- **Estado:** hecha (`1ecbab8`, `0525b32`, `3f81408`).
+- **Desvíos respecto a la propuesta:**
+  - En **Paso a paso** efímero (`startEphemeral`), el depurador pausa y permite avanzar con F10 y ver
+    Variables/Terminal sin tocar el editor, pero no resalta la línea actual en un visor de código
+    efímero (para ver la línea resaltada en el editor hay que usar **Al editor**).
+  - En **Memoria**, se ejecuta en modo `'run'` con la vista de memoria abierta; no pausa
+    automáticamente en una línea intermedia salvo que se use **Paso a paso**.
+
+#### M104 · Ejercicios del Apunte con soluciones progresivas y enlaces al banco ✅
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 7 · **Depende de:** M103
+- **Qué:** en cada `exercise`, botón **Resolver** (crea/reabre el archivo estable en el proyecto
+  «Apunte» con el enunciado en Consigna) e insignia `○`/`◐`; en cada `solution`, desbloqueo
+  progresivo al tener código guardado distinto al inicial (`◐`, Q4) con **Ejecutar solución** y
+  **Comparar con mi solución** (`diffLines`); enlaces al banco `enunciados-python` abiertos directo
+  con `openExercise`/`openGuide`.
+- **Dónde:** `src/app/apunte_render.ts`, `src/app/apunte_ui.ts`, `src/app/guias.ts` (`openBankRef`),
+  `src/app/files.ts`.
+- **Hecho cuando:**
+  - un ejercicio arranca en `○` con la solución bloqueada y pasa a `◐` desbloqueando la solución al
+    escribir código;
+  - «Comparar con mi solución» muestra el diff contra el código guardado;
+  - los enlaces al banco abren el ejercicio o guía sin pasar por la ficha HTML.
+- **Estado:** hecha (`0525b32`, `3f81408`).
+- **Desvíos respecto a la propuesta:**
+  - **Ejecutar solución** y **Comparar con mi solución** solo se muestran si la solución incluye un
+    bloque de código Python (`codigoPrincipal`); los ejercicios conceptuales/de papel muestran solo
+    el desplegable tras `◐`.
+  - El paso `○ → ◐` se refleja cuando corre el autoguardado (`hijitus:saved`, debounce de 2 s), no
+    en cada pulsación de tecla.
+
+#### M105 · Rendimiento, modo sin conexión y verificación multi-navegador del Apunte
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 7 · **Depende de:** M102
+- **Qué:** diferir la carga de Pyodide cuando se abre en modo apunte (`#apunte=`) para mostrar el
+  texto de inmediato, cachear `hijitus-apunte/` en el Service Worker para estudiar sin conexión,
+  medir el arranque con `tools/bench.mjs`, verificar las pruebas e2e en Chrome, Firefox y WebKit, y
+  unificar «lazo» en lugar de «bucle» en la interfaz de hijitus.
+- **Dónde:** `src/app/ejecucion.ts`, `public/hijitus-sw.js`, `test/e2e/apunte.e2e.test.ts`,
+  `tools/bench.mjs`, textos de la UI.
+- **Hecho cuando:**
+  - en modo apunte el texto se muestra antes de terminar de bajar Pyodide y la mejora queda medida en
+    `docs/rendimiento.md` con `tools/bench.mjs`;
+  - el apunte se lee sin conexión una vez visitado (probado en e2e);
+  - `test/e2e/apunte.e2e.test.ts` pasa en Chromium, Firefox y WebKit;
+  - la terminología de la UI usa «lazo» de forma consistente.
+- **Estado:** en curso (`1ecbab8`, `0b6cf6c`, `3f81408`).
+  - Ya hecho: carga diferida de Pyodide en `#apunte=` (`ejecucion.ts`, 1,5 s o a la primera
+    ejecución), caché network-first con respaldo offline en `public/hijitus-sw.js` y
+    `test/e2e/apunte.e2e.test.ts` (6/6 OK en Chromium con axe-core AA).
+  - Pendiente: medición con `tools/bench.mjs`, corrida de `apunte.e2e.test.ts` en Firefox y WebKit,
+    prueba e2e explícita de lectura offline vía Service Worker y auditoría «bucle» → «lazo» en la UI.
+
+#### M106 · Perfiles de disposición de ventanas en el menú «Ver» ✅
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 7 · **Depende de:** M102
+- **Qué:** ofrecer cinco perfiles predefinidos de layout en el menú «Ver» y con `Alt+1`–`Alt+5`
+  (Inicial, Estudiar con el apunte, Practicar ejercicios, Depurar paso a paso, Solo código y
+  terminal) para ayudar al principiante y alternar rápido entre modos de operación sin arrastrar
+  pestañas.
+- **Dónde:** `src/app/layoutprofiles.ts`, `src/app/dock.ts` (`setLayout`), `src/app/menus.ts`,
+  `src/app/main.ts`, `src/app/shortcuts.ts`, `test/layoutprofiles.test.ts`,
+  `test/e2e/perfiles.e2e.test.ts`.
+- **Hecho cuando:**
+  - todos los perfiles contienen exactamente los 11 paneles sin duplicados y el menú «Ver» marca el
+    perfil activo (o ninguno si el usuario personalizó los paneles);
+  - cambiar de perfil desde el menú o con `Alt+1`–`Alt+5` persiste tras recargar (unitarias + e2e).
+- **Estado:** hecha (`1611a4b`).
 
 ## Anexo A. Diagnóstico (diciembre de 2026)
 
