@@ -1116,7 +1116,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 
 ### Calidad de vida: depurador
 
-#### M81 · Variables que cambiaron
+#### M81 · Variables que cambiaron ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en el inspector, las variables nuevas o que cambiaron de valor en el último paso se
@@ -1126,7 +1126,15 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - un cambio por aliasing (una lista modificada desde otra variable) también se marca;
   - la marca no depende solo del color (a11y.e2e);
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `src/app/varsdiff.ts` (puro, `test/varsdiff.test.ts`) compara con la pausa anterior. Los frames
+    se identifican por su altura desde el módulo, y los valores se comparan con las referencias
+    resueltas, así que un cambio por aliasing marca las dos variables.
+  - Una variable nueva lleva la etiqueta «nueva» y una que cambió lleva «cambió», con el valor
+    anterior en el tooltip.
+  - La primera pausa y un frame recién llamado no marcan nada.
+  - Pruebas: la e2e está en `debugui.e2e`, y el contraste en los dos temas en `a11y.e2e`.
+  - La vista de memoria todavía no marca los cambios.
 
 #### M82 · F9 en las dos vistas
 

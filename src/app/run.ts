@@ -18,6 +18,7 @@ import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/pos
 import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
 import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
 import { breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
+import { diffPause, frameKey, type Change } from './varsdiff.js';
 import { renderMemory } from './memory.js';
 import { onPrefsChange, prefs, setPrefs } from './prefstore.js';
 
@@ -574,6 +575,8 @@ export class Runner {
     this.setReplBuffer([]);
     this.vars.replaceChildren();
     this.lastVars = null;
+    this.prevStack = null;
+    this.changes = new Map();
     this.clearCanvas();
     this.drewThisRun = false;
     this.lock(true);
@@ -707,6 +710,9 @@ export class Runner {
         this.set('paused');
         this.showPosition(e.pos);
         this.subexprs = e.subexprs ?? [];
+        // M81: lo que cambió desde la pausa anterior de esta sesión.
+        this.changes = diffPause(this.prevStack, e.stack);
+        this.prevStack = e.stack;
         this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated, e.exception);
         if (e.exception) {
           const why = explain(e.exception.type);
@@ -1099,6 +1105,9 @@ export class Runner {
   }
 
   private memoryView = false;
+  /** La pila de la pausa anterior y lo que cambió desde ella (M81). */
+  private prevStack: Frame[] | null = null;
+  private changes = new Map<string, Map<string, Change>>();
   private lastVars: [Frame[], Value | undefined, boolean, { type: string; message: string } | undefined] | null = null;
 
   private showVars(stack: Frame[], ret: Value | undefined, truncated: boolean, exc?: { type: string; message: string }) {
@@ -1155,18 +1164,29 @@ export class Runner {
       r.textContent = `devuelve ${fmt(ret)}`;
       rows.push(r);
     }
-    for (const f of stack) {
+    stack.forEach((f, i) => {
       const h = document.createElement('div');
       h.className = 'frame';
       h.textContent = f.name === '<módulo>' ? 'Variables globales' : `En ${f.name}() · línea ${f.line}`;
       rows.push(h);
+      const changed = this.changes.get(frameKey(stack, i));
       for (const [name, v] of f.vars) {
         const r = document.createElement('div');
         r.className = 'var';
         r.textContent = `${name} = ${fmt(v)}`;
+        const c = changed?.get(name);
+        if (c) {
+          // La marca dice con palabras qué pasó: no depende solo del color.
+          r.classList.add(c.kind === 'nueva' ? 'var-new' : 'var-changed');
+          const badge = document.createElement('span');
+          badge.className = 'var-badge';
+          badge.textContent = c.kind;
+          r.append(' ', badge);
+          r.title = c.kind === 'nueva' ? 'Apareció en el último paso' : `Antes: ${c.antes}`;
+        }
         rows.push(r);
       }
-    }
+    });
     if (truncated) {
       const t = document.createElement('div');
       t.className = 'note';

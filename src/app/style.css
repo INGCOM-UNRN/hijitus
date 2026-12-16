@@ -440,6 +440,21 @@ main {
 #vars .ret {
   color: var(--ret);
 }
+/* M81: lo que cambió en el último paso. La etiqueta dice qué pasó, además del color. */
+#vars .var-changed,
+#vars .var-new {
+  background: var(--badge-bg);
+  box-shadow: inset 3px 0 0 var(--destello);
+  padding-left: 0.3rem;
+}
+#vars .var-badge {
+  margin-left: 0.4rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--badge-border);
+  border-radius: 3px;
+  font: 11px system-ui, sans-serif;
+  color: var(--fg);
+}
 /* Ejecutar y Depurar llevan texto y borde: son las acciones principales. */
 .run > button {
   border-color: var(--border);

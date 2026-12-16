@@ -171,6 +171,32 @@ describe('ejecución desde la interfaz', () => {
     await idle();
   });
 
+  it('el inspector marca lo que cambió en el último paso, también por aliasing (M81)', async () => {
+    await setText('a = [1]\nb = a\nb.append(2)\nx = 0\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    // La primera pausa no marca nada.
+    expect(await page.locator('#vars .var-badge').count()).toBe(0);
+    await page.keyboard.press('F10');
+    await paused();
+    const row = (name: string) => page.locator('#vars .var', { hasText: new RegExp(`^${name} = `) });
+    expect(await row('a').locator('.var-badge').textContent()).toBe('nueva');
+    await page.keyboard.press('F10');
+    await paused();
+    // a ya no es nueva; b sí.
+    expect(await row('a').locator('.var-badge').count()).toBe(0);
+    expect(await row('b').locator('.var-badge').textContent()).toBe('nueva');
+    await page.keyboard.press('F10'); // b.append(2): cambia la lista de las dos
+    await paused();
+    for (const n of ['a', 'b']) {
+      expect(await row(n).locator('.var-badge').textContent(), n).toBe('cambió');
+      expect(await row(n).getAttribute('title'), n).toBe('Antes: [1]');
+    }
+    await page.click('#btn-stop');
+    await idle();
+  });
+
   it('lienzo: el primer dibujo muestra la pestaña Lienzo y pinta (§3.3)', async () => {
     await setText('import lienzo\nlienzo.rect(0, 0, 400, 300, "#123456", True)\n');
     await page.waitForTimeout(400);

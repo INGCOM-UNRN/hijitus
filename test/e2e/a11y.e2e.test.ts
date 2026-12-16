@@ -107,6 +107,29 @@ describe('accesibilidad', () => {
     }
   });
 
+  it('las variables que cambiaron se marcan con palabras y con contraste AA en ambos temas (M81)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'x = 1\nx = 2\ny = 0\n' } });
+    });
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'));
+    await page.click('#btn-debug');
+    for (let i = 0; i < 3; i++) {
+      await page.waitForFunction((s) => (window as any).__hijitus.runner().current === s, 'paused');
+      if (i < 2) await page.keyboard.press('F10');
+    }
+    await page.click('#tab-vars');
+    // La marca no es solo un color: dice «cambió».
+    expect(await page.locator('#vars .var-changed .var-badge').textContent()).toBe('cambió');
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.waitForTimeout(200);
+      expect(await contrastViolations(), t).toEqual([]);
+    }
+    await page.click('#btn-stop');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle');
+  });
+
   it('el tema elegido se recuerda al recargar', async () => {
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
