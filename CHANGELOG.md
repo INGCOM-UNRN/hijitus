@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **depurador**: expresiones vigiladas arriba del inspector. Se evalúan en cada pausa, se guardan por archivo y no aceptan llamadas a funciones, para no cambiar el programa
 - **ejecución**: al cumplirse el límite de tiempo, la consola pregunta durante unos segundos si seguir esperando antes de cortar; «Seguir esperando» duplica el límite de esa ejecución
 - **depurador**: en una pausa, pasar el mouse por un nombre del texto muestra su valor en la función donde está ligado (o el global)
 - **depurador**: las cabeceras de la pila en el inspector («En f() · línea 7») llevan a esa línea del texto y marcan el bloque de la llamada

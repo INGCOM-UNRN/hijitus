@@ -353,13 +353,21 @@ export class Runtime {
     this.reserve = r;
   }
 
-  start(code: string, mode: RunMode, breakpoints: number[] = [], limits: Limits = DEFAULT_LIMITS, inputs?: string[], llamada?: Record<string, unknown>) {
+  start(
+    code: string,
+    mode: RunMode,
+    breakpoints: number[] = [],
+    limits: Limits = DEFAULT_LIMITS,
+    inputs?: string[],
+    llamada?: Record<string, unknown>,
+    watches?: string[],
+  ) {
     if (this.running) throw new Error('Ya hay una ejecución en curso');
     this.running = true;
     const a = this.active;
     // Modo C: sin paso a paso (§3.2).
     const m = a.env === 'C' && mode === 'debug' ? 'run' : mode;
-    a.start({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}), ...(llamada ? { llamada } : {}) });
+    a.start({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}), ...(llamada ? { llamada } : {}), ...(watches?.length ? { watches } : {}) });
     this.runMode = m;
     this.dogUsed = 0;
     this.dogExtended = 1;
@@ -510,6 +518,15 @@ export class Runtime {
       this.dogResume();
       this.activeResume();
     }
+  }
+
+  /**
+   * M25: en una pausa, la lista nueva de expresiones vigiladas. El Worker las
+   * evalúa sin salir de la pausa y responde con otra pausa igual, con sus valores.
+   */
+  rewatch(watches: string[]) {
+    if (!this.running) return;
+    this.active.reply({ cmd: Cmd.WATCH, text: JSON.stringify(watches) });
   }
 
   /**

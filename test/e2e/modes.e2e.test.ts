@@ -40,6 +40,15 @@ const setText = (page: Page, t: string) =>
     const v = (window as any).__hijitus.view;
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
   }, t);
+/** M25: agrega una expresión vigilada en la pausa, espera su valor y la quita. */
+async function watchNow(page: Page, expr: string, shown: string) {
+  await page.fill('#watch-input', expr);
+  await page.press('#watch-input', 'Enter');
+  await page.waitForFunction((s) => document.getElementById('watch-list')!.textContent!.includes(s), shown, { timeout: 10_000 });
+  expect(await page.evaluate(() => (window as any).__hijitus.runner().current)).toBe('paused');
+  await page.locator('#watch-list .watch-del').first().click();
+}
+
 const state = (page: Page, s: string, timeout = 15_000) =>
   page.waitForFunction((x) => (window as any).__hijitus.runner().current === x, s, { timeout });
 
@@ -95,6 +104,8 @@ describe('Modo B: XHR síncrono por Service Worker', () => {
     await state(page, 'paused');
     expect(await page.locator('.cm-run-active').allInnerTexts()).toEqual(['b = a + 1']);
     expect(await page.locator('#vars').innerText()).toContain('a = 1');
+    // M25: una expresión vigilada agregada en la pausa se evalúa por el canal del Modo B.
+    await watchNow(page, 'a * 10', 'a * 10 = 10');
     await page.keyboard.press('F5');
     await state(page, 'idle');
     expect(await page.locator('#console-out').innerText()).toBe('2\n');
@@ -291,6 +302,8 @@ describe('Modo J: JS Promise Integration (en evaluación)', () => {
     await state(page, 'paused');
     expect(await page.locator('.cm-run-active').allInnerTexts()).toEqual(['return x * 2']);
     expect(await page.locator('#vars').innerText()).toContain('x = 5');
+    // M25: con la pila suspendida, la lista nueva llega con la respuesta del modo J.
+    await watchNow(page, 'x + 1', 'x + 1 = 6');
     await page.keyboard.press('F5');
     await state(page, 'idle');
   });

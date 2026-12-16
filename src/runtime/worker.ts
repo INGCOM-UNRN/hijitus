@@ -105,7 +105,7 @@ function waitAtomics(): SyncReply {
   }
   const cmd = Atomics.load(ctrl, CTRL.CMD);
   Atomics.store(ctrl, CTRL.FLAG, 0);
-  if (cmd !== Cmd.INPUT) return { cmd };
+  if (cmd !== Cmd.INPUT && cmd !== Cmd.WATCH) return { cmd };
   const len = Atomics.load(ctrl, CTRL.INPUT_LEN);
   return { cmd, text: new TextDecoder().decode(inputBuf.slice(0, len)) };
 }
@@ -145,7 +145,11 @@ let newBreakpoints: string | undefined;
 /** Modo A: versión de los breakpoints compartidos que el harness ya tomó. */
 let bpsSeen = -1;
 
+/** M25: la lista de expresiones vigiladas (JSON) que trajo `start` o un `WATCH`, hasta que el harness la tome. */
+let newWatches: string | undefined;
+
 function resumed(r: SyncReply): number {
+  if (r.cmd === Cmd.WATCH) newWatches = r.text ?? '[]';
   newBreakpoints = Array.isArray(r.breakpoints) ? JSON.stringify(r.breakpoints.filter((n) => Number.isInteger(n))) : undefined;
   return r.cmd;
 }
@@ -227,6 +231,12 @@ const hostModule = {
     newBreakpoints = undefined;
     return b;
   },
+  /** M25: la lista nueva de expresiones vigiladas, en JSON, o `undefined` (→ `None`) si no cambió. */
+  take_watches(): string | undefined {
+    const w = newWatches;
+    newWatches = undefined;
+    return w;
+  },
   /**
    * `input()` síncrono; `undefined` (→ `None` en Python) si la UI pidió
    * detener (§4.6). Ojo: `null` de JS llega a Python como `jsnull`, no `None`.
@@ -297,6 +307,7 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       interrupt[0] = 0;
       bpsSeen = -1;
       newBreakpoints = undefined;
+      newWatches = m.watches ? JSON.stringify(m.watches) : undefined;
       preloaded = [...(m.inputs ?? [])];
       withPreloaded = m.inputs !== undefined;
       casos = m.mode === 'casos';

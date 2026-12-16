@@ -447,7 +447,42 @@ describe('runtime en Pyodide (Modo A)', () => {
     expect(r.slept.at(-1)).toBe('finished:ok');
   });
 
-  it('watchdog con «seguir esperando» (M78): duplica el límite, y sin respuesta corta', async () => {
+  it('expresiones vigiladas (M25): se evalúan en cada pausa, sin efectos, y se cambian sin salir de la pausa', async () => {
+    let n = await count();
+    await page.evaluate(
+      ([c, w]) => (window as any).rt.start(c, 'debug', [], undefined, undefined, undefined, w),
+      ['xs = [1, 2]\nxs.append(3)\nprint(len(xs))\n', ['xs[-1] * 10', 'len(xs)', 'xs.pop()', 'nope', 'a b']] as const,
+    );
+    let p = await waitEvent('paused', n);
+    const shown = (ws: any[]) => ws.map((w) => `${w.text} → ${w.value ? w.value.v : w.error}`);
+    // Primera pausa, antes de xs: NameError. Las que tienen llamadas, rechazadas por el harness.
+    expect(shown(p.e.watches)).toEqual([
+      "xs[-1] * 10 → NameError: name 'xs' is not defined",
+      expect.stringMatching(/^len\(xs\) → Tiene una llamada a una función/),
+      expect.stringMatching(/^xs\.pop\(\) → Tiene una llamada a una función/),
+      "nope → NameError: name 'nope' is not defined",
+      'a b → No es una expresión de Python.',
+    ]);
+    await cmd('STEP_OVER');
+    p = await waitEvent('paused', p.i + 1);
+    expect(shown(p.e.watches)[0]).toBe('xs[-1] * 10 → 20');
+    // Cambiar la lista en la pausa: otra pausa igual, con los valores nuevos.
+    n = await count();
+    await page.evaluate(() => (window as any).rt.rewatch(['xs[0]', 'xs']));
+    const q = await waitEvent('paused', n);
+    expect(q.e.pos).toEqual(p.e.pos);
+    expect(q.e.stack).toEqual(p.e.stack);
+    expect(q.e.watches.map((w: any) => w.text)).toEqual(['xs[0]', 'xs']);
+    expect(q.e.watches[0].value.v).toBe('1');
+    // xs.pop() nunca corrió: la lista sigue con sus dos elementos, y append le suma el tercero.
+    await cmd('CONTINUE');
+    const f = await waitEvent('finished', q.i);
+    expect(f.e.status).toBe('ok');
+    expect(await output(n)).toBe('3\n');
+  });
+
+  // Crea su propio Runtime (carga Pyodide otra vez): con la máquina cargada, pasa los 60 s por defecto.
+  it('watchdog con «seguir esperando» (M78): duplica el límite, y sin respuesta corta', { timeout: 150_000 }, async () => {
     const r = await page.evaluate(async () => {
       const { Runtime } = (window as any).__hijitus.runtime;
       const rt = new Runtime('/pyodide/', { reserve: false, watchdogSeconds: 1, watchdogGraceMs: 600 });

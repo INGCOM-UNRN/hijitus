@@ -437,6 +437,54 @@ main {
   font-weight: 600;
   margin-top: 0.3rem;
 }
+/* M25: expresiones vigiladas, arriba de las variables. */
+.watches {
+  padding: 0.2rem 0.4rem 0.3rem;
+  border-bottom: 1px solid var(--border);
+}
+.watch-form {
+  display: flex;
+  gap: 0.3rem;
+}
+.watch-form input {
+  flex: 1;
+  min-width: 0;
+  font: 12px/1.4 ui-monospace, monospace;
+}
+.watch-msg:empty {
+  display: none;
+}
+.watch-msg {
+  margin: 0.2rem 0 0;
+  font-size: 12px;
+}
+.watch-msg.err,
+.watch-error .watch-text {
+  color: var(--error);
+}
+.watch-list {
+  list-style: none;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  font: 12px/1.5 ui-monospace, monospace;
+}
+.watch {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+.watch-text {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.watch-del {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 0.3rem;
+}
 /* M84: las cabeceras de la pila son botones que llevan a su línea. */
 #vars .frame-link {
   display: block;

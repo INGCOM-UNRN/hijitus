@@ -13,7 +13,9 @@ import { ChangeSet, type Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
-import type { Cmd, DrawOp, ErrorInfo, Frame, PyPos, RunMode, Subexpr, Value } from '../runtime/protocol.js';
+import type { Cmd, DrawOp, ErrorInfo, Frame, PyPos, RunMode, Subexpr, Value, Watch } from '../runtime/protocol.js';
+import { MAX_WATCHES } from '../runtime/protocol.js';
+import { loadWatches, saveWatches, watchProblem } from './watches.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
 import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
@@ -124,10 +126,108 @@ export class Runner {
   /** Probar casos: el alumno pidió detener (no es un veredicto). */
   private casosStopped = false;
 
+  // ------------------------------------------------------------------ expresiones vigiladas (M25)
+
+  private readonly watchList: HTMLElement;
+  private readonly watchMsg: HTMLElement;
+  /** Las expresiones del archivo que se ve, y su clave de almacenamiento. */
+  private watches: string[] = [];
+  private watchFile = '';
+  /** Los valores de la última pausa; null fuera de una pausa. */
+  private watchValues: Watch[] | null = null;
+  /** Se pidió volver a evaluar las expresiones: la próxima pausa es la misma, con los valores nuevos. */
+  private rewatching = false;
+  /** Un comando pedido mientras se volvían a evaluar: sale con esa pausa. */
+  private queuedCmd: (typeof Cmd)[keyof typeof Cmd] | null = null;
+
+  /** El archivo que se ve cambió: sus expresiones vigiladas. */
+  setWatchFile(clave: string) {
+    if (clave === this.watchFile) return;
+    this.watchFile = clave;
+    this.watches = loadWatches(clave);
+    // Los valores eran de otro archivo: se muestran de nuevo en la próxima pausa.
+    this.watchValues = null;
+    this.watchMsg.textContent = '';
+    this.watchesChanged(false);
+  }
+
+  /** Agrega una expresión; si no se puede vigilar, dice por qué y no la agrega. */
+  addWatch(text: string): boolean {
+    const t = text.trim();
+    const problem = watchProblem(t);
+    if (problem) {
+      this.watchMsg.textContent = problem;
+      this.watchMsg.classList.add('err');
+      return false;
+    }
+    this.watchMsg.textContent = '';
+    this.watchMsg.classList.remove('err');
+    if (this.watches.includes(t)) return true;
+    if (this.watches.length >= MAX_WATCHES) {
+      this.watchMsg.textContent = `Se pueden vigilar hasta ${MAX_WATCHES} expresiones.`;
+      this.watchMsg.classList.add('err');
+      return false;
+    }
+    this.watches.push(t);
+    this.watchesChanged(true);
+    return true;
+  }
+
+  removeWatch(text: string) {
+    this.watches = this.watches.filter((w) => w !== text);
+    this.watchesChanged(true);
+  }
+
+  private watchesChanged(save: boolean) {
+    if (save && this.watchFile) saveWatches(this.watchFile, this.watches);
+    // En una pausa se evalúan ya, sin seguir.
+    if (this.state === 'paused' && this.rt) {
+      this.rewatching = true;
+      this.rt.rewatch(this.watches);
+    }
+    this.renderWatches();
+  }
+
+  private renderWatches() {
+    const fmt = this.valueFmt;
+    const items = this.watches.map((text) => {
+      const li = document.createElement('li');
+      li.className = 'watch';
+      const w = this.watchValues?.find((x) => x.text === text);
+      const val = document.createElement('span');
+      val.className = 'watch-text';
+      if (w?.value && fmt) val.textContent = `${text} = ${fmt(w.value)}`;
+      else if (w?.error) {
+        val.textContent = `${text}: ${w.error}`;
+        li.classList.add('watch-error');
+      } else {
+        val.textContent = `${text} = …`;
+        val.title = 'Se evalúa en cada pausa del depurador';
+      }
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'watch-del';
+      del.textContent = '×';
+      del.title = 'Dejar de vigilar';
+      del.setAttribute('aria-label', `Dejar de vigilar ${text}`);
+      del.addEventListener('click', () => this.removeWatch(text));
+      li.append(val, del);
+      return li;
+    });
+    this.watchList.replaceChildren(...items);
+  }
+
   constructor(private readonly d: RunnerDeps) {
     this.preload = document.getElementById('preload') as HTMLTextAreaElement;
     this.out = document.getElementById('console-out')!;
     this.vars = document.getElementById('vars-body')!;
+    this.watchList = document.getElementById('watch-list')!;
+    this.watchMsg = document.getElementById('watch-msg')!;
+    const watchInput = document.getElementById('watch-input') as HTMLInputElement;
+    document.getElementById('watch-form')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (this.addWatch(watchInput.value)) watchInput.value = '';
+    });
     this.canvas = document.getElementById('lienzo') as HTMLCanvasElement;
     this.turtleLayer = document.getElementById('lienzo-tortugas') as HTMLCanvasElement;
     // Vista de memoria estilo Python Tutor (§4.7, F3), alternable y recordada.
@@ -583,7 +683,11 @@ export class Runner {
     this.set('running');
     const inputs = this.usesPreload() ? this.preload.value.split('\n') : undefined;
     if (inputs && inputs[inputs.length - 1] === '') inputs.pop();
-    this.rt.start(this.frozenText, mode, breakpointLines(this.d.view.state), undefined, inputs);
+    this.rewatching = false;
+    this.queuedCmd = null;
+    this.watchValues = null;
+    this.renderWatches();
+    this.rt.start(this.frozenText, mode, breakpointLines(this.d.view.state), undefined, inputs, undefined, this.watches);
   }
 
   /** ¿`input()` lee de la entrada precargada? En el Modo C siempre. */
@@ -641,6 +745,11 @@ export class Runner {
   command(cmd: (typeof Cmd)[keyof typeof Cmd]) {
     if (this.state !== 'paused') return;
     this.set('running');
+    if (this.rewatching) {
+      // El Worker está evaluando las expresiones vigiladas: el comando sale con la pausa que responde.
+      this.queuedCmd = cmd;
+      return;
+    }
     // Los breakpoints van con cada comando: los que se cambiaron durante la
     // pausa rigen desde ya.
     this.rt!.command(cmd, this.frozenBreakpoints());
@@ -706,6 +815,19 @@ export class Runner {
         this.inputField.focus();
         break;
       case 'paused':
+        if (this.rewatching) {
+          // M25: la misma pausa, con las expresiones vigiladas vueltas a evaluar.
+          this.rewatching = false;
+          this.lastPause = e;
+          this.watchValues = e.watches ?? [];
+          this.renderWatches();
+          if (this.queuedCmd !== null) {
+            const cmd = this.queuedCmd;
+            this.queuedCmd = null;
+            this.rt!.command(cmd, this.frozenBreakpoints());
+          } else this.set('paused');
+          break;
+        }
         this.lastPause = e;
         this.set('paused');
         this.showPosition(e.pos);
@@ -714,6 +836,8 @@ export class Runner {
         this.changes = diffPause(this.prevStack, e.stack);
         this.prevStack = e.stack;
         this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated, e.exception);
+        this.watchValues = e.watches ?? [];
+        this.renderWatches();
         if (e.exception) {
           const why = explain(e.exception.type);
           this.print(

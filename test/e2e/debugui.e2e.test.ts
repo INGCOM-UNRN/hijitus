@@ -592,6 +592,64 @@ describe('ejecución desde la interfaz', () => {
     }
   });
 
+  it('expresiones vigiladas: se rechazan las llamadas, se evalúan en cada pausa y se guardan por archivo (M25)', async () => {
+    await setText('total = 0\nfor i in range(3):\n    total = total + i\nprint(total)\n');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => (window as any).__hijitus.showTab?.('vars'));
+    const list = () => page.locator('#watch-list .watch-text').allInnerTexts();
+    const add = async (t: string) => {
+      await page.fill('#watch-input', t);
+      await page.press('#watch-input', 'Enter');
+    };
+    await add('len(range(3))');
+    expect(await page.locator('#watch-msg').innerText()).toMatch(/^Tiene una llamada a una función/);
+    expect(await list()).toEqual([]);
+    expect(await page.inputValue('#watch-input')).toBe('len(range(3))');
+    await add('total * 2');
+    expect(await page.locator('#watch-msg').innerText()).toBe('');
+    expect(await list()).toEqual(['total * 2 = …']);
+
+    await page.click('#btn-debug');
+    await paused();
+    expect(await list()).toEqual(["total * 2: NameError: name 'total' is not defined"]);
+    await page.keyboard.press('F10');
+    await paused();
+    expect(await list()).toEqual(['total * 2 = 0']);
+    await page.keyboard.press('F10');
+    await paused();
+    // En la pausa: se agrega y se evalúa ya, sin seguir ni perder las marcas de M81.
+    const marks = await page.locator('#vars .var-new, #vars .var-changed').count();
+    const line = await activeText();
+    await add('i + 100');
+    await page.waitForFunction(() => document.querySelectorAll('#watch-list .watch').length === 2 && !document.querySelector('#watch-list')!.textContent!.includes('…'));
+    expect(await list()).toEqual(['total * 2 = 0', 'i + 100 = 100']);
+    expect(await activeText()).toEqual(line);
+    expect(await page.locator('#vars .var-new, #vars .var-changed').count()).toBe(marks);
+    // Agregar y dar un paso enseguida: el paso no se pierde.
+    await add('i');
+    await page.keyboard.press('F10');
+    await paused();
+    await page.waitForFunction(() => document.querySelectorAll('#watch-list .watch').length === 3);
+    expect(await list()).toEqual(['total * 2 = 0', 'i + 100 = 100', 'i = 0']);
+    expect(await activeText()).toEqual(['for i in range(3):']);
+    await page.locator('#watch-list .watch-del').nth(1).click();
+    expect(await list()).toEqual(['total * 2 = 0', 'i = 0']);
+    await page.click('#btn-stop');
+    await idle();
+
+    // Por archivo: otro archivo tiene su propia lista (vacía) y al volver está la de antes.
+    const keyNow = await page.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('hijitus-vigiladas:')));
+    expect(keyNow).toBeTruthy();
+    expect(await page.evaluate((k) => localStorage.getItem(k!), keyNow)).toBe(JSON.stringify(['total * 2', 'i']));
+    const clave = keyNow!.slice('hijitus-vigiladas:'.length);
+    await page.evaluate(() => (window as any).__hijitus.runner().setWatchFile('archivo:otro'));
+    expect(await list()).toEqual([]);
+    await page.evaluate((c) => (window as any).__hijitus.runner().setWatchFile(c), clave);
+    expect(await list()).toEqual(['total * 2 = …', 'i = …']);
+    for (let k = 0; k < 2; k++) await page.locator('#watch-list .watch-del').first().click();
+    expect(await page.evaluate((k) => localStorage.getItem(k!), keyNow)).toBeNull();
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

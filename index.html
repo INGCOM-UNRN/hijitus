@@ -188,6 +188,15 @@
           <span class="spacer"></span>
           <button id="mem-toggle" type="button" aria-pressed="false">Ver memoria</button>
         </div>
+        <div id="watches" class="watches">
+          <form id="watch-form" class="watch-form">
+            <label for="watch-input" class="sr-only">Expresión para vigilar</label>
+            <input id="watch-input" type="text" spellcheck="false" autocomplete="off" placeholder="Vigilar una expresión (p. ej. total / n)" />
+            <button type="submit">Vigilar</button>
+          </form>
+          <p id="watch-msg" class="watch-msg" role="status"></p>
+          <ul id="watch-list" class="watch-list" aria-label="Expresiones vigiladas"></ul>
+        </div>
         <div id="vars-body"></div>
       </section>
       <section id="esquema" class="esquema" aria-label="Esquema del programa"></section>

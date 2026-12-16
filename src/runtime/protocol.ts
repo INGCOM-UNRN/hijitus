@@ -61,6 +61,11 @@ export const Cmd = {
   STOP: 5,
   /** Respuesta a `input()`: el texto está en el buffer de entrada. */
   INPUT: 6,
+  /**
+   * M25: en una pausa, volver a evaluar las expresiones vigiladas sin seguir.
+   * El texto es la lista nueva, en JSON; el Worker responde con otra pausa.
+   */
+  WATCH: 7,
 } as const;
 export type CmdCode = (typeof Cmd)[keyof typeof Cmd];
 
@@ -155,6 +160,17 @@ export interface Subexpr {
   pending?: boolean;
 }
 
+/** M25: una expresión vigilada evaluada en la pausa: su valor o por qué no lo tiene. */
+export interface Watch {
+  text: string;
+  value?: Value;
+  error?: string;
+}
+
+/** M25: topes de la lista de expresiones vigiladas (los mismos en el harness). */
+export const MAX_WATCHES = 20;
+export const MAX_WATCH_CHARS = 200;
+
 export interface Frame {
   name: string;
   line: number;
@@ -174,6 +190,8 @@ export interface StartMsg {
   inputs?: string[];
   /** Probar casos: una prueba de función (deckard-python §3.5), con la forma de `Llamada` de casos.ts. */
   llamada?: Record<string, unknown>;
+  /** M25: las expresiones vigiladas, que se evalúan en cada pausa. */
+  watches?: string[];
 }
 
 export type InitMsg = {
@@ -232,6 +250,8 @@ export type FromWorker =
       exception?: { type: string; message: string };
       /** Valores intermedios de la sentencia que está por ejecutarse (v2). */
       subexprs?: Subexpr[];
+      /** M25: las expresiones vigiladas, evaluadas en el frame de la pausa. */
+      watches?: Watch[];
       truncated: boolean;
     }
   /** `traza`: la salida de snoop. */
@@ -433,6 +453,22 @@ function validPaused(o: Record<string, unknown>): FromWorker | null {
     const type = text(o.exception.type, 200);
     const message = text(o.exception.message);
     if (type !== null) out.exception = { type, message: message ?? '' };
+  }
+  if (Array.isArray(o.watches)) {
+    out.watches = [];
+    for (const w of o.watches.slice(0, MAX_WATCHES)) {
+      if (!isObj(w)) continue;
+      const t = text(w.text, MAX_WATCH_CHARS);
+      if (t === null) continue;
+      const x: Watch = { text: t };
+      if (w.value !== undefined) {
+        const v = validValue(w.value, 0, budget);
+        if (v) x.value = v;
+      }
+      const err = text(w.error, 2000);
+      if (err !== null) x.error = err;
+      out.watches.push(x);
+    }
   }
   if (Array.isArray(o.subexprs)) {
     out.subexprs = o.subexprs

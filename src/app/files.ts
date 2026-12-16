@@ -235,6 +235,7 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   void setExternal(meta.external, false, pendingNotice.delete(shownKey) && meta.external);
   setConsigna(meta.consigna, { save: false, url: meta.consignaUrl, show: opts.showConsigna === true });
   r?.setProject(workspace.id);
+  r?.setWatchFile(key);
   renderTabs();
   void refreshGuide();
   void refreshCasos();

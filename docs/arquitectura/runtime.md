@@ -37,3 +37,8 @@ Pyodide en un Worker (SPEC §3–§5): modos, harness, depurador, consola, sandb
   - `def` tiene `defaults` (sufijo de `params`, evaluados en el ámbito de afuera).
   - El ternario es `kind: 'ifexp'`, con precedencia `P_COND`. `CTX_ITEM` es 0,25 para que `f(a if b else c)` no lleve paréntesis.
   - Los valores intermedios los calcula `_subexprs` en `harness.py` con `ast`, sin evaluar llamadas ni otras construcciones con efectos, y respetando el cortocircuito. Llegan en `paused.subexprs`.
+- **Expresiones vigiladas (M25):**
+  - La lista está arriba del inspector. `watches.ts` decide qué se acepta: con `@lezer/python`, rechaza al agregarla una expresión con llamadas, `:=`, lambdas, comprensiones, `await` o `yield`, y dice por qué. La lista se guarda por archivo en `localStorage` (`hijitus-vigiladas:<clave>`).
+  - La lista viaja en `start.watches`. El harness la vuelve a revisar con la regla de `_subexprs` (`_compile_watch`, compilada como `<vigilada>`) y manda en cada pausa `paused.watches`, con el valor o el error de cada una.
+  - Si la lista cambia durante una pausa, `Runtime.rewatch` responde a la pausa con `Cmd.WATCH` y la lista en el texto (en A, por el buffer de entrada; en B y J, en la respuesta). El harness la evalúa y publica la misma pausa otra vez.
+  - El Runner no vuelve a mover la vista ni a calcular las marcas de M81 con esa pausa. Un paso pedido mientras tanto sale con ella (`queuedCmd`).

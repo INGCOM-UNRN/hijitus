@@ -53,6 +53,8 @@ E = mon.events
 
 # Comandos (ver protocol.ts)
 STEP_INTO, STEP_OVER, STEP_OUT, CONTINUE, STOP = 1, 2, 3, 4, 5
+# M25: volver a evaluar las expresiones vigiladas sin salir de la pausa.
+WATCH = 7
 EOF_MARK = "\x00EOF"
 # Aviso de breakpoints cambiados (ver BP_SIGNAL en protocol.ts).
 BP_SIGNAL = 10
@@ -81,6 +83,8 @@ class _State:
         self.events = 0
         # Probar casos: los mensajes de input(), aparte de la salida.
         self.mensajes = []
+        # M25: expresiones vigiladas, como (texto, código o None, motivo o None).
+        self.watches = []
 
 
 def _statement_lines(tree):
@@ -321,6 +325,65 @@ def _subexprs(frame, pos, snap):
     return out
 
 
+# ------------------------------------------------------------------ expresiones vigiladas (M25)
+
+# Los mismos topes que MAX_WATCHES y MAX_WATCH_CHARS de protocol.ts.
+_MAX_WATCHES = 20
+_MAX_WATCH_CHARS = 200
+WATCH_FILE = "<vigilada>"
+
+
+def _compile_watch(text):
+    """(código, None), o (None, por qué no se evalúa). La regla es la de
+    `_subexprs`: nada que pueda tener efectos, porque cambiaría el programa."""
+    try:
+        node = _ast.parse(text.strip(), mode="eval")
+    except SyntaxError:
+        return None, "No es una expresión de Python."
+    if _has_effects(node):
+        return None, "Tiene una llamada a una función (u otra cosa que puede cambiar el programa): las expresiones vigiladas no se evalúan si podrían tener efectos."
+    return compile(node, WATCH_FILE, "eval"), None
+
+
+def _set_watches(raw):
+    """La lista nueva de la UI (JSON), o `None` si no cambió."""
+    if raw is None:
+        return
+    try:
+        texts = json.loads(raw)
+    except ValueError:
+        return
+    if not isinstance(texts, list):
+        return
+    out = []
+    for t in texts[:_MAX_WATCHES]:
+        if isinstance(t, str) and t.strip():
+            t = t[:_MAX_WATCH_CHARS]
+            code, why = _compile_watch(t)
+            out.append((t, code, why))
+    _state.watches = out
+
+
+def _eval_watches(frame, snap):
+    out = []
+    for text, code, why in _state.watches:
+        if code is None:
+            out.append({"text": text, "error": why})
+            continue
+        try:
+            out.append({"text": text, "value": snap.value(eval(code, frame.f_globals, frame.f_locals))})
+        except Exception as e:  # noqa: BLE001 — se muestra el error
+            out.append({"text": text, "error": f"{type(e).__name__}: {e}"})
+    return out
+
+
+def _add_watches(msg, frame):
+    try:
+        msg["watches"] = _eval_watches(frame, _Snapshot(_state.limits))
+    except Exception:  # noqa: BLE001 — nunca debe romper la pausa
+        msg["watches"] = []
+
+
 # ------------------------------------------------------------------ pausa
 
 
@@ -341,7 +404,13 @@ def _pause(reason, frame, pos, return_value=None, exception=None):
             subs = []
         if subs:
             msg["subexprs"] = subs
+    _add_watches(msg, frame)
     cmd = _wait(host.pause(json.dumps(msg), st.seq))
+    # M25: la lista cambió en la pausa: se vuelve a publicar la misma pausa con sus valores.
+    while cmd == WATCH:
+        _set_watches(host.take_watches())
+        _add_watches(msg, frame)
+        cmd = _wait(host.pause(json.dumps(msg), st.seq))
     if cmd == STOP:
         raise Detenido()
     _update_breakpoints(host.take_breakpoints())
@@ -795,6 +864,7 @@ def _run(src, mode, breakpoints_json, limits_json, llamada=None):
         _set_events(E.LINE)
     # Los que cambiaron entre que se pidió la ejecución y ahora.
     _update_breakpoints(host.take_breakpoints())
+    _set_watches(host.take_watches())
     old_bp_handler = signal.signal(BP_SIGNAL, _on_bp_signal)
     old_input = builtins.input
     builtins.input = _input

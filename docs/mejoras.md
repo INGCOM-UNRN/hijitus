@@ -423,7 +423,7 @@ falta).
   - hay trazas de referencia de los dos.
 - **Estado:** pendiente
 
-#### M25 · Expresiones vigiladas
+#### M25 · Expresiones vigiladas ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** M10
 - **Qué:** una lista de expresiones que se evalúan en cada pausa, sin efectos (la misma regla que
@@ -433,7 +433,18 @@ falta).
   - las expresiones persisten por archivo;
   - una con llamadas se rechaza con un mensaje claro;
   - hay prueba e2e en Modo A.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - La lista está arriba del inspector.
+  - `watches.ts` rechaza al agregarla una expresión con efectos (llamadas, `:=`, lambda,
+    comprensiones), con un mensaje que dice qué tiene. El harness repite la regla
+    (`_compile_watch`).
+  - Se guarda por archivo en `localStorage`, con la clave del archivo, estable al renombrar.
+  - Viaja en `start.watches` y vuelve en `paused.watches`. `validate` la sanea (M10).
+  - Cambiarla en una pausa la evalúa enseguida con `Cmd.WATCH`, sin seguir, en A, B y J.
+  - Pruebas:
+    - unitarias en `test/watches.test.ts`;
+    - e2e en Modo A en `runtime.e2e` y `debugui.e2e`;
+    - en B y J, en `modes.e2e`.
 
 #### M26 · Valores sobre los bloques al pausar
 
