@@ -4,7 +4,8 @@
 import { showPrefs } from './prefsui.js';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { minimalChange } from '../sync/print.js';
-import { dock, status, view } from './ctx.js';
+import { dock, status, view, ws } from './ctx.js';
+import { exportBlocksPng, exportBlocksSvg } from './exportblocks.js';
 import { showHelp, showShortcuts } from './dialogs.js';
 import { formatPython } from './format.js';
 import { buildMenubar, type Menu } from './menubar.js';
@@ -110,6 +111,8 @@ export function initMenus() {
         'sep',
         { label: 'Descargar el archivo', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
         { label: 'Descargar el proyecto (.zip)', action: () => void downloadProject() },
+        { label: 'Exportar bloques como SVG', action: exportBlocksSvg, enabled: () => ws.getTopBlocks(false).length > 0 },
+        { label: 'Exportar bloques como PNG', action: () => void exportBlocksPng(), enabled: () => ws.getTopBlocks(false).length > 0 },
         'sep',
         { label: 'Proyectos…', action: () => void showProjects() },
         { label: 'Guías…', action: () => void showGuides(), enabled: () => !busy() },

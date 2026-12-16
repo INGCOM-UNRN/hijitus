@@ -529,7 +529,7 @@ falta).
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 5 · **Depende de:** —
 - **Qué:** Archivo › Exportar bloques como SVG o PNG.
 - **Hecho cuando:** la imagen incluye todas las pilas con el tema actual. Lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M37 · El caso mínimo que falla
 

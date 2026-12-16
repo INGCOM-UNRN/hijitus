@@ -2,6 +2,7 @@
  * Calidad de vida del editor de bloques (M61–M70): paleta, ediciones
  * estructurales desde el lienzo, esquema y navegación.
  */
+import { readFileSync } from 'node:fs';
 import { launchBrowser } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Browser, Page } from 'playwright-core';
@@ -425,6 +426,38 @@ describe('esquema', () => {
     expect(await page.evaluate(() => document.activeElement?.querySelector('.outline-label')?.textContent)).toBe('def interna()');
     await page.keyboard.press('Enter');
     expect((await where())[0]).toBe('    def interna():');
+    expect(errors).toEqual([]);
+  });
+
+  it('exporta todas las pilas como SVG y PNG con el tema actual (M36)', async () => {
+    await load('x = 1\n\n\ndef f():\n    return 2\n', 'x = 1');
+    await page.evaluate(() => (window as any).__hijitus.setTheme('dark'));
+
+    await page.click('#menubar >> text="Archivo"');
+    const [dlSvg] = await Promise.all([
+      page.waitForEvent('download'),
+      page.click('[role="menu"]:visible >> text=Exportar bloques como SVG'),
+    ]);
+    const svgPath = await dlSvg.path();
+    expect(svgPath).toBeTruthy();
+    const svg = readFileSync(svgPath!, 'utf8');
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('def');
+    expect(svg).toContain('return');
+    // Tema oscuro: fondo oscuro en el rectángulo raíz.
+    expect(svg).not.toContain('fill="#ffffff"');
+
+    await page.click('#menubar >> text="Archivo"');
+    const [dlPng] = await Promise.all([
+      page.waitForEvent('download'),
+      page.click('[role="menu"]:visible >> text=Exportar bloques como PNG'),
+    ]);
+    const pngPath = await dlPng.path();
+    expect(pngPath).toBeTruthy();
+    const png = readFileSync(pngPath!);
+    expect(png.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
+
+    await page.evaluate(() => (window as any).__hijitus.setTheme('light'));
     expect(errors).toEqual([]);
   });
 });
