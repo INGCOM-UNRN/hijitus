@@ -5,7 +5,7 @@ Pyodide en un Worker (SPEC §3–§5): modos, harness, depurador, consola, sandb
 Índice y reglas generales: [AGENTS.md](../../AGENTS.md).
 
 - `src/runtime/` (§4):
-  - `protocol.ts` define los mensajes y la memoria compartida (`CTRL`), junto con `validate`, que descarta todo mensaje del Worker que no encaje (§5).
+  - `protocol.ts` define los mensajes y la memoria compartida (`CTRL`), junto con `validate`, que descarta todo mensaje del Worker que no encaje (§5). Desde M10, la validación es profunda: `paused` (pila, variables, valores, subexpresiones) y `finished.error` se reconstruyen con solo sus campos, con topes de profundidad, nodos y largo (`VALIDATE_CAPS`). Lo inválido de adentro se descarta sin perder la pausa, porque descartarla dejaría al Worker esperando; un error sin `type` se descarta. `test/protocol.test.ts` la prueba con 2.000 mensajes hostiles (`PBT_CASES` × 2).
   - `harness.py` corre dentro del Worker con el código del alumno compilado como `<alumno>`. En RUN sin breakpoints no activa eventos. Los pasos siguen §4.2, y CPython no emite otro `LINE` al volver a la mitad de una línea. El inspector usa refs por `id()` para mostrar el aliasing.
   - `worker.ts` implementa `_hijitus_js.pause` / `read_input` con `Atomics.wait` y agrupa `stdout` en lotes. Ojo: un `null` de JS llega a Python como `jsnull`, no como `None`; para eso hay que devolver `undefined`.
   - `host.ts` implementa `Stop` en tres escalones (canal de control, interrupt buffer y `terminate()` a 1 s) y mantiene un Worker de reserva que se precarga en segundo plano.

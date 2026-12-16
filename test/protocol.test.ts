@@ -3,7 +3,8 @@
  * confiable, así que todo lo que llega del Worker se valida antes de usarse.
  */
 import { describe, expect, it } from 'vitest';
-import { BP_MAX, BPS_BYTES, readBreakpoints, validate, validDrawOp, writeBreakpoints } from '../src/runtime/protocol.js';
+import { BP_MAX, BPS_BYTES, readBreakpoints, VALIDATE_CAPS, validate, validDrawOp, writeBreakpoints, type FromWorker } from '../src/runtime/protocol.js';
+import { rng } from './gen.js';
 
 const POS = { line: 1, endLine: 1, col: 0, endCol: 3 };
 
@@ -173,3 +174,237 @@ describe('breakpoints en memoria compartida (Modo A)', () => {
     expect(readBreakpoints(b, 0)!.lines).toHaveLength(BP_MAX);
   });
 });
+
+// ------------------------------------------------------------ validación profunda (M10)
+
+const isStr = (v: unknown) => typeof v === 'string';
+const isInt = (v: unknown) => typeof v === 'number' && Number.isInteger(v);
+const isPos = (p: any) => !!p && isInt(p.line) && p.line >= 1 && isInt(p.endLine) && p.endLine >= p.line && (p.col === null || isInt(p.col)) && (p.endCol === null || isInt(p.endCol));
+
+/** ¿`v` cumple el tipo `Value`, a cualquier profundidad? */
+function isValue(v: any): boolean {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  switch (v.t) {
+    case 'none':
+    case 'bool':
+    case 'int':
+    case 'float':
+    case 'str':
+      return isStr(v.v) && (v.cut === undefined || typeof v.cut === 'boolean');
+    case 'func':
+    case 'module':
+    case 'other':
+      return isStr(v.v);
+    case 'ref':
+      return isInt(v.id) && isStr(v.of);
+    case 'list':
+    case 'tuple':
+    case 'dict':
+    case 'set':
+      return (
+        isInt(v.id) &&
+        Array.isArray(v.items) &&
+        v.items.every((x: any) => (Array.isArray(x) ? x.length === 2 && isValue(x[0]) && isValue(x[1]) : isValue(x))) &&
+        (v.cut === undefined || (isInt(v.cut) && v.cut >= 0))
+      );
+    default:
+      return false;
+  }
+}
+
+/** ¿El mensaje validado cumple su tipo? Profundo en `paused` y `finished`. */
+function conforms(m: FromWorker): boolean {
+  switch (m.type) {
+    case 'paused':
+      return (
+        isInt(m.seq) &&
+        ['step', 'breakpoint', 'return', 'exception'].includes(m.reason) &&
+        isPos(m.pos) &&
+        typeof m.truncated === 'boolean' &&
+        m.stack.every((f) => isStr(f.name) && isInt(f.line) && f.vars.every(([k, v]) => isStr(k) && isValue(v))) &&
+        (m.returnValue === undefined || isValue(m.returnValue)) &&
+        (m.exception === undefined || (isStr(m.exception.type) && isStr(m.exception.message))) &&
+        (m.subexprs === undefined ||
+          m.subexprs.every((x) => isStr(x.text) && isPos(x.pos) && (x.value === undefined || isValue(x.value)) && (x.error === undefined || isStr(x.error))))
+      );
+    case 'finished':
+      return (
+        ['ok', 'error', 'stopped', 'incomplete'].includes(m.status) &&
+        (m.error === undefined ||
+          (isStr(m.error.type) && isStr(m.error.message) && isStr(m.error.traceback) && (m.error.pos === null || isPos(m.error.pos))))
+      );
+    case 'stdout':
+    case 'stderr':
+    case 'traza':
+    case 'note':
+      return isStr(m.text);
+    case 'sleep':
+      return m.ms >= 0 && m.ms <= 60_000;
+    case 'draw':
+      return Array.isArray(m.ops);
+    case 'input_request':
+      return isStr(m.prompt);
+    case 'ready':
+      return isStr(m.python);
+    case 'fatal':
+      return isStr(m.message);
+  }
+}
+
+const VAL = { t: 'list', id: 7, items: [{ t: 'int', v: '1' }, { t: 'ref', id: 7, of: 'list' }], cut: 3 };
+const DICT = { t: 'dict', id: 8, items: [[{ t: 'str', v: "'a'" }, VAL]] };
+const GOOD_PAUSE = {
+  type: 'paused',
+  seq: 4,
+  reason: 'return',
+  pos: { line: 3, endLine: 3, col: 4, endCol: 9 },
+  stack: [
+    { name: 'f', line: 3, vars: [['xs', VAL], ['d', DICT]] },
+    { name: '<módulo>', line: 7, vars: [['f', { t: 'func', v: '<function f>' }]] },
+  ],
+  returnValue: { t: 'float', v: '0.5' },
+  subexprs: [{ text: 'len(xs)', pos: { line: 3, endLine: 3, col: 11, endCol: 18 }, pending: true }, { text: 'xs', pos: POS, value: VAL }],
+  truncated: true,
+};
+const GOOD_ERROR = { type: 'ZeroDivisionError', message: 'division by zero', pos: { line: 2, endLine: 2, col: 4, endCol: 9 }, traceback: 'Traceback…' };
+
+describe('validate: contenido de la pausa y del error (M10)', () => {
+  it('una pausa y un error bien formados pasan iguales', () => {
+    expect(validate(GOOD_PAUSE)).toEqual(GOOD_PAUSE);
+    expect(validate({ type: 'finished', status: 'error', error: GOOD_ERROR })).toEqual({ type: 'finished', status: 'error', error: GOOD_ERROR });
+  });
+
+  it('lo mal formado de adentro se descarta sin perder la pausa', () => {
+    const m = validate({
+      ...GOOD_PAUSE,
+      stack: [
+        { name: 'f', line: 3, vars: [['ok', { t: 'int', v: '1' }], ['malo', { t: 'int', v: 1 }], ['raro', { t: 'eval', v: 'x' }], 'nada', [3, { t: 'none', v: 'None' }]] },
+        { name: 5, line: 1, vars: [] },
+        { name: 'g', line: 'x', vars: [] },
+        null,
+        { name: '<módulo>', line: 9, vars: [['xs', { t: 'list', id: 1, items: [{ t: 'int', v: '1' }, { t: 'x' }, 42, [{ t: 'str', v: 'k' }]] }]] },
+      ],
+      returnValue: { t: 'list' },
+      exception: { message: 'sin tipo' },
+      subexprs: [{ text: 'a', pos: null }, { text: 'b', pos: POS, value: 'x', error: 3, pending: 'sí' }],
+      extra: '<script>',
+    });
+    expect(m).toEqual({
+      type: 'paused',
+      seq: 4,
+      reason: 'return',
+      pos: GOOD_PAUSE.pos,
+      stack: [
+        { name: 'f', line: 3, vars: [['ok', { t: 'int', v: '1' }]] },
+        { name: '<módulo>', line: 9, vars: [['xs', { t: 'list', id: 1, items: [{ t: 'int', v: '1' }] }]] },
+      ],
+      subexprs: [{ text: 'b', pos: POS }],
+      truncated: true,
+    });
+  });
+
+  it('las posiciones se vuelven enteras y ordenadas, y las columnas que faltan son null', () => {
+    const m = validate({ type: 'paused', seq: 1.7, reason: 'step', pos: { line: 2.9, endLine: 1, col: -3 }, stack: [], truncated: 'sí' }) as any;
+    expect(m.seq).toBe(1);
+    expect(m.pos).toEqual({ line: 2, endLine: 2, col: 0, endCol: null });
+    expect(m.truncated).toBe(false);
+  });
+
+  it('un error sin type se descarta; lo demás se sanea', () => {
+    expect(validate({ type: 'finished', status: 'error', error: { message: 'x', traceback: 't' } })).toEqual({ type: 'finished', status: 'error' });
+    expect(validate({ type: 'finished', status: 'error', error: 'boom' })).toEqual({ type: 'finished', status: 'error' });
+    expect(validate({ type: 'finished', status: 'error', error: { type: 'E', pos: { line: 'x' }, traceback: 5, extra: 1 } })).toEqual({
+      type: 'finished',
+      status: 'error',
+      error: { type: 'E', message: '', pos: null, traceback: '' },
+    });
+  });
+
+  it('topes de profundidad, de nodos y de largo', () => {
+    // Una lista anidada 1000 veces (y una cíclica, que structuredClone permite).
+    let deep: any = { t: 'int', v: '0' };
+    for (let i = 0; i < 1000; i++) deep = { t: 'list', id: i, items: [deep] };
+    const cyc: any = { t: 'list', id: 1, items: [] };
+    cyc.items.push(cyc);
+    const wide = { t: 'list', id: 2, items: Array.from({ length: 200_000 }, () => ({ t: 'str', v: 'x'.repeat(10) })) };
+    const long = { t: 'str', v: 'á'.repeat(1_000_000) };
+    const m = validate({ type: 'paused', seq: 1, reason: 'step', pos: POS, stack: [{ name: '<módulo>', line: 1, vars: [['d', deep], ['c', cyc], ['w', wide], ['l', long]] }], truncated: false }) as any;
+    const depth = (v: any): number => (v.items ? 1 + Math.max(0, ...v.items.map(depth)) : 0);
+    const [[, d], [, c], [, w], [, l]] = m.stack[0].vars;
+    expect(depth(d)).toBeLessThanOrEqual(VALIDATE_CAPS.depth + 1);
+    expect(depth(c)).toBeLessThanOrEqual(VALIDATE_CAPS.depth + 1);
+    expect(w.items.length).toBeLessThanOrEqual(VALIDATE_CAPS.entries);
+    expect(l.v.length).toBe(VALIDATE_CAPS.chars);
+    expect(() => JSON.stringify(m)).not.toThrow();
+  });
+
+  it('1.000 o más mensajes hostiles: validate nunca tira y lo que devuelve cumple el tipo', () => {
+    const r = rng(Number(process.env.PBT_SEED ?? 20261216));
+    const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+    const junk = (d = 0): unknown => {
+      const k = Math.floor(r() * (d > 4 ? 8 : 11));
+      switch (k) {
+        case 0: return null;
+        case 1: return undefined;
+        case 2: return pick([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 1e308, -0]);
+        case 3: return pick(['', 'x', '<b>', 'á'.repeat(50), 'step', 'list', 'ok']);
+        case 4: return r() < 0.5;
+        case 5: return pick([{ t: 'int', v: '1' }, { t: 'ref', id: 1, of: 'list' }, { t: 'list', id: 1, items: [] }]);
+        case 6: return { line: junk(d + 1), endLine: junk(d + 1), col: junk(d + 1) };
+        case 7: return pick(['none', 'bool', 'str', 'list', 'dict', 'ref', 'func', 'zzz']);
+        case 8: return Array.from({ length: Math.floor(r() * 4) }, () => junk(d + 1));
+        case 9: return { t: junk(d + 1), v: junk(d + 1), id: junk(d + 1), items: junk(d + 1), of: junk(d + 1), cut: junk(d + 1) };
+        default: return { name: junk(d + 1), line: junk(d + 1), vars: junk(d + 1) };
+      }
+    };
+    /** Una copia de `v` con un campo cualquiera, a cualquier profundidad, cambiado por basura o borrado. */
+    const mutate = (v: any, d = 0): any => {
+      if (Array.isArray(v)) {
+        const c = [...v];
+        if (c.length && r() < 0.8) {
+          const i = Math.floor(r() * c.length);
+          c[i] = r() < 0.6 ? mutate(c[i], d + 1) : junk();
+        } else c.push(junk());
+        return c;
+      }
+      if (v && typeof v === 'object') {
+        const c: any = { ...v };
+        const keys = Object.keys(c);
+        const k = pick(keys);
+        const op = r();
+        if (op < 0.5 && d < 8) c[k] = mutate(c[k], d + 1);
+        else if (op < 0.75) c[k] = junk();
+        else if (op < 0.9) delete c[k];
+        else c[pick(['extra', '__proto__', 'constructor'])] = junk();
+        return c;
+      }
+      return junk();
+    };
+    const seeds: unknown[] = [
+      GOOD_PAUSE,
+      { type: 'finished', status: 'error', error: { ...GOOD_ERROR, amigable: { causa: 'c' } } },
+      { type: 'finished', status: 'ok', caso: { veredicto: 'ok', salida: '', cortada: false, mensajes: [] } },
+      { type: 'stdout', text: 'x' },
+      { type: 'input_request', seq: 1, prompt: '?' },
+      { type: 'sleep', ms: 10 },
+      { type: 'ready', python: '3.14', ms: 1, jspi: false },
+      { type: 'draw', ops: [{ op: 'linea', x1: 0, y1: 0, x2: 1, y2: 1, color: 'red', grosor: 1 }] },
+    ];
+    const n = Number(process.env.PBT_CASES ?? 1000) * 2;
+    let accepted = 0;
+    for (let i = 0; i < n; i++) {
+      let m: unknown = r() < 0.1 ? junk() : pick(seeds);
+      for (let j = Math.floor(r() * 4); j >= 0; j--) m = mutate(m);
+      let out: FromWorker | null = null;
+      expect(() => (out = validate(m)), JSON.stringify(m)).not.toThrow();
+      if (out) {
+        accepted++;
+        expect(conforms(out), JSON.stringify(m)).toBe(true);
+      }
+    }
+    // La prueba ejercita las dos ramas: algo se acepta (saneado) y algo se descarta.
+    expect(accepted).toBeGreaterThan(n / 10);
+    expect(accepted).toBeLessThan(n);
+  });
+});
+

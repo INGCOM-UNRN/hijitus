@@ -176,7 +176,7 @@ falta).
     `biome-ignore`: los caracteres de control buscados a propósito y el `any` de la serialización de
     Blockly.
 
-#### M10 · Validación profunda de los mensajes del Worker
+#### M10 · Validación profunda de los mensajes del Worker ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** `validate` revisa el contenido de `paused` (pila, variables, valores, subexpresiones) y de
@@ -188,7 +188,20 @@ falta).
   - hay una prueba de mensajes hostiles con al menos 1.000 mensajes aleatorios: ninguno hace tirar
     `validate`, y lo que devuelve cumple el tipo;
   - la UI no cambia con los mensajes válidos (las e2e del depurador siguen pasando).
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `validate` reconstruye `paused` con `validPaused`, que cubre `validFrame`, `validValue`,
+    `validSubexpr` y `validPos`. `finished.error` se reconstruye con `validError`. Solo quedan los
+    campos del tipo.
+  - Topes en `VALIDATE_CAPS`: profundidad 32, 50.000 nodos por mensaje, textos de 20.000 caracteres,
+    2.000 frames y 5.000 entradas.
+  - Lo inválido de adentro de una pausa se descarta sin perderla: perderla dejaría al Worker
+    esperando.
+  - Un error sin `type` se descarta.
+  - `test/protocol.test.ts` cubre:
+    - el saneamiento, los topes (también con un valor cíclico);
+    - 2.000 mensajes hostiles (`PBT_CASES` × 2), mutados desde mensajes válidos: ninguno hace tirar
+      a `validate`, y lo aceptado cumple el tipo.
+  - Las e2e del depurador, las trazas y los modos pasan igual.
 
 #### M11 · Fallas de WebKit ✅?
 

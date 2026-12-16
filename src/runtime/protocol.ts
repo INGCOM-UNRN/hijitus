@@ -294,16 +294,176 @@ function validFuncion(f: unknown): boolean {
   return typeof o.ok === 'boolean' && typeof o.obtenido === 'string' && typeof o.impresa === 'string' && (o.esperado === undefined || typeof o.esperado === 'string');
 }
 
+// ---------------------------------------------------------------- validación profunda (M10)
+
+/** Topes de lo que se acepta del Worker, holgados respecto de `DEFAULT_LIMITS` y del límite de recursión. */
+export const VALIDATE_CAPS = {
+  /** Profundidad de un `Value` anidado. */
+  depth: 32,
+  /** Nodos `Value` en todo un mensaje. */
+  nodes: 50_000,
+  /** Largo de un texto dentro de un valor, un nombre o un mensaje de error. */
+  chars: 20_000,
+  /** Frames de la pila (el límite de recursión de CPython es 1000). */
+  frames: 2_000,
+  /** Variables de un frame y subexpresiones de una pausa. */
+  entries: 5_000,
+} as const;
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const text = (v: unknown, max: number = VALIDATE_CAPS.chars): string | null => (typeof v === 'string' ? v.slice(0, max) : null);
+const int = (v: unknown, lo: number, hi: number): number | null =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.trunc(v))) : null;
+
+/** Una posición de CPython: líneas enteras ≥ 1; columnas enteras ≥ 0 o null. */
+export function validPos(p: unknown): PyPos | null {
+  if (!isObj(p)) return null;
+  const line = int(p.line, 1, 1e7);
+  const endLine = int(p.endLine, 1, 1e7);
+  if (line === null || endLine === null) return null;
+  return { line, endLine: Math.max(line, endLine), col: int(p.col, 0, 1e7), endCol: int(p.endCol, 0, 1e7) };
+}
+
+const SCALAR = new Set(['none', 'bool', 'int', 'float', 'str']);
+const CONTAINER = new Set(['list', 'tuple', 'dict', 'set']);
+const OPAQUE = new Set(['func', 'module', 'other']);
+
+/** Lo que reemplaza a un valor que pasó los topes. */
+const TOO_DEEP: Value = { t: 'other', v: '…' };
+
+/**
+ * Un `Value` del inspector, reconstruido con solo sus campos. Lo mal formado
+ * da null; lo que pasa la profundidad o los nodos del mensaje, `…`.
+ */
+function validValue(v: unknown, depth: number, budget: { nodes: number }): Value | null {
+  if (!isObj(v) || typeof v.t !== 'string') return null;
+  if (depth > VALIDATE_CAPS.depth || --budget.nodes < 0) return TOO_DEEP;
+  const t = v.t;
+  if (SCALAR.has(t)) {
+    const s = text(v.v);
+    if (s === null) return null;
+    const out: Value = { t: t as 'none', v: s };
+    if (typeof v.cut === 'boolean') out.cut = v.cut;
+    return out;
+  }
+  if (OPAQUE.has(t)) {
+    const s = text(v.v);
+    return s === null ? null : { t: t as 'other', v: s };
+  }
+  if (t === 'ref') {
+    const id = int(v.id, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+    const of = text(v.of, 100);
+    return id === null || of === null ? null : { t: 'ref', id, of };
+  }
+  if (CONTAINER.has(t)) {
+    const id = int(v.id, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+    if (id === null || !Array.isArray(v.items)) return null;
+    const items: (Value | [Value, Value])[] = [];
+    for (const it of v.items.slice(0, VALIDATE_CAPS.entries)) {
+      if (Array.isArray(it)) {
+        const k = validValue(it[0], depth + 1, budget);
+        const x = validValue(it[1], depth + 1, budget);
+        if (k && x) items.push([k, x]);
+      } else {
+        const x = validValue(it, depth + 1, budget);
+        if (x) items.push(x);
+      }
+    }
+    const out: Value = { t: t as 'list', id, items };
+    const cut = int(v.cut, 0, Number.MAX_SAFE_INTEGER);
+    if (cut !== null) out.cut = cut;
+    return out;
+  }
+  return null;
+}
+
+/** Un frame de la pila; las variables mal formadas se descartan una por una. */
+function validFrame(f: unknown, budget: { nodes: number }): Frame | null {
+  if (!isObj(f) || !Array.isArray(f.vars)) return null;
+  const name = text(f.name, 200);
+  const line = int(f.line, 0, 1e7);
+  if (name === null || line === null) return null;
+  const vars: [string, Value][] = [];
+  for (const kv of f.vars.slice(0, VALIDATE_CAPS.entries)) {
+    if (!Array.isArray(kv)) continue;
+    const k = text(kv[0], 200);
+    const x = validValue(kv[1], 0, budget);
+    if (k !== null && x) vars.push([k, x]);
+  }
+  return { name, line, vars };
+}
+
+function validSubexpr(s: unknown, budget: { nodes: number }): Subexpr | null {
+  if (!isObj(s)) return null;
+  const t = text(s.text, 2000);
+  const pos = validPos(s.pos);
+  if (t === null || !pos) return null;
+  const out: Subexpr = { text: t, pos };
+  if (s.value !== undefined) {
+    const v = validValue(s.value, 0, budget);
+    if (v) out.value = v;
+  }
+  const err = text(s.error, 2000);
+  if (err !== null) out.error = err;
+  if (s.pending === true) out.pending = true;
+  return out;
+}
+
+/**
+ * La pausa, reconstruida. Lo inválido de adentro (un frame, una variable, una
+ * subexpresión) se descarta sin perder la pausa: descartarla entera dejaría al
+ * Worker esperando un comando que no llega.
+ */
+function validPaused(o: Record<string, unknown>): FromWorker | null {
+  const seq = int(o.seq, 0, Number.MAX_SAFE_INTEGER);
+  const reason = o.reason as PauseReason;
+  const pos = validPos(o.pos);
+  if (seq === null || !['step', 'breakpoint', 'return', 'exception'].includes(reason) || !pos || !Array.isArray(o.stack)) return null;
+  const budget = { nodes: VALIDATE_CAPS.nodes };
+  const stack = o.stack
+    .slice(0, VALIDATE_CAPS.frames)
+    .map((f) => validFrame(f, budget))
+    .filter((f): f is Frame => f !== null);
+  const out: Extract<FromWorker, { type: 'paused' }> = { type: 'paused', seq, reason, pos, stack, truncated: o.truncated === true };
+  if (o.returnValue !== undefined) {
+    const v = validValue(o.returnValue, 0, budget);
+    if (v) out.returnValue = v;
+  }
+  if (isObj(o.exception)) {
+    const type = text(o.exception.type, 200);
+    const message = text(o.exception.message);
+    if (type !== null) out.exception = { type, message: message ?? '' };
+  }
+  if (Array.isArray(o.subexprs)) {
+    out.subexprs = o.subexprs
+      .slice(0, VALIDATE_CAPS.entries)
+      .map((s) => validSubexpr(s, budget))
+      .filter((s): s is Subexpr => s !== null);
+  }
+  return out;
+}
+
+/** El error de un `finished`: sin `type`, se descarta; lo demás se sanea. */
+function validError(e: unknown): ErrorInfo | null {
+  if (!isObj(e)) return null;
+  const type = text(e.type, 200);
+  if (type === null) return null;
+  const out: ErrorInfo = {
+    type,
+    message: text(e.message) ?? '',
+    pos: e.pos === null || e.pos === undefined ? null : validPos(e.pos),
+    traceback: text(e.traceback, 200_000) ?? '',
+  };
+  const amigable = validAmigable(e.amigable);
+  if (amigable) out.amigable = amigable;
+  return out;
+}
+
 export function validate(m: unknown): FromWorker | null {
   if (!m || typeof m !== 'object') return null;
   const o = m as Record<string, unknown>;
   const str = (k: string) => typeof o[k] === 'string';
   const num = (k: string) => typeof o[k] === 'number' && Number.isFinite(o[k]);
-  const pos = (p: unknown) =>
-    !!p &&
-    typeof p === 'object' &&
-    typeof (p as PyPos).line === 'number' &&
-    typeof (p as PyPos).endLine === 'number';
   switch (o.type) {
     case 'ready':
       return str('python') && num('ms') ? (o as FromWorker) : null;
@@ -319,20 +479,17 @@ export function validate(m: unknown): FromWorker | null {
     case 'input_request':
       return num('seq') && str('prompt') ? (o as FromWorker) : null;
     case 'paused':
-      return num('seq') && ['step', 'breakpoint', 'return', 'exception'].includes(o.reason as string) && pos(o.pos) && Array.isArray(o.stack)
-        ? (o as FromWorker)
-        : null;
-    case 'finished':
-      if (!['ok', 'error', 'stopped', 'incomplete'].includes(o.status as string)) return null;
+      return validPaused(o);
+    case 'finished': {
+      const status = o.status as Extract<FromWorker, { type: 'finished' }>['status'];
+      if (!['ok', 'error', 'stopped', 'incomplete'].includes(status)) return null;
       if (o.caso !== undefined && !validCaso(o.caso)) return null;
-      if (o.error && typeof o.error === 'object') {
-        const e = o.error as Record<string, unknown>;
-        const amigable = validAmigable(e.amigable);
-        const { amigable: _a, ...resto } = e;
-        void _a;
-        return { ...(o as FromWorker), error: { ...(resto as unknown as ErrorInfo), ...(amigable ? { amigable } : {}) } } as FromWorker;
-      }
-      return o as FromWorker;
+      const out: Extract<FromWorker, { type: 'finished' }> = { type: 'finished', status };
+      if (o.caso !== undefined) out.caso = o.caso as CasoCorrida;
+      const error = o.error === undefined ? null : validError(o.error);
+      if (error) out.error = error;
+      return out;
+    }
     case 'fatal':
       return str('message') ? (o as FromWorker) : null;
     default:
