@@ -43,6 +43,12 @@ Pyodide en un Worker (SPEC §3–§5): modos, harness, depurador, consola, sandb
   - En `_on_line`, `_check_condition` evalúa la condición. Si es falsa, no se pausa; en RUN se devuelve `None` y no `DISABLE`, para seguir mirando la línea. Si la condición da error, se pausa con `paused.conditionError`, y la consola lo muestra.
   - «Ejecutar hasta el cursor» (Ctrl+F10) es un breakpoint de un solo uso (`Runner.tempLine`) en la sentencia del cursor o del bloque con el foco. Viaja con los breakpoints hasta la próxima pausa, sea cual sea. Sin ejecución, depura con `start.continueFirst`: el harness empieza con Continuar.
   - Mientras el Worker atiende un `WATCH` o un `CONDITIONS`, lo siguiente espera en `pendingRefresh` o en `queuedCmd`: en el Modo A, un comando escrito antes de que el Worker vuelva a esperar se perdería.
+- **Valores sobre los bloques (M26):**
+  - En una pausa, `BlockValues` (`blockvalues.ts`) pone un globo con `nombre = valor` sobre cada variable de la sentencia pausada: los bloques `py_name` de su cabecera y sus expresiones, y las variables de un `for`, que son campos. No pone globos en los cuerpos.
+  - El valor sale del frame de la pausa o, si no está ahí, de las globales, con el formato del inspector.
+  - Es una capa HTML sobre el lienzo, con `pointer-events: none` y `aria-hidden`: los mismos valores están en el inspector.
+  - Un globo que caería sobre el zoom, la papelera, las barras de desplazamiento o la caja de bloques no se muestra; si choca con otro, sube.
+  - Sigue a su bloque al desplazar o hacer zoom (`VIEWPORT_CHANGE`, `BLOCK_MOVE`) y se va al seguir (`Runner.set`).
 - **Expresiones vigiladas (M25):**
   - La lista está arriba del inspector. `watches.ts` decide qué se acepta: con `@lezer/python`, rechaza al agregarla una expresión con llamadas, `:=`, lambdas, comprensiones, `await` o `yield`, y dice por qué. La lista se guarda por archivo en `localStorage` (`hijitus-vigiladas:<clave>`).
   - La lista viaja en `start.watches`. El harness la vuelve a revisar con la regla de `_subexprs` (`_compile_watch`, compilada como `<vigilada>`) y manda en cada pausa `paused.watches`, con el valor o el error de cada una.

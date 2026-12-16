@@ -459,7 +459,7 @@ falta).
     - e2e en Modo A en `runtime.e2e` y `debugui.e2e`;
     - en B y J, en `modes.e2e`.
 
-#### M26 · Valores sobre los bloques al pausar
+#### M26 · Valores sobre los bloques al pausar ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Qué:** en una pausa, las variables de la sentencia actual se muestran como globos sobre sus
@@ -467,7 +467,17 @@ falta).
 - **Dónde:** `debugui.ts`, `main.ts` (posiciones de los bloques).
 - **Hecho cuando:** los globos aparecen y desaparecen al seguir, no tapan los controles, y una prueba
   e2e los verifica.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `BlockValues`, en `blockvalues.ts`, pone una capa HTML sobre el lienzo con un globo
+    `nombre = valor` sobre cada variable de la sentencia pausada:
+    - los bloques `py_name` de la cabecera y de las expresiones;
+    - los campos de las variables de un `for`.
+  - El valor sale del frame de la pausa o de las globales.
+  - La capa no recibe el mouse. Un globo que caería sobre un control (zoom, papelera, barras, caja
+    de bloques) no se muestra.
+  - Los globos siguen a su bloque al desplazar o hacer zoom, y se van al seguir.
+  - El plan decía `debugui.ts` y `main.ts`: quedó en un módulo propio que usa el Runner.
+  - La e2e está en `debugui.e2e`.
 
 #### M27 · Paso atrás
 

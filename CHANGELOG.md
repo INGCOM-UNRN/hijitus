@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **depurador**: en una pausa, las variables de la sentencia actual muestran su valor en globos sobre sus bloques
 - **depurador**: breakpoints con condición (botón derecho en el margen o en el bloque), que pausan solo cuando la condición es verdadera; y «Ejecutar hasta el cursor» (Ctrl+F10)
 - **depurador**: expresiones vigiladas arriba del inspector. Se evalúan en cada pausa, se guardan por archivo y no aceptan llamadas a funciones, para no cambiar el programa
 - **ejecución**: al cumplirse el límite de tiempo, la consola pregunta durante unos segundos si seguir esperando antes de cortar; «Seguir esperando» duplica el límite de esa ejecución

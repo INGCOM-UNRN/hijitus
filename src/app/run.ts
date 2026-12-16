@@ -16,6 +16,7 @@ import { explain } from '../runtime/errors.js';
 import type { DrawOp, ErrorInfo, Frame, PyPos, RunMode, Subexpr, Value, Watch } from '../runtime/protocol.js';
 import { Cmd, MAX_WATCHES } from '../runtime/protocol.js';
 import { loadWatches, saveWatches, watchProblem } from './watches.js';
+import { BlockValues } from './blockvalues.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
 import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
@@ -92,6 +93,10 @@ export class Runner {
   private frozenModel: Module = { body: [] };
   private starts: number[] = [];
   private highlighted: Blockly.BlockSvg | null = null;
+  /** El bloque de la sentencia pausada (en una compuesta, `highlighted` queda vacío: se marca la cabecera). */
+  private activeBlock: Blockly.BlockSvg | null = null;
+  /** M26: los globos con los valores sobre los bloques. */
+  private blockValues: BlockValues | null = null;
   private lines = 0;
   private dropped = false;
   private runCount = 0;
@@ -371,6 +376,8 @@ export class Runner {
 
   private set(s: RunState) {
     this.state = s;
+    // M26: los globos son de la pausa: al seguir, se van.
+    if (s !== 'paused') this.blockValues?.clear();
     this.replInput.disabled = s !== 'idle';
     this.replInput.placeholder =
       s === 'loading'
@@ -923,6 +930,7 @@ export class Runner {
         this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated, e.exception);
         this.watchValues = e.watches ?? [];
         this.renderWatches();
+        this.showBlockValues(e.stack);
         if (e.exception) {
           const why = explain(e.exception.type);
           this.print(
@@ -1000,6 +1008,22 @@ export class Runner {
     if (b) this.d.showSelected(b);
   }
 
+  /**
+   * M26: las variables de la sentencia pausada, en globos sobre sus bloques:
+   * del frame de la pausa o, si no están ahí, globales.
+   */
+  private showBlockValues(stack: Frame[]) {
+    const fmt = this.valueFmt;
+    if (!fmt) return;
+    this.blockValues ??= new BlockValues(this.d.ws, this.d.ws.getInjectionDiv().parentElement ?? this.d.ws.getInjectionDiv());
+    const local = stack[0];
+    const globals = stack.at(-1);
+    this.blockValues.show(this.activeBlock, (name) => {
+      const v = local?.vars.find(([n]) => n === name)?.[1] ?? globals?.vars.find(([n]) => n === name)?.[1];
+      return v ? fmt(v) : null;
+    });
+  }
+
   /** M85: en una pausa, vuelve a mostrar la línea y el bloque donde está detenido el programa. */
   showCurrent(): boolean {
     if (this.state !== 'paused' || !this.lastPause) return false;
@@ -1013,6 +1037,7 @@ export class Runner {
     const mark = this.toCurrent(stmt?.range ? highlightRange(this.frozenText, stmt, range.from) : range);
     markActive(this.d.view, mark);
     const b = this.blockFor(stmt, mark);
+    this.activeBlock = b;
     if (b) {
       this.highlightBlock(b);
       // Hasta el contorno propio del bloque: centerOnBlock mide también los bloques que le siguen, y

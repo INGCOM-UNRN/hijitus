@@ -701,6 +701,74 @@ describe('ejecución desde la interfaz', () => {
     await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, false));
   });
 
+  it('en una pausa, las variables de la sentencia se ven en globos sobre sus bloques (M26)', async () => {
+    await setText('total = 0\nfor i in range(3):\n    total = total + i\nprint(total)\n');
+    await page.waitForTimeout(400);
+    /** Los globos, con su posición y si quedan arriba de un bloque py_name del mismo nombre, sin tapar controles. */
+    const balloons = () =>
+      page.evaluate(() => {
+        const h = (window as any).__hijitus;
+        const controls = ['.blocklyZoom', '.blocklyTrash', '.blocklyScrollbarVertical', '.blocklyScrollbarHorizontal', '.blocklyToolbox', '.blocklyFlyout']
+          .flatMap((s) => [...document.querySelectorAll(`#blocks ${s}`)])
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0);
+        const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        return [...document.querySelectorAll('#blocks .block-value')].map((el) => {
+          const r = el.getBoundingClientRect();
+          const name = el.textContent!.split(' = ')[0];
+          // Los py_name con ese nombre y las variables de los for (campos T0, T1…).
+          const anchors = h.ws.getAllBlocks(false).flatMap((b: any) =>
+            b.type === 'py_name' && b.getFieldValue('NAME') === name
+              ? [b.getSvgRoot()]
+              : b.type === 'py_for'
+                ? b.inputList.flatMap((i: any) => i.fieldRow).filter((f: any) => /^T\d+$/.test(f.name ?? '') && f.getValue() === name).map((f: any) => f.getSvgRoot())
+                : [],
+          );
+          const over = anchors.some((a: Element) => {
+            const br = a.getBoundingClientRect();
+            return r.bottom <= br.top + 1 && br.top - r.bottom < 40 && Math.abs(r.left - br.left) < 2;
+          });
+          return {
+            text: el.textContent,
+            over,
+            covers: controls.some((c) => hit(r, c)),
+            mouse: getComputedStyle(el.parentElement!).pointerEvents,
+            x: Math.round(r.left),
+            y: Math.round(r.top),
+          };
+        });
+      });
+    await page.click('#btn-debug');
+    await paused();
+    await page.keyboard.press('F10');
+    await paused();
+    // Cabecera del for: solo i (range(3) no tiene variables), y todavía no existe.
+    expect(await balloons()).toEqual([]);
+    await page.keyboard.press('F10');
+    await paused();
+    expect(await activeText()).toEqual(['total = total + i']);
+    let b = await balloons();
+    expect(b.map((x) => x.text).sort()).toEqual(['i = 0', 'total = 0']);
+    for (const x of b) expect(x, x.text!).toMatchObject({ over: true, covers: false, mouse: 'none' });
+    // Al desplazar el lienzo, los globos siguen a sus bloques.
+    await page.evaluate(() => (window as any).__hijitus.ws.scroll((window as any).__hijitus.ws.scrollX + 30, (window as any).__hijitus.ws.scrollY + 20));
+    await page.waitForTimeout(150);
+    // (Blockly puede acotar el desplazamiento: lo que importa es que cada globo siga sobre su bloque.)
+    const moved = await balloons();
+    expect(moved.map((x) => x.text).sort()).toEqual(['i = 0', 'total = 0']);
+    for (const x of moved) expect(x, x.text!).toMatchObject({ over: true, covers: false });
+    expect(moved.some((x) => x.y !== b.find((y) => y.text === x.text)!.y)).toBe(true);
+    // Al seguir, se van; en la pausa siguiente (cabecera del for), el valor nuevo de i.
+    await page.keyboard.press('F10');
+    await paused();
+    b = await balloons();
+    expect(b.map((x) => x.text)).toEqual(['i = 0']);
+    expect(b[0]).toMatchObject({ over: true, covers: false });
+    await page.click('#btn-stop');
+    await idle();
+    expect(await balloons()).toEqual([]);
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);
