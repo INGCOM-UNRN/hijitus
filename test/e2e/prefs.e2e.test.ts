@@ -120,7 +120,9 @@ describe('preferencias (M99)', () => {
         await page.click('#btn-run');
         await page.waitForFunction((n) => document.getElementById('console-out')!.textContent!.split('hola').length - 1 === n, i + 1, { timeout: 60_000 });
       }
-      expect(await page.locator('#console-out').textContent()).toMatch(/hola\n──── ejecución nueva ────\nhola/);
+      // La raya es la de M73: «Ejecución N · HH:MM».
+      expect(await page.locator('#console-out').textContent()).toMatch(/hola\nEjecución \d+ · \d\d:\d\dhola\n/);
+      expect(await page.locator('#console-out .run-sep').count()).toBe(1);
 
       // Al recargar, todo sigue igual. El límite de tiempo también: es de la sesión (§5), y recargar no la termina.
       await page.reload();
