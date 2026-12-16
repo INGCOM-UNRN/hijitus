@@ -480,6 +480,38 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.locator('#btn-here').isDisabled()).toBe(true);
   });
 
+  it('las cabeceras de la pila llevan a cada llamada, también después de editar (M84)', async () => {
+    await setText('def f(n):\n    if n == 0:\n        return 0\n    return f(n - 1)\n\n\nprint(f(2))\n');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3));
+    await page.click('#btn-run');
+    await paused();
+    const heads = page.locator('#vars .frame-link');
+    expect(await heads.allInnerTexts()).toEqual(['En f() · línea 3', 'En f() · línea 4', 'En f() · línea 4', 'Variables globales']);
+    const at = () =>
+      page.evaluate(() => {
+        const h = (window as any).__hijitus;
+        const line = h.view.state.doc.lineAt(h.view.state.selection.main.head).number;
+        const g = document.querySelector('#blocks .blocklySelected');
+        const b = g && h.ws.getBlockById(g.getAttribute('data-id'));
+        return { line, block: b?.type ?? null };
+      });
+    await heads.nth(3).click();
+    expect(await at()).toEqual({ line: 7, block: 'py_expr' });
+    for (const [i, line] of [[2, 4], [1, 4], [0, 3]] as const) {
+      await heads.nth(i).click();
+      expect(await at(), `cabecera ${i}`).toEqual({ line, block: 'py_return' });
+    }
+    // Con dos líneas nuevas arriba, la llamada del módulo está en la 9.
+    await page.evaluate(() => (window as any).__hijitus.view.dispatch({ changes: { from: 0, insert: '# uno\n# dos\n' } }));
+    await page.waitForTimeout(400);
+    await heads.nth(3).click();
+    expect((await at()).line).toBe(9);
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(5, false));
+    await page.click('#btn-stop');
+    await idle();
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

@@ -437,6 +437,23 @@ main {
   font-weight: 600;
   margin-top: 0.3rem;
 }
+/* M84: las cabeceras de la pila son botones que llevan a su línea. */
+#vars .frame-link {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+#vars .frame-link:hover,
+#vars .frame-link:focus-visible {
+  text-decoration: underline;
+}
 #vars .ret {
   color: var(--ret);
 }

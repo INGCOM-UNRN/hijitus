@@ -1163,7 +1163,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - lo prueba una e2e.
 - **Estado:** pendiente
 
-#### M84 · Pila de llamadas navegable
+#### M84 · Pila de llamadas navegable ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** las cabeceras del inspector («En f() · línea 7») son clicables: llevan a esa línea del
@@ -1173,7 +1173,13 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - en una recursión de tres niveles, cada cabecera lleva a su llamada;
   - con el texto editado durante la sesión, la línea se traslada (`toCurrent`);
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - Las cabeceras de los frames en el inspector son botones (`.frame-link`). `goToFrameLine` lleva
+    el cursor a la línea del frame, trasladada a las ediciones con `toCurrent`, y selecciona su
+    bloque con `showSelected` (M70), que también lo pone a la vista.
+  - En los frames de afuera, esa línea es la de la llamada.
+  - La e2e, en `debugui.e2e`, usa una recursión de tres niveles y edita en la pausa.
+  - La vista de memoria no tiene las cabeceras clicables.
 
 #### M85 · Ir a la línea actual ✅
 

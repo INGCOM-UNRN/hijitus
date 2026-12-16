@@ -771,6 +771,21 @@ export class Runner {
     return { stmt: stmtAt(this.frozenModel, r.from), range: r };
   }
 
+  /**
+   * M84: lleva el cursor del texto a una línea del frame (la del texto con el
+   * que empezó la sesión, trasladada a las ediciones) y selecciona su bloque.
+   */
+  private goToFrameLine(line: number) {
+    const { stmt, range } = this.stmtFor({ line, endLine: line, col: null, endCol: null });
+    const mark = this.toCurrent(range);
+    if (mark) {
+      this.d.view.dispatch({ selection: { anchor: mark.from }, scrollIntoView: true });
+      this.d.view.focus();
+    }
+    const b = this.blockFor(stmt, mark);
+    if (b) this.d.showSelected(b);
+  }
+
   /** M85: en una pausa, vuelve a mostrar la línea y el bloque donde está detenido el programa. */
   showCurrent(): boolean {
     if (this.state !== 'paused' || !this.lastPause) return false;
@@ -1174,9 +1189,13 @@ export class Runner {
       rows.push(r);
     }
     stack.forEach((f, i) => {
-      const h = document.createElement('div');
-      h.className = 'frame';
+      // M84: la cabecera lleva a la línea del frame (la llamada, en los de afuera).
+      const h = document.createElement('button');
+      h.type = 'button';
+      h.className = 'frame frame-link';
       h.textContent = f.name === '<módulo>' ? 'Variables globales' : `En ${f.name}() · línea ${f.line}`;
+      h.title = i === 0 ? `Ir a la línea ${f.line}, donde está detenido` : `Ir a la línea ${f.line}, la llamada a ${stack[i - 1]!.name}()`;
+      h.addEventListener('click', () => this.goToFrameLine(f.line));
       rows.push(h);
       const changed = this.changes.get(frameKey(stack, i));
       for (const [name, v] of f.vars) {

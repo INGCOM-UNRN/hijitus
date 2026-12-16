@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **depurador**: las cabeceras de la pila en el inspector («En f() · línea 7») llevan a esa línea del texto y marcan el bloque de la llamada
 - **depurador**: en una pausa, el botón «Ir a la línea actual» (Alt+F5) vuelve a mostrar la línea y el bloque donde está detenido el programa
 - **depurador**: F9 pone o quita el breakpoint de la línea del cursor en el texto, o del bloque seleccionado en el lienzo; también en Ejecutar › Poner o quitar breakpoint
 - **depurador**: en cada paso, el inspector marca las variables nuevas («nueva») y las que cambiaron («cambió», con el valor anterior en el tooltip), también cuando una lista cambia a través de otra variable
