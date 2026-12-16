@@ -1019,7 +1019,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - el historial sobrevive a una recarga;
   - «Borrar todos mis datos» (M50) también lo borra;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M73 · Separador entre ejecuciones
 

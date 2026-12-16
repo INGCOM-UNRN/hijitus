@@ -44,6 +44,8 @@ type FinishedEvent = Extract<Parameters<Parameters<Runtime['on']>[0]>[0], { type
 
 /** Líneas que conserva la consola (§4.9). */
 const MAX_LINES = 10_000;
+const REPL_HIST_PREFIX = 'hijitus-repl:';
+const MAX_REPL_HIST = 200;
 
 export type RunState = 'loading' | 'unavailable' | 'idle' | 'running' | 'paused' | 'input';
 
@@ -100,6 +102,11 @@ export class Runner {
   /** Líneas de una entrada que todavía no está completa (`...`). */
   private replBuffer: string[] = [];
   private readonly replHistory: string[] = [];
+  private projectId = '';
+  /** Búsqueda hacia atrás en el historial (Ctrl+R, M72). */
+  private searchActive = false;
+  private searchQuery = '';
+  private searchMatchAt = -1;
   /** Posición al recorrer el historial con ↑/↓ (=== largo: la línea nueva). */
   private histAt = 0;
   private histDraft = '';
@@ -236,8 +243,112 @@ export class Runner {
     this.replInput.focus();
   }
 
+  /** Carga el historial de la terminal para el proyecto activo (M72). */
+  setProject(id: string) {
+    if (this.projectId === id) return;
+    this.projectId = id;
+    this.replHistory.length = 0;
+    try {
+      const raw = localStorage.getItem(REPL_HIST_PREFIX + id);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed.slice(-MAX_REPL_HIST)) {
+          if (typeof item === 'string' && item.trim() !== '') this.replHistory.push(item);
+        }
+      }
+    } catch {
+      // localStorage no disponible o corrupto: se arranca vacío.
+    }
+    this.histAt = this.replHistory.length;
+    this.histDraft = '';
+  }
+
+  private saveReplHistory() {
+    if (!this.projectId) return;
+    try {
+      const trimmed = this.replHistory.slice(-MAX_REPL_HIST);
+      localStorage.setItem(REPL_HIST_PREFIX + this.projectId, JSON.stringify(trimmed));
+    } catch {
+      // Sin espacio en localStorage.
+    }
+  }
+
+  private findHistoryMatch(query: string, fromIndex: number): number {
+    if (!query) return fromIndex >= 0 && fromIndex < this.replHistory.length ? fromIndex : -1;
+    for (let i = Math.min(fromIndex, this.replHistory.length - 1); i >= 0; i--) {
+      if (this.replHistory[i]!.includes(query)) return i;
+    }
+    return -1;
+  }
+
+  private updateSearchPrompt() {
+    this.replPrompt.textContent = this.searchQuery ? `(buscar '${this.searchQuery}'):` : '(buscar):';
+  }
+
+  private stopSearch(restoreEmpty = false) {
+    if (!this.searchActive) return;
+    this.searchActive = false;
+    this.searchQuery = '';
+    this.searchMatchAt = -1;
+    this.replPrompt.textContent = this.replBuffer.length ? '...' : '>>>';
+    if (restoreEmpty) this.replInput.value = '';
+  }
+
   private onReplKey(e: KeyboardEvent) {
     const inp = this.replInput;
+    if (e.key.toLowerCase() === 'r' && e.ctrlKey) {
+      e.preventDefault();
+      if (!this.searchActive) {
+        this.searchActive = true;
+        this.searchQuery = '';
+        this.searchMatchAt = this.replHistory.length - 1;
+        this.updateSearchPrompt();
+        if (this.searchMatchAt >= 0) inp.value = this.replHistory[this.searchMatchAt]!;
+      } else {
+        const next = this.findHistoryMatch(this.searchQuery, this.searchMatchAt - 1);
+        if (next >= 0) {
+          this.searchMatchAt = next;
+          inp.value = this.replHistory[next]!;
+        }
+      }
+      return;
+    }
+    if (this.searchActive) {
+      if (e.key === 'Escape' || (e.key.toLowerCase() === 'g' && e.ctrlKey)) {
+        e.preventDefault();
+        this.stopSearch(true);
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.stopSearch(false);
+        this.submitRepl(inp.value);
+        return;
+      }
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        this.searchQuery = this.searchQuery.slice(0, -1);
+        this.searchMatchAt = this.findHistoryMatch(this.searchQuery, this.replHistory.length - 1);
+        if (this.searchMatchAt >= 0) inp.value = this.replHistory[this.searchMatchAt]!;
+        this.updateSearchPrompt();
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') {
+        this.stopSearch(false);
+        return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        this.searchQuery += e.key;
+        const m = this.findHistoryMatch(this.searchQuery, this.replHistory.length - 1);
+        if (m >= 0) {
+          this.searchMatchAt = m;
+          inp.value = this.replHistory[m]!;
+        }
+        this.updateSearchPrompt();
+        return;
+      }
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       this.submitRepl(inp.value);
@@ -276,7 +387,10 @@ export class Runner {
     this.replInput.value = '';
     this.print(`${this.replPrompt.textContent} `, 'prompt');
     this.print(line + '\n', 'echo');
-    if (line.trim() !== '' && this.replHistory[this.replHistory.length - 1] !== line) this.replHistory.push(line);
+    if (line.trim() !== '' && this.replHistory[this.replHistory.length - 1] !== line) {
+      this.replHistory.push(line);
+      this.saveReplHistory();
+    }
     this.histAt = this.replHistory.length;
     this.histDraft = '';
     const lines = [...this.replBuffer, line];
@@ -315,7 +429,10 @@ export class Runner {
       const line = toSend[i]!;
       this.print(`${prompt} `, 'prompt');
       this.print(line + '\n', 'echo');
-      if (line.trim() !== '' && this.replHistory[this.replHistory.length - 1] !== line) this.replHistory.push(line);
+      if (line.trim() !== '' && this.replHistory[this.replHistory.length - 1] !== line) {
+        this.replHistory.push(line);
+        this.saveReplHistory();
+      }
     }
     this.histAt = this.replHistory.length;
     this.histDraft = '';

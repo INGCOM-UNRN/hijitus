@@ -148,6 +148,24 @@ describe('terminal >>>', () => {
     expect(await prompt()).toBe('>>>');
     expect(errors).toEqual([]);
   });
+
+  it('el historial de la terminal sobrevive a una recarga y Ctrl+R busca hacia atrás (M72)', async () => {
+    await repl('alfa = 123');
+    await repl('beta = 456');
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+    await page.waitForFunction(() => !(document.getElementById('repl-input') as HTMLInputElement).disabled, null, { timeout: 60_000 });
+    await page.focus('#repl-input');
+    await page.press('#repl-input', 'Control+r');
+    expect(await prompt()).toBe('(buscar):');
+    await page.keyboard.type('alfa');
+    expect(await page.inputValue('#repl-input')).toBe('alfa = 123');
+    await page.press('#repl-input', 'Enter');
+    await page.waitForFunction(() => !(document.getElementById('repl-input') as HTMLInputElement).disabled);
+    await repl('alfa');
+    expect(await outputSince('>>> alfa')).toContain('123');
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('barra de menús y herramientas', () => {

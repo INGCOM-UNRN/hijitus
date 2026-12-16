@@ -15,6 +15,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 - **ui**: panel «Historial» con las versiones guardadas (hasta 50), diferencias por líneas contra el código actual y restauración deshacible
 - **bloques**: Archivo › Exportar bloques como SVG y PNG (incluye todas las pilas con el tema actual)
 - **terminal**: `Shift+Enter` en el editor envía la selección o la sentencia del cursor a la terminal `>>>`
+- **terminal**: el historial de la terminal se guarda por proyecto y `Ctrl+R` busca hacia atrás
 - **bloques**: «Extraer a una función…» en el menú de una sentencia: crea el `def` con los parámetros y el `return` que hacen falta, y deja la llamada en su lugar
 - **ui**: panel «Esquema» con las funciones del programa (anidadas) y el código principal; un clic lleva al texto y al bloque
 - **bloques**: doble clic (o Enter) en un hueco vacío abre un campo para escribir la expresión, que se convierte en bloques; si no es una expresión válida, lo dice y no cambia nada
