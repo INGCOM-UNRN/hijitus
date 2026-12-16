@@ -1103,7 +1103,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - lo prueba una e2e.
 - **Estado:** hecha
 
-#### M76 · Entradas guardadas y «repetir la última»
+#### M76 · Entradas guardadas y «repetir la última» ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** lo que el alumno escribió en los `input()` de una ejecución se puede volver a usar: «Repetir
@@ -1113,7 +1113,17 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - repetir da la misma salida sin escribir nada;
   - las entradas guardadas viajan en el zip del proyecto sin romper su formato;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - **Repetir con la misma entrada** (botón de la terminal, Ctrl+Shift+F5, Ejecutar):
+    - si en la última ejecución se escribió la entrada, responde cada `input()` con eso y lo
+      muestra igual que si se escribiera: la salida es la misma;
+    - si fue precargada, precarga la misma.
+  - **Entradas con nombre** por archivo para la entrada precargada:
+    - están en `FileEntry.entradas`, un campo opcional (el esquema anterior sigue valiendo);
+    - la UI está en `entradasui.ts`;
+    - viajan en el zip como `<programa>.entradas.json`, al lado de `.pruebas.yaml`.
+  - El plan decía `main.ts`: quedó en `run.ts`, `project.ts` y `entradasui.ts`.
+  - Unitarias en `test/project.test.ts`; e2e en `debugui.e2e`, que lee el zip con `zipfile`.
 
 #### M77 · «Esperando entrada» bien visible
 

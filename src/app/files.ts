@@ -19,6 +19,7 @@ import {
   legacyWorkspace,
   newWorkspace,
   pruebasFileName,
+  entradasFileName,
   removeFile,
   renameFile,
   reopenTab,
@@ -36,6 +37,7 @@ import { editorExtensions, refreshIndentUnit } from './editor.js';
 import { resetCanvasMarks } from './canvas.js';
 import { renderTabs } from './tabs.js';
 import { external, r, runner, setExternal } from './ejecucion.js';
+import { refreshEntradas } from './entradasui.js';
 import { consigna, consignaUrl, setConsigna } from './consignaui.js';
 import { refreshGuide } from './guias.js';
 import { refreshCasos, casosResults } from './probar.js';
@@ -176,6 +178,9 @@ export async function downloadProject() {
   const entries = await Promise.all(workspace.archivos.map(async (f) => ({ nombre: f.nombre, datos: enc.encode(await fileText(f)) })));
   // Las pruebas propias de cada programa, al lado (deckard-python §3.5).
   for (const f of workspace.archivos) if (f.pruebas?.trim()) entries.push({ nombre: pruebasFileName(f.nombre), datos: enc.encode(f.pruebas) });
+  // M76: y sus entradas guardadas, en JSON.
+  for (const f of workspace.archivos)
+    if (f.entradas?.length) entries.push({ nombre: entradasFileName(f.nombre), datos: enc.encode(`${JSON.stringify(f.entradas, null, 2)}\n`) });
   downloadBlob(new Blob([(await makeZip(entries)) as BlobPart], { type: 'application/zip' }), zipName(workspace));
 }
 
@@ -236,6 +241,7 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   setConsigna(meta.consigna, { save: false, url: meta.consignaUrl, show: opts.showConsigna === true });
   r?.setProject(workspace.id);
   r?.setWatchFile(key);
+  refreshEntradas();
   renderTabs();
   void refreshGuide();
   void refreshCasos();
@@ -332,13 +338,14 @@ export async function renameActive(clave = workspace.activo) {
 export async function duplicateActive() {
   const f = activeFile(workspace);
   if (!(await createFile(copyName(f.nombre, workspace), view.state.doc.toString(), { external, consigna, consignaUrl }))) return;
-  // La copia lleva también las pruebas propias.
-  if (f.pruebas) {
-    const pruebas = f.pruebas;
-    workspace = updateFile(workspace, workspace.activo, (x) => ({ ...x, pruebas }));
+  // La copia lleva también las pruebas propias y las entradas guardadas (M76).
+  if (f.pruebas || f.entradas) {
+    const { pruebas, entradas } = f;
+    workspace = updateFile(workspace, workspace.activo, (x) => ({ ...x, ...(pruebas ? { pruebas } : {}), ...(entradas ? { entradas } : {}) }));
     persistWorkspace();
-    void refreshCasos();
+    if (pruebas) void refreshCasos();
   }
+  refreshEntradas();
 }
 
 export async function deleteFile(clave = workspace.activo) {

@@ -201,6 +201,12 @@ export function initRun() {
         if (runToHere()) e.preventDefault();
         return;
       }
+      if (k === 'F5' && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
+        // M76: repetir la última ejecución con la misma entrada.
+        e.preventDefault();
+        r.repeatLast();
+        return;
+      }
       if (k === 'F5' && e.altKey && !e.ctrlKey && !e.shiftKey) {
         e.preventDefault();
         r.showCurrent();

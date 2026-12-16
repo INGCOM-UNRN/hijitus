@@ -43,6 +43,10 @@ Pyodide en un Worker (SPEC §3–§5): modos, harness, depurador, consola, sandb
   - En `_on_line`, `_check_condition` evalúa la condición. Si es falsa, no se pausa; en RUN se devuelve `None` y no `DISABLE`, para seguir mirando la línea. Si la condición da error, se pausa con `paused.conditionError`, y la consola lo muestra.
   - «Ejecutar hasta el cursor» (Ctrl+F10) es un breakpoint de un solo uso (`Runner.tempLine`) en la sentencia del cursor o del bloque con el foco. Viaja con los breakpoints hasta la próxima pausa, sea cual sea. Sin ejecución, depura con `start.continueFirst`: el harness empieza con Continuar.
   - Mientras el Worker atiende un `WATCH` o un `CONDITIONS`, lo siguiente espera en `pendingRefresh` o en `queuedCmd`: en el Modo A, un comando escrito antes de que el Worker vuelva a esperar se perdería.
+- **Repetir con la misma entrada y entradas guardadas (M76):**
+  - El Runner anota lo que se escribe en cada `input()` (`runInputs`) o la entrada precargada de la ejecución (`runPreloaded`). Al terminar, eso queda en `lastInputs`.
+  - «Repetir con la misma entrada» (`#console-repeat`, Ctrl+Shift+F5, Ejecutar) vuelve a ejecutar. Si la entrada fue escrita, responde cada `input_request` desde `replay` con `answerInput`, que la muestra igual que si se escribiera, y así la salida es la misma. Si fue precargada, precarga la misma, aunque la caja haya cambiado. Si el programa pide más que antes, se escribe a mano.
+  - Las entradas con nombre son por archivo: `FileEntry.entradas` (`project.ts`, validadas en `isWorkspace`), con la lista y sus botones (`entradasui.ts`) en la fila de la entrada precargada. Viajan en el zip del proyecto como `<programa>.entradas.json`, al lado de `.pruebas.yaml`.
 - **Valores sobre los bloques (M26):**
   - En una pausa, `BlockValues` (`blockvalues.ts`) pone un globo con `nombre = valor` sobre cada variable de la sentencia pausada: los bloques `py_name` de su cabecera y sus expresiones, y las variables de un `for`, que son campos. No pone globos en los cuerpos.
   - El valor sale del frame de la pausa o, si no está ahí, de las globales, con el formato del inspector.

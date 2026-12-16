@@ -16,6 +16,44 @@ export interface FileEntry {
   ejercicio?: Ejercicio;
   /** Las pruebas propias del programa, en el YAML de deckard-python §3.5 (opcional). */
   pruebas?: string;
+  /** M76: entradas con nombre para la entrada precargada (opcional). */
+  entradas?: EntradaGuardada[];
+}
+
+/** M76: una entrada guardada: las líneas que va a leer `input()`, con un nombre. */
+export interface EntradaGuardada {
+  nombre: string;
+  texto: string;
+}
+
+export const MAX_ENTRADAS = 20;
+export const MAX_ENTRADA_CHARS = 64 * 1024;
+export const MAX_ENTRADA_NOMBRE = 40;
+
+/** M76: el archivo de las entradas guardadas en el zip del proyecto, al lado del programa. */
+export const entradasFileName = (nombre: string) => `${nombre.replace(/\.py$/, '')}.entradas.json`;
+
+/** M76: guarda (o reemplaza, si ya hay una con ese nombre) una entrada del archivo. */
+export function saveEntrada(f: FileEntry, nombre: string, texto: string): FileEntry {
+  const e = { nombre: nombre.trim().slice(0, MAX_ENTRADA_NOMBRE), texto: texto.slice(0, MAX_ENTRADA_CHARS) };
+  const rest = (f.entradas ?? []).filter((x) => x.nombre !== e.nombre);
+  return { ...f, entradas: [...rest, e].slice(-MAX_ENTRADAS) };
+}
+
+/** M76: quita la entrada `nombre` del archivo (sin entradas, el campo desaparece). */
+export function removeEntrada(f: FileEntry, nombre: string): FileEntry {
+  const entradas = (f.entradas ?? []).filter((x) => x.nombre !== nombre);
+  const { entradas: _, ...rest } = f;
+  return entradas.length ? { ...rest, entradas } : rest;
+}
+
+function validEntradas(e: unknown): boolean {
+  return (
+    e === undefined ||
+    (Array.isArray(e) &&
+      e.length <= MAX_ENTRADAS &&
+      e.every((x) => x && typeof (x as EntradaGuardada).nombre === 'string' && typeof (x as EntradaGuardada).texto === 'string'))
+  );
 }
 
 /** Tope del YAML de pruebas de un archivo. */
@@ -264,7 +302,7 @@ export function isWorkspace(v: unknown): v is Workspace {
         typeof (w.entrega as { fecha?: unknown }).fecha === 'number' &&
         !!(w.entrega as { sha256?: unknown }).sha256 &&
         typeof (w.entrega as { sha256?: unknown }).sha256 === 'object')) &&
-    w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string' && validEjercicio((f as FileEntry).ejercicio) && ((f as FileEntry).pruebas === undefined || typeof (f as FileEntry).pruebas === 'string'))
+    w.archivos.every((f) => f && typeof (f as FileEntry).nombre === 'string' && typeof (f as FileEntry).clave === 'string' && validEjercicio((f as FileEntry).ejercicio) && ((f as FileEntry).pruebas === undefined || typeof (f as FileEntry).pruebas === 'string') && validEntradas((f as FileEntry).entradas))
   );
 }
 

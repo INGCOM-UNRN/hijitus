@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   addFile,
   closeTab,
+  entradasFileName,
+  MAX_ENTRADAS,
+  removeEntrada,
+  saveEntrada,
   openFiles,
   reopenTab,
   copyName,
@@ -171,3 +175,45 @@ print(json.dumps({i.filename: [z.read(i).decode(), i.compress_type, list(i.date_
     expect(solo.cerrados).toEqual([solo.archivos.find((f) => f.clave !== solo.activo)!.clave]);
   });
 });
+
+describe('entradas guardadas (M76)', () => {
+  const f = { nombre: 'programa.py', clave: 'archivo:1' };
+
+  it('guardar agrega, o reemplaza la del mismo nombre; borrar la quita', () => {
+    let g = saveEntrada(f, ' dos números ', '3\n4\n');
+    g = saveEntrada(g, 'vacía', '');
+    expect(g.entradas).toEqual([
+      { nombre: 'dos números', texto: '3\n4\n' },
+      { nombre: 'vacía', texto: '' },
+    ]);
+    g = saveEntrada(g, 'dos números', '5\n6\n');
+    expect(g.entradas).toEqual([
+      { nombre: 'vacía', texto: '' },
+      { nombre: 'dos números', texto: '5\n6\n' },
+    ]);
+    g = removeEntrada(removeEntrada(g, 'vacía'), 'dos números');
+    expect(g).toEqual(f);
+    expect('entradas' in g).toBe(false);
+  });
+
+  it('se queda con las últimas MAX_ENTRADAS', () => {
+    let g: typeof f & { entradas?: { nombre: string; texto: string }[] } = f;
+    for (let i = 0; i < MAX_ENTRADAS + 5; i++) g = saveEntrada(g, `e${i}`, String(i));
+    expect(g.entradas).toHaveLength(MAX_ENTRADAS);
+    expect(g.entradas![0]!.nombre).toBe('e5');
+  });
+
+  it('el proyecto las valida, y un proyecto sin ellas sigue valiendo', () => {
+    const w = newWorkspace('P');
+    expect(isWorkspace(w)).toBe(true);
+    const con = updateFile(w, w.activo, (x) => saveEntrada(x, 'a', '1'));
+    expect(isWorkspace(con)).toBe(true);
+    expect(isWorkspace(updateFile(w, w.activo, (x) => ({ ...x, entradas: [{ nombre: 1, texto: '' }] as never })))).toBe(false);
+  });
+
+  it('en el zip van al lado del programa', () => {
+    expect(entradasFileName('suma.py')).toBe('suma.entradas.json');
+    expect(entradasFileName('suma')).toBe('suma.entradas.json');
+  });
+});
+

@@ -1,7 +1,8 @@
 /**
  * Ejecución y depuración desde la interfaz (SPEC §4, §6.2).
  */
-import { launchBrowser, } from './browser.js';
+import { execFileSync } from 'node:child_process';
+import { launchBrowser } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
@@ -767,6 +768,73 @@ describe('ejecución desde la interfaz', () => {
     await page.click('#btn-stop');
     await idle();
     expect(await balloons()).toEqual([]);
+  });
+
+  it('repetir con la misma entrada y entradas guardadas por archivo, que viajan en el zip (M76)', async () => {
+    await setText('a = input("a? ")\nb = input("b? ")\nprint(int(a) + int(b))\n');
+    await page.waitForTimeout(400);
+    const out = () => page.locator('#console-out').innerText();
+    const clear = () => page.click('#console-clear');
+    await clear();
+    await page.click('#btn-run');
+    for (const v of ['3', '4']) {
+      await page.locator('#console-input input').waitFor({ state: 'visible' });
+      await page.fill('#console-input input', v);
+      await page.press('#console-input input', 'Enter');
+    }
+    await idle();
+    const first = await out();
+    expect(first).toBe('a? 3\nb? 4\n7\n');
+    // Repetir: la misma salida, sin escribir nada; también con Ctrl+Shift+F5.
+    await clear();
+    await page.click('#console-repeat');
+    await idle();
+    expect(await out()).toBe(first);
+    expect(await page.locator('#console-input').isHidden()).toBe(true);
+    await clear();
+    await page.keyboard.press('Control+Shift+F5');
+    await idle();
+    expect(await out()).toBe(first);
+
+    // Entradas guardadas: con la entrada precargada.
+    await page.click('#preload-toggle');
+    await page.fill('#preload', '10\n20');
+    await page.click('#preload-save');
+    await page.locator('#ask-field').waitFor();
+    await page.fill('#ask-field', 'diez y veinte');
+    await page.click('#ask-ok');
+    // El diálogo se cierra antes de que se guarde: se espera a la opción nueva.
+    await page.locator('#preload-saved option', { hasText: 'diez y veinte' }).waitFor({ state: 'attached' });
+    expect(await page.locator('#preload-saved option').allInnerTexts()).toEqual(['Entradas guardadas…', 'diez y veinte']);
+    await page.fill('#preload', '1\n1');
+    await page.selectOption('#preload-saved', 'diez y veinte');
+    expect(await page.inputValue('#preload')).toBe('10\n20');
+    await clear();
+    await page.click('#btn-run');
+    await idle();
+    expect(await out()).toContain('30');
+    // Repetir una ejecución precargada precarga lo mismo, aunque la caja cambie.
+    await page.fill('#preload', '2\n2');
+    await clear();
+    await page.click('#console-repeat');
+    await idle();
+    expect(await out()).toContain('30');
+
+    // En el zip del proyecto, al lado del programa.
+    await page.click('#menubar >> text="Archivo"');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[role="menu"]:visible >> text=Descargar el proyecto (.zip)')]);
+    const listed = execFileSync(
+      'python3',
+      ['-c', 'import json, sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nprint(json.dumps({n: z.read(n).decode() for n in z.namelist() if n.endswith(".entradas.json")}))', (await dl.path())!],
+      { encoding: 'utf8' },
+    );
+    const files = JSON.parse(listed) as Record<string, string>;
+    expect(Object.values(files).map((t) => JSON.parse(t))).toContainEqual([{ nombre: 'diez y veinte', texto: '10\n20' }]);
+
+    await page.click('#preload-delete');
+    expect(await page.locator('#preload-saved option').allInnerTexts()).toEqual(['Sin entradas guardadas']);
+    await page.fill('#preload', '');
+    await page.click('#preload-toggle');
   });
 
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {

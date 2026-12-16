@@ -179,6 +179,7 @@ export function initMenus() {
         { label: 'Poner o quitar breakpoint', shortcut: 'F9', action: () => void toggleBreakpointHere(true) },
         { label: 'Breakpoint con condición…', action: () => void editConditionHere(true) },
         { label: 'Ejecutar hasta el cursor', shortcut: 'Ctrl+F10', action: () => void runToHere(true) },
+        { label: 'Repetir con la misma entrada', shortcut: 'Ctrl+Shift+F5', action: () => void runner?.repeatLast() },
         'sep',
         { label: 'Ejecutar sin aislar (el archivo es mío)', action: () => void setExternal(false), enabled: () => external && !busy() },
       ],

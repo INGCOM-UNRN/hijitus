@@ -131,6 +131,44 @@ export class Runner {
   /** Probar casos: el alumno pidió detener (no es un veredicto). */
   private casosStopped = false;
 
+  // ------------------------------------------------------------------ repetir con la misma entrada (M76)
+
+  private readonly repeatButton: HTMLButtonElement;
+  /** La entrada precargada de la ejecución en curso, para repetirla. */
+  private runPreloaded: string[] | null = null;
+  /** Lo que se escribió en los `input()` de la ejecución en curso. */
+  private runInputs: string[] = [];
+  /** La entrada de la última ejecución (RUN o DEBUG): escrita, o precargada; null si no hubo una. */
+  private lastInputs: { lines: string[]; preloaded: boolean } | null = null;
+  /** Las respuestas que quedan por dar solas a los `input()` de esta ejecución. */
+  private replay: string[] | null = null;
+  /** La entrada precargada de esta ejecución, si la elige «repetir» y no el botón. */
+  private preloadOverride: string[] | null = null;
+
+  /** Responde un `input()`: lo muestra como si se hubiera escrito y lo anota para repetir. */
+  private answerInput(text: string) {
+    this.print(text + '\n', 'echo');
+    this.inputRow.hidden = true;
+    this.runInputs.push(text);
+    this.set('running');
+    this.rt!.provideInput(text);
+  }
+
+  /**
+   * «Repetir con la misma entrada» (M76): vuelve a ejecutar y responde solo
+   * los `input()` con lo que se escribió la última vez, en el mismo orden, así
+   * la salida es la misma. Si la última vez la entrada fue precargada, se
+   * precarga la misma. Si el programa pide más que antes, se escribe a mano.
+   */
+  repeatLast(): boolean {
+    if (this.state !== 'idle' || !this.lastInputs) return false;
+    const { lines, preloaded } = this.lastInputs;
+    if (preloaded || this.rt?.env === 'C') this.preloadOverride = [...lines];
+    else this.replay = [...lines];
+    this.start('run');
+    return true;
+  }
+
   // ------------------------------------------------------------------ expresiones vigiladas (M25)
 
   private readonly watchList: HTMLElement;
@@ -278,11 +316,10 @@ export class Runner {
       if (e.key !== 'Enter' || this.state !== 'input') return;
       const text = this.inputField.value;
       this.inputField.value = '';
-      this.print(text + '\n', 'echo');
-      this.inputRow.hidden = true;
-      this.set('running');
-      this.rt!.provideInput(text);
+      this.answerInput(text);
     });
+    this.repeatButton = document.getElementById('console-repeat') as HTMLButtonElement;
+    this.repeatButton.addEventListener('click', () => this.repeatLast());
     this.replInput = document.getElementById('repl-input') as HTMLInputElement;
     this.replPrompt = document.getElementById('repl-prompt')!;
     this.replInput.addEventListener('keydown', (e) => this.onReplKey(e));
@@ -376,6 +413,7 @@ export class Runner {
 
   private set(s: RunState) {
     this.state = s;
+    this.repeatButton.disabled = s !== 'idle' || !this.lastInputs;
     // M26: los globos son de la pausa: al seguir, se van.
     if (s !== 'paused') this.blockValues?.clear();
     this.replInput.disabled = s !== 'idle';
@@ -715,8 +753,12 @@ export class Runner {
     this.drewThisRun = false;
     this.lock(true);
     this.set('running');
-    const inputs = this.usesPreload() ? this.preload.value.split('\n') : undefined;
+    let inputs = this.usesPreload() && !this.replay ? this.preload.value.split('\n') : undefined;
     if (inputs && inputs[inputs.length - 1] === '') inputs.pop();
+    if (this.preloadOverride) inputs = this.preloadOverride;
+    this.preloadOverride = null;
+    this.runInputs = [];
+    this.runPreloaded = inputs ? [...inputs] : null;
     this.refreshing = false;
     this.pendingRefresh.clear();
     this.queuedCmd = null;
@@ -892,6 +934,12 @@ export class Runner {
         this.print(e.text, 'traza');
         break;
       case 'input_request':
+        if (this.replay?.length) {
+          // M76: repetir: la respuesta de la última vez, sin esperar al alumno.
+          this.answerInput(this.replay.shift()!);
+          break;
+        }
+        this.replay = null;
         this.showTab('terminal');
         this.set('input');
         this.inputRow.hidden = false;
@@ -975,6 +1023,9 @@ export class Runner {
         this.inputRow.hidden = true;
         this.clearHighlight();
         this.lock(false);
+        // M76: lo que leyeron los input() de esta ejecución, para repetirla.
+        this.lastInputs = this.runPreloaded ? { lines: this.runPreloaded, preloaded: true } : { lines: this.runInputs, preloaded: false };
+        this.replay = null;
         if (e.status === 'stopped') this.print('\n(Ejecución detenida.)\n', 'note');
         if (e.status === 'error' && e.error) this.showError(e.error);
         if (this.state !== 'unavailable') this.set('idle');

@@ -4,6 +4,7 @@
  * conecta cada módulo de la interfaz (`init*`) y arranca con el proyecto de la
  * última vez. Lo que comparten los módulos va por `ctx.ts`.
  */
+import { initEntradas } from './entradasui.js';
 import * as Blockly from 'blockly/core';
 import { EditorView } from 'codemirror';
 import { hasReserved, RESERVED_MESSAGE } from './reserved';
@@ -152,6 +153,7 @@ initBlockCmds();
 initCanvasKeys();
 initRun();
 initFiles();
+initEntradas();
 initTheme();
 initConsigna();
 initProbar();

@@ -147,6 +147,7 @@
       <section id="console" aria-label="Terminal">
         <div class="panel-bar">
           <span class="spacer"></span>
+          <button id="console-repeat" type="button" title="Ejecutar otra vez con lo que se escribió en los input() de la última ejecución (Ctrl+Shift+F5)" disabled>Repetir con la misma entrada</button>
           <button id="preload-toggle" type="button" aria-pressed="false" aria-controls="preload-row" title="Escribir antes de ejecutar las líneas que va a leer input()">Entrada precargada</button>
           <button id="console-copy" type="button" title="Copiar la salida de la última ejecución">Copiar salida</button>
           <button id="console-save" type="button" title="Descargar toda la consola como .txt">Descargar .txt</button>
@@ -161,6 +162,11 @@
         <div id="preload-row" hidden>
           <label for="preload">Entrada precargada (una línea por cada input()):</label>
           <textarea id="preload" rows="3" spellcheck="false"></textarea>
+          <div class="preload-saved">
+            <select id="preload-saved" aria-label="Entradas guardadas de este archivo"></select>
+            <button id="preload-save" type="button" title="Guardar esta entrada con un nombre, en este archivo">Guardar…</button>
+            <button id="preload-delete" type="button" title="Borrar la entrada guardada elegida">Borrar</button>
+          </div>
         </div>
       </section>
       <div id="guia-wrap"><div id="guia" class="guia"></div></div>
