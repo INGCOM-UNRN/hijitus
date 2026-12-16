@@ -37,10 +37,10 @@ La equivalencia se define sobre el árbol sintáctico, no sobre el texto. Todo l
 | Categoría | Con bloque propio | Fuera (va a bloque opaco) |
 | --- | --- | --- |
 | Literales y expresiones | `int`, `float`, `str`, `bool`, `None`; aritméticos, relacionales, lógicos; f-strings cuyos campos sean un nombre o un acceso `a[i]` / `a.b` | Walrus `:=`, f-strings con expresiones o format spec arbitrarios, operador ternario (v2) |
-| Asignación | `=` y aumentada sobre nombre, `a[i]` o `d[k]`; unpacking de nombres simples (`a, b = b, a`) | Unpacking anidado o con `*`, `global` / `nonlocal` |
+| Asignación | `=` y aumentada sobre nombre, `a[i]`, `d[k]` u `obj.attr` (M23); unpacking de nombres simples (`a, b = b, a`) | Unpacking anidado o con `*`, `global` / `nonlocal` |
 | Control de flujo | `if/elif/else`, `while`, `for x in range(...)`, `for x in iterable`, `for k, v in d.items()`, `for i, x in enumerate(...)`, `break`, `continue`, `pass` | `else` en bucles, `match/case`, comprensiones |
 | Datos | `list` y `dict`: literal, acceso, `append`, `pop`, `insert`, `in`, `len`, `keys/values/items`; slicing `a[i:j]` con límites opcionales; tuplas solo como resultado de `return a, b` o de unpacking | `set`, slicing con paso, métodos fuera de la lista |
-| Funciones | `def` con parámetros posicionales, `return`, recursión; el punto de entrada `if __name__ == "__main__":` | Valores por defecto (v2), `*args`, `**kwargs`, `lambda`, decoradores, generadores, clases |
+| Funciones | `def` con parámetros posicionales, `return`, recursión; el punto de entrada `if __name__ == "__main__":`; clases simples (M23): `class C:` o `class C(Base):` con sus métodos y `self.x` | Valores por defecto (v2), `*args`, `**kwargs`, `lambda`, decoradores, generadores, clases con varias bases, argumentos por nombre (`metaclass=`) o decoradores |
 | E/S y stdlib | `print` (con `sep`/`end`), las funciones de `lienzo` con sus argumentos por nombre (`color`, `grosor`, `relleno`, `tamaño`) y las de `turtle` (`circle` con `extent`/`steps`, `write` con `move`/`align`/`font`), `input`, `int`, `float`, `str`, `round`, `abs`, `min`, `max`, `sum`, `range`; `import math`, `import random` y sus funciones más usadas | Cualquier otro `import`, archivos, `try/except` (bloque opaco en v1; candidato a bloque propio en v2) |
 
 ### 1.2 Contrato formal

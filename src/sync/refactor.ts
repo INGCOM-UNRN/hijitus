@@ -72,6 +72,9 @@ function readsExpr(e: Expr | null | undefined, out: string[]): void {
     case 'attribute':
       out.push(e.module);
       return;
+    case 'getattr':
+      readsExpr(e.object, out);
+      return;
     case 'subscript':
       readsExpr(e.value, out);
       readsExpr(e.index, out);
@@ -120,7 +123,7 @@ function readsTarget(t: Target, out: string[]) {
   if (t.kind === 'subscript') {
     readsExpr(t.value, out);
     readsExpr(t.index, out);
-  }
+  } else if (t.kind === 'getattr') readsExpr(t.object, out);
 }
 
 /**
@@ -158,6 +161,10 @@ function readsStmt(s: Stmt, out: string[], deep: boolean): void {
       s.defaults.forEach((d) => readsExpr(d, out));
       if (deep) s.body.forEach((x) => readsStmt(x, out, deep));
       return;
+    case 'class':
+      if (s.base !== null) out.push(s.base);
+      if (deep) s.body.forEach((x) => readsStmt(x, out, deep));
+      return;
     case 'return':
       readsExpr(s.value, out);
       break;
@@ -187,6 +194,7 @@ function writesStmt(s: Stmt, out: string[]): void {
       out.push(...s.targets.filter((x) => x !== '___'));
       break;
     case 'def':
+    case 'class':
       out.push(s.name);
       return;
     case 'try':
@@ -216,6 +224,8 @@ function blocker(span: Stmt[]): string | null {
       case 'def':
         // Lo de adentro de un def anidado no escapa.
         return null;
+      case 'class':
+        return 'El tramo tiene una clase: no se puede extraer.';
       default: {
         const loop = inLoop || s.kind === 'for' || s.kind === 'while';
         for (const b of childBodies(s)) for (const x of b) {
@@ -269,20 +279,26 @@ const leading = (l: string) => /^[ \t]*/.exec(l)![0];
 
 /** Dónde está `id`: su cuerpo, su índice, el `def` que lo contiene (o null) y la sentencia de arriba del todo. */
 function locate(m: Module, id: string) {
-  type Found = { body: Stmt[]; index: number; fn: Stmt | null; fnDepth: number; top: Stmt };
-  const visit = (body: Stmt[], fn: Stmt | null, fnDepth: number, top: Stmt | null): Found | null => {
+  // `inClass`: el cuerpo es el de una clase (M23), no el de una función ni el del módulo.
+  type Found = { body: Stmt[]; index: number; fn: Stmt | null; fnDepth: number; top: Stmt; inClass: boolean };
+  const visit = (body: Stmt[], fn: Stmt | null, fnDepth: number, top: Stmt | null, inClass: boolean): Found | null => {
     for (let i = 0; i < body.length; i++) {
       const s = body[i]!;
       const t = top ?? s;
-      if (s.id === id) return { body, index: i, fn, fnDepth, top: t };
+      if (s.id === id) return { body, index: i, fn, fnDepth, top: t, inClass };
       for (const b of childBodies(s)) {
-        const r = s.kind === 'def' ? visit(b, s, fnDepth + 1, t) : visit(b, fn, fnDepth, t);
+        const r =
+          s.kind === 'def'
+            ? visit(b, s, fnDepth + 1, t, false)
+            : s.kind === 'class'
+              ? visit(b, fn, fnDepth, t, true)
+              : visit(b, fn, fnDepth, t, inClass);
         if (r) return r;
       }
     }
     return null;
   };
-  return visit(m.body, null, 0, null);
+  return visit(m.body, null, 0, null, false);
 }
 
 /**
@@ -301,6 +317,7 @@ export function extractFunction(
   const f = locate(m, id);
   if (!f) return { ok: false, error: 'No se encontró la sentencia.' };
   if (f.fnDepth > 1) return { ok: false, error: 'El tramo está dentro de una función anidada: no se puede extraer.' };
+  if (f.inClass) return { ok: false, error: 'El tramo está en el cuerpo de una clase: no se puede extraer.' };
   const span = f.body.slice(f.index, f.index + Math.max(1, count));
   if (span.some((s) => !s.range)) return { ok: false, error: 'No se encontró la sentencia.' };
   const why = blocker(span);
@@ -330,7 +347,7 @@ export function extractFunction(
     if (inLoop && body.some((x) => inSpan.has(x))) spanInLoop = true;
     for (const s of body) {
       if (inSpan.has(s)) continue;
-      if (!f.fn && (s.kind === 'def' || s.kind === 'import')) {
+      if (!f.fn && (s.kind === 'def' || s.kind === 'class' || s.kind === 'import')) {
         // En el módulo: lo que leen las funciones cuenta (leen globales); su nombre no es una variable.
         readsStmt(s, outsideReads, true);
         continue;
@@ -341,7 +358,7 @@ export function extractFunction(
       else writesOwn(s, own);
       if (inLoop || (s.range && s.range.from < spanFrom)) own.forEach((n) => boundBefore.add(n));
       readsOwn(s, outsideReads);
-      if (s.kind === 'def') readsStmt(s, outsideReads, true);
+      if (s.kind === 'def' || s.kind === 'class') readsStmt(s, outsideReads, true);
       else {
         const loop = inLoop || ((s.kind === 'for' || s.kind === 'while') && contains(s));
         for (const b of childBodies(s)) walkScope(b, loop);
@@ -367,6 +384,8 @@ export function extractFunction(
     }
   }
   if (reads.includes(OPAQUE)) return { ok: false, error: 'El tramo tiene una expresión fuera de los bloques (opaca): no se puede analizar.' };
+  // M23: `super()` sin argumentos necesita estar en el método de la clase.
+  if (reads.includes('super')) return { ok: false, error: 'El tramo usa super(): fuera del método de la clase no funcionaría.' };
   const writes: string[] = [];
   span.forEach((s) => writesStmt(s, writes));
   const uniq = (xs: string[]) => [...new Set(xs)];
@@ -462,6 +481,9 @@ function readsOwn(s: Stmt, out: string[]) {
       s.handlers.forEach((h) => readsExpr(h.type, out));
       return;
     case 'def':
+      return;
+    case 'class':
+      if (s.base !== null) out.push(s.base);
       return;
     default:
       readsStmt(s, out, false);

@@ -489,7 +489,7 @@ describe('IDE en el navegador', () => {
   it('el tooltip de un opaco dice por qué no tiene bloque (M05)', async () => {
     await page.evaluate(() => {
       const v = (window as any).__hijitus.view;
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'class Punto:\n    pass\n\ndoble = lambda x: 2 * x\n' } });
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'with open("datos.txt") as f:\n    pass\n\ndoble = lambda x: 2 * x\n' } });
     });
     await settle();
     const tips = () =>
@@ -499,7 +499,7 @@ describe('IDE en el navegador', () => {
         return { stmt: tip('py_opaque_stmt'), expr: tip('py_opaque_expr') };
       });
     let t = await tips();
-    expect(t.stmt).toMatch(/^Sin bloque: `class` no tiene bloque\./);
+    expect(t.stmt).toMatch(/^Sin bloque: `with` no tiene bloque\./);
     expect(t.expr).toMatch(/^Sin bloque: `lambda` no tiene bloque\./);
     // Otro motivo con el mismo bloque: el tooltip se actualiza.
     await setText('lambda x: 2 * x', '{2 * x for x in xs}');

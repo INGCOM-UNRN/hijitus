@@ -411,7 +411,7 @@ falta).
     - el programa no puede importarse a sí mismo por su nombre.
   - El plan nombraba `positions.ts` y `debugui.ts`: no hizo falta tocarlos.
 
-#### M23 · `class` con bloque propio
+#### M23 · `class` con bloque propio ✅
 
 - **Prioridad / esfuerzo:** media · L · **Ola:** 5 · **Depende de:** M04
 - **Qué:** clases simples (atributos y métodos con `self`) con bloque. Hoy van a opaco
@@ -422,7 +422,13 @@ falta).
   - el corpus tiene al menos tres programas con clases que pasan los contratos de round-trip;
   - el generador de propiedades produce clases;
   - el análisis de ámbitos respeta la regla de clase de Python.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `class` simple con bloque propio (`py_class`): a lo sumo una base que es un nombre, docstring, métodos y atributos de clase, en su propia pila como un `def`. `self.x` y `p.nombre` son `py_getattr`, también como destino de `=` y `+=`.
+  - Quedan opacas, con su motivo: varias bases, `metaclass=`, `class C():` y las decoradas.
+  - Ámbito: lo del cuerpo de la clase no se ve desde sus métodos ni desde una clase anidada; lo respetan el análisis, el renombrado y «ir a la definición». Esquema (M68) con las clases. «Extraer función» rechaza tramos en el cuerpo de una clase, los que contienen una clase y los que usan `super()`.
+  - Corpus: `57_clases_punto`, `58_clases_cuenta` y `59_clases_herencia` pasan los contratos de round-trip. El generador de propiedades produce clases, y pasan las 10.000.
+  - Arreglo de paso: el impresor perdía la línea en blanco después del docstring (también la de un `def`).
+  - SPEC §1.1 actualizada: las clases simples y `obj.attr` pasan a tener bloque.
 
 #### M24 · Breakpoints condicionales y «ejecutar hasta el cursor» ✅
 

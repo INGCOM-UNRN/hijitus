@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **bloques**: `class` tiene bloque propio, con sus métodos y atributos; `self.x` y `p.nombre` también, como valor y como destino de una asignación
 - **depurador**: «Paso atrás» (Ctrl+Shift+F10) vuelve a mostrar las pausas anteriores de la sesión, hasta 500, con su línea y sus variables; es solo la vista: el programa no retrocede, y lo dice
 - **ejecución**: un programa puede importar otros archivos `.py` del proyecto (`import util`); el depurador entra en ellos y cambia de pestaña, los breakpoints de esos archivos pausan, los errores muestran el archivo correcto, Probar casos los usa y la entrega los incluye
 - **terminal**: las salidas largas ya no traban la página (100.000 líneas en menos de un segundo); al subir durante la salida la terminal deja de saltar al final, y «Ir al final» la retoma
@@ -65,6 +66,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Corregido
 
+- **bloques**: editar un bloque de una función con docstring ya no borra la línea en blanco que lo separaba del cuerpo
 - **ejecución**: el tiempo de ejecución a veces contaba la espera de un `input()` que venía después de un `time.sleep`
 - **depurador**: en un programa largo, el bloque de la sentencia pausada queda a la vista (antes el lienzo se centraba en la pila entera y podía dejarlo afuera)
 - **ui**: cerrar un diálogo con Escape y abrir otro enseguida ya no deja el segundo sin efecto (por ejemplo, «Guardar» no guardaba)

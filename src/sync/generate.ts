@@ -116,6 +116,7 @@ function prec(e: Expr): number {
     case 'call':
     case 'method':
     case 'attribute':
+    case 'getattr':
     case 'subscript':
     case 'slice':
       return P_PRIMARY;
@@ -189,6 +190,8 @@ function genBare(e: Expr): string {
       return `${primary(e.object)}.${e.method}(${items(e.args)})`;
     case 'attribute':
       return `${e.module}.${e.attr}`;
+    case 'getattr':
+      return `${primary(e.object)}.${e.attr}`;
     case 'subscript':
       return `${primary(e.value)}[${genExpr(e.index, CTX_ITEM)}]`;
     case 'slice': {
@@ -257,7 +260,9 @@ function primary(e: Expr): string {
 }
 
 function genTarget(t: Target): string {
-  return t.kind === 'name' ? t.name : `${primary(t.value)}[${genExpr(t.index, CTX_ITEM)}]`;
+  if (t.kind === 'name') return t.name;
+  if (t.kind === 'getattr') return `${primary(t.object)}.${t.attr}`;
+  return `${primary(t.value)}[${genExpr(t.index, CTX_ITEM)}]`;
 }
 
 /** Valor de `return` / asignación: la tupla va sin paréntesis (salvo `paren`). */
@@ -326,6 +331,8 @@ export function genHeader(s: Stmt, opts: GenOptions = {}): string {
       return `for ${s.targets.join(', ')} in ${genExpr(s.iter)}:`;
     case 'def':
       return `def ${s.name}(${s.params.map((p, i) => (s.defaults[i] ? `${p}=${genExpr(s.defaults[i]!, CTX_ITEM)}` : p)).join(', ')}):`;
+    case 'class':
+      return s.base === null ? `class ${s.name}:` : `class ${s.name}(${s.base}):`;
     case 'return':
       return s.value ? `return ${topValue(s.value)}` : 'return';
     case 'break':
@@ -446,6 +453,7 @@ export function genStmtLines(s: Stmt, indent: string, opts: GenOptions = {}): st
       }
       break;
     case 'def':
+    case 'class':
       out.push(withComment(indent + genHeader(s), s.trailing));
       if (s.doc !== null) out.push(inner + s.doc);
       body(s.body, s.doc === null);

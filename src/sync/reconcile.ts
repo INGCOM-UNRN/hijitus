@@ -193,7 +193,7 @@ function parents(m: Module): number[] {
     for (const s of body) {
       const k = out.length;
       out.push(parent);
-      if (s.kind === 'if' || s.kind === 'try' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def')
+      if (s.kind === 'if' || s.kind === 'try' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def' || s.kind === 'class')
         for (const c of childBodies(s)) visit(c, k);
     }
   };

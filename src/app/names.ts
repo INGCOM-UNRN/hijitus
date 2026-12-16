@@ -108,7 +108,7 @@ export function frameOf(c: NameContext, r: NameRef): string | null {
   if (key === null || key === FREE) return null;
   if (key === MODULE_SCOPE) return MODULE_SCOPE;
   const s = c.stmts.find((x) => x.id === key);
-  return s?.kind === 'def' ? s.name : null;
+  return s?.kind === 'def' || s?.kind === 'class' ? s.name : null;
 }
 
 /** Todos los nombres de variable `name` del texto, en orden. */

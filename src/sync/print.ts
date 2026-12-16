@@ -179,7 +179,7 @@ class Printer {
       return;
     }
     const bodies = childBodies(s);
-    if (bodies.length === 0 && s.kind !== 'def' && s.kind !== 'if' && s.kind !== 'while' && s.kind !== 'for' && s.kind !== 'try') {
+    if (bodies.length === 0 && s.kind !== 'def' && s.kind !== 'class' && s.kind !== 'if' && s.kind !== 'while' && s.kind !== 'for' && s.kind !== 'try') {
       const lines = genStmtLines(s, indent, { noLeadingBlank: true, parenTuple, unit: this.unit });
       this.out += lead + lines[0]!.slice(indent.length) + lines.slice(1).map((l) => '\n' + l).join('');
       return;
@@ -205,6 +205,7 @@ class Printer {
         }
         break;
       case 'def':
+      case 'class':
         this.out += lead + header(genHeader(s), s.trailing) + '\n';
         if (s.doc !== null) {
           this.out += inner + s.doc;
@@ -250,8 +251,11 @@ class Printer {
     let prev: Stmt | null = null;
     b.forEach((s, i) => {
       const paren = this.parenTuple(b, i);
-      if (i === 0) this.stmt(s, indent, false, paren);
-      else {
+      if (i === 0) {
+        // Después del docstring, las líneas en blanco que lo separan del resto (como en `G`).
+        if (hasDoc) this.out += '\n'.repeat(s.blankBefore ?? 0);
+        this.stmt(s, indent, false, paren);
+      } else {
         const g = this.gap(prev, s, indent, false);
         this.out += g.text;
         this.stmt(s, indent, g.indented, paren);

@@ -948,6 +948,41 @@ describe('ejecución desde la interfaz', () => {
     await idle();
   });
 
+  it('se depura una clase: Paso adentro entra al método, con self en el inspector y su bloque marcado (M23)', async () => {
+    await setText('class Contador:\n    def __init__(self):\n        self.n = 0\n\n    def sumar(self, k):\n        self.n += k\n\n\nc = Contador()\nc.sumar(5)\nprint(c.n)\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    const step = async (btn: string) => {
+      const seq = await page.evaluate(() => (window as any).__hijitus.runner().lastPause.seq as number);
+      await page.click(btn);
+      await page.waitForFunction((n) => {
+        const r = (window as any).__hijitus.runner();
+        return r.current === 'paused' && r.lastPause?.seq !== n;
+      }, seq);
+    };
+    const active = () => page.evaluate(() => document.querySelector('.cm-run-active')?.textContent ?? null);
+    // La primera pausa es la cabecera de la clase; Paso la ejecuta entera.
+    expect(await active()).toBe('class Contador:');
+    await step('#btn-over');
+    expect(await active()).toBe('c = Contador()');
+    await step('#btn-over');
+    await step('#btn-into');
+    expect(await active()).toBe('self.n += k');
+    expect(await page.locator('#vars-body').innerText()).toContain('En sumar()');
+    expect(await page.locator('#vars-body').innerText()).toMatch(/k = 5/);
+    expect(await page.locator('#vars-body').innerText()).toMatch(/self = /);
+    // El bloque marcado es el de la sentencia del método.
+    const marked = await page.evaluate(() => {
+      const b = (window as any).__hijitus.runner().activeBlock;
+      return b ? [b.type, b.getRootBlock().type] : null;
+    });
+    expect(marked).toEqual(['py_aug_assign', 'py_class']);
+    await page.click('#btn-run');
+    await idle();
+    expect(await page.locator('#console-out').innerText()).toContain('5');
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

@@ -429,6 +429,47 @@ describe('esquema', () => {
     expect(errors).toEqual([]);
   });
 
+  it('class tiene bloque propio: editar sus campos solo toca su línea, y el esquema la muestra (M23)', async () => {
+    const SRC =
+      'class Punto:\n    """Un punto."""\n\n    def __init__(self, x):\n        self.x = x\n\n    def doble(self):\n        return self.x * 2\n\n\np = Punto(3)\nprint(p.doble(), p.x)\n';
+    await load(SRC, 'print');
+    expect(await blockOf('py_class')).not.toBeNull();
+    expect(await page.evaluate(() => (window as any).__hijitus.ws.getAllBlocks(false).filter((b: any) => b.type === 'py_getattr').length)).toBe(3);
+    expect(await blockOf('py_opaque_stmt')).toBeNull();
+    // El nombre de la clase y el de un atributo, desde los bloques.
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      ws.getAllBlocks(false).find((b: any) => b.type === 'py_class').setFieldValue('Vector', 'NAME');
+    });
+    await textIs(SRC.replace('class Punto:', 'class Vector:'));
+    await synced();
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      ws.getAllBlocks(false).find((b: any) => b.type === 'py_getattr' && b.getParent()?.type === 'py_assign').setFieldValue('valor', 'ATTR');
+    });
+    await textIs(SRC.replace('class Punto:', 'class Vector:').replace('self.x = x', 'self.valor = x'));
+    await synced();
+    // «＋ clase base» desde el menú del bloque.
+    await page.evaluate(() => {
+      const ws = (window as any).__hijitus.ws;
+      const b = ws.getAllBlocks(false).find((x: any) => x.type === 'py_class');
+      const opts: any[] = [];
+      b.customContextMenu(opts);
+      opts.find((o) => o.text === '＋ clase base').callback();
+    });
+    await page.waitForFunction(() => (window as any).__hijitus.view.state.doc.toString().startsWith('class Vector(Base):'));
+    await synced();
+    await page.click('#tab-esquema');
+    await page.waitForFunction(() => document.querySelectorAll('#esquema [role="treeitem"]').length === 4);
+    expect(await page.locator('#esquema [role="treeitem"] > .outline-label').allInnerTexts()).toEqual([
+      'class Vector(Base)',
+      'def __init__(self, x)',
+      'def doble(self)',
+      'Código principal',
+    ]);
+    expect(errors).toEqual([]);
+  });
+
   it('exporta todas las pilas como SVG y PNG con el tema actual (M36)', async () => {
     await load('x = 1\n\n\ndef f():\n    return 2\n', 'x = 1');
     await page.evaluate(() => (window as any).__hijitus.setTheme('dark'));

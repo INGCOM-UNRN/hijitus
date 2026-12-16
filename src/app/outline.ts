@@ -9,22 +9,23 @@ export interface OutlineItem {
   /** ID de la sentencia (el del bloque). */
   id: string;
   label: string;
-  kind: 'def' | 'main';
+  kind: 'def' | 'class' | 'main';
   children: OutlineItem[];
 }
 
-/** Las funciones de `body`, con las que están adentro (también dentro de if, for, while o try). */
+/** Las funciones y clases de `body`, con las que están adentro (también dentro de if, for, while o try). */
 function defsIn(body: Stmt[]): OutlineItem[] {
   const out: OutlineItem[] = [];
   for (const s of body) {
     if (s.kind === 'def') out.push({ id: s.id, label: `${s.name}(${s.params.join(', ')})`, kind: 'def', children: defsIn(s.body) });
+    else if (s.kind === 'class') out.push({ id: s.id, label: s.base === null ? s.name : `${s.name}(${s.base})`, kind: 'class', children: defsIn(s.body) });
     else for (const b of childBodies(s)) out.push(...defsIn(b));
   }
   return out;
 }
 
 /** ¿Es parte del código que corre al ejecutar el módulo? (no una función, un import, un comentario o un borrador) */
-const isMainCode = (s: Stmt) => s.kind !== 'def' && s.kind !== 'import' && s.kind !== 'comment' && s.kind !== 'draft';
+const isMainCode = (s: Stmt) => s.kind !== 'def' && s.kind !== 'class' && s.kind !== 'import' && s.kind !== 'comment' && s.kind !== 'draft';
 
 /** El esquema: las funciones en orden y, al final, el código principal (su primera sentencia). */
 export function outlineOf(m: Module): OutlineItem[] {
@@ -56,7 +57,7 @@ export class Outline {
     this.tree.setAttribute('aria-label', 'Esquema del programa');
     this.empty = document.createElement('p');
     this.empty.className = 'outline-empty';
-    this.empty.textContent = 'Sin funciones ni código todavía.';
+    this.empty.textContent = 'Sin funciones, clases ni código todavía.';
     host.append(this.tree, this.empty);
     this.tree.addEventListener('keydown', (e) => this.onKey(e));
     this.tree.addEventListener('click', (e) => {
@@ -84,7 +85,7 @@ export class Outline {
         li.tabIndex = -1;
         const label = document.createElement('span');
         label.className = 'outline-label';
-        label.textContent = it.kind === 'def' ? `def ${it.label}` : it.label;
+        label.textContent = it.kind === 'main' ? it.label : `${it.kind} ${it.label}`;
         li.append(label);
         if (it.children.length) {
           li.setAttribute('aria-expanded', 'true');

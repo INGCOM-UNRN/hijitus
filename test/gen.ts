@@ -66,6 +66,8 @@ export class Gen {
         return { kind: 'call', callee, args, kwargs };
       }
       case 6: {
+        // M23: el atributo de un objeto (`self.x`, `p.nombre`).
+        if (this.chance(0.3)) return { kind: 'getattr', object: this.chance(0.5) ? { kind: 'name', name: 'self' } : sub(), attr: this.attr() };
         const method = this.pick(['append', 'pop', 'insert', 'keys', 'values', 'items', 'lower', 'count', 'forward', 'ñandú']);
         return { kind: 'method', object: sub(), method, args: Array.from({ length: this.int(3) }, sub) };
       }
@@ -109,6 +111,10 @@ export class Gen {
     return { kind: 'fstring', prefix: this.pick(['f', 'F']), quote: this.pick(['"', "'"]), parts };
   }
 
+  attr(): string {
+    return this.pick(['x', 'nombre', 'saldo', 'año']);
+  }
+
   leaf(): Expr {
     switch (this.int(6)) {
       case 0:
@@ -125,7 +131,11 @@ export class Gen {
   }
 
   target(): Target {
-    return this.chance(0.8) ? { kind: 'name', name: this.name() } : { kind: 'subscript', value: { kind: 'name', name: this.name() }, index: this.expr(1) };
+    const r = this.r();
+    if (r < 0.7) return { kind: 'name', name: this.name() };
+    if (r < 0.85) return { kind: 'subscript', value: { kind: 'name', name: this.name() }, index: this.expr(1) };
+    // M23: `self.x = …`.
+    return { kind: 'getattr', object: { kind: 'name', name: this.pick(['self', 'p']) }, attr: this.attr() };
   }
 
   /** Expresión válida como sentencia, sin que `B` la reinterprete (docstring, `...`). */
@@ -208,6 +218,7 @@ export class Gen {
         doc: this.chance(0.3) ? '"""Documentación."""' : null,
         body: body({ inLoop: false, inDef: true }),
       }),
+      () => this.klass(d),
     ];
     if (this.chance(0.06)) return this.draft(d, ctx);
     const isCompound = d > 0 && this.chance(0.45);
@@ -216,6 +227,35 @@ export class Gen {
     const multiLineOpaque = s.kind === 'opaque' && s.lines.length > 1;
     if (s.kind !== 'comment' && s.kind !== 'draft' && !multiLineOpaque && this.chance(0.2)) s.trailing = this.comment();
     return s;
+  }
+
+  /**
+   * M23: una clase con atributos de clase y métodos con `self`. Su cuerpo no
+   * está en un bucle ni en una función (ahí `break` y `return` no valen).
+   */
+  klass(d: number): StmtBody {
+    const ctx: Ctx = { inLoop: false, inDef: false, atModule: false };
+    const body = this.body(d - 1, ctx);
+    for (let k = this.int(3); k > 0; k--) {
+      const params = ['self', ...Array.from({ length: this.int(3) }, (_, i) => `p${i}`)];
+      const method: Stmt = {
+        kind: 'def',
+        id: this.id(),
+        name: this.pick(['__init__', '__str__', 'mover', 'señal']),
+        params,
+        defaults: params.map(() => null),
+        doc: this.chance(0.2) ? '"""Método."""' : null,
+        body: this.body(Math.max(0, d - 2), { inLoop: false, inDef: true }),
+      };
+      body.splice(this.int(body.length + 1), 0, method);
+    }
+    return {
+      kind: 'class',
+      name: this.pick(['Punto', 'Cuenta', 'Ñandú']),
+      base: this.chance(0.3) ? this.pick(['Punto', 'object', 'Exception']) : null,
+      doc: this.chance(0.3) ? '"""Una clase."""' : null,
+      body,
+    };
   }
 
   body(d: number, ctx: Ctx, min = 0, spread = 4): Stmt[] {

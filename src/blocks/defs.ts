@@ -419,6 +419,21 @@ export function defineBlocks() {
     },
   });
 
+  define('py_class', {
+    kind: 'stmt',
+    colour: HUE.fn,
+    init: { base: false, doc: false },
+    tooltip: 'Clase: class Nombre: con sus métodos (def __init__(self): …). Con base: class Hija(Madre):',
+    build(b) {
+      const head = b.appendDummyInput('HEAD').appendField('class').appendField(txt('Clase'), 'NAME');
+      if (b.st.base) head.appendField('(').appendField(txt('Base'), 'BASE').appendField(')');
+      b.appendEndRowInput('CLOSE').appendField(':');
+      if (b.st.doc) b.appendDummyInput('DOC_ROW').appendField(new FieldMultilineInput('"""Descripción."""'), 'DOC');
+      b.appendStatementInput('DO');
+    },
+    menu: (b) => [toggle(b, 'base', '＋ clase base', '− clase base'), toggle(b, 'doc', '＋ docstring', '− docstring')],
+  });
+
   define('py_return', {
     kind: 'stmt',
     colour: HUE.fn,
@@ -640,6 +655,16 @@ export function defineBlocks() {
       void b.appendDummyInput().appendField(dd(['math', 'random', 'lienzo', 'turtle']), 'MODULE').appendField('.').appendField(txt('pi'), 'ATTR'),
   });
 
+  define('py_getattr', {
+    kind: 'expr',
+    colour: HUE.data,
+    tooltip: 'Atributo de un objeto: obj.nombre (self.x, p.nombre)',
+    build(b) {
+      b.appendValueInput('OBJ');
+      b.appendDummyInput('A').appendField('.').appendField(txt('x'), 'ATTR');
+    },
+  });
+
   define('py_subscript', {
     kind: 'expr',
     colour: HUE.data,
@@ -800,7 +825,11 @@ export const toolbox = {
       kind: 'category',
       name: 'Datos',
       colour: String(HUE.data),
-      contents: ['py_list', 'py_listcomp', 'py_dict', 'py_subscript', 'py_slice', 'py_method', 'py_tuple'].map((type) => ({ kind: 'block', type })),
+      contents: [
+        ...['py_list', 'py_listcomp', 'py_dict', 'py_subscript', 'py_slice', 'py_method', 'py_tuple'].map((type) => ({ kind: 'block', type })),
+        // M23: `self.x`, con el objeto ya puesto.
+        { kind: 'block', type: 'py_getattr', inputs: { OBJ: { block: { type: 'py_name', fields: { NAME: 'self' } } } } },
+      ],
     },
     {
       kind: 'category',
@@ -812,6 +841,21 @@ export const toolbox = {
         { kind: 'block', type: 'py_call' },
         { kind: 'block', type: 'py_def' },
         { kind: 'block', type: 'py_return' },
+        // M23: una clase con su `__init__(self)`.
+        {
+          kind: 'block',
+          type: 'py_class',
+          inputs: {
+            DO: {
+              block: {
+                type: 'py_def',
+                extraState: { n: 1, doc: false, defaults: 0 },
+                fields: { NAME: '__init__', P0: 'self' },
+                inputs: { DO: { block: { type: 'py_pass' } } },
+              },
+            },
+          },
+        },
         // Punto de entrada, con la llamada a main() ya puesta.
         {
           kind: 'block',

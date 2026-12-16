@@ -96,6 +96,8 @@ function exprState(e: Expr, id: string): BState | undefined {
       };
     case 'attribute':
       return { type: 'py_attribute', id, fields: { MODULE: e.module, ATTR: e.attr } };
+    case 'getattr':
+      return { type: 'py_getattr', id, fields: { ATTR: e.attr }, inputs: inputs([['OBJ', e.object]]) };
     case 'subscript':
       return { type: 'py_subscript', id, inputs: inputs([['VALUE', e.value], ['INDEX', e.index]]) };
     case 'slice':
@@ -373,6 +375,14 @@ export function stmtState(s: Stmt): BState {
       if (s.doc !== null) fields.DOC = s.doc;
       body('DO', s.body);
       break;
+    case 'class':
+      st.type = 'py_class';
+      extra = { base: s.base !== null, doc: s.doc !== null };
+      fields.NAME = s.name;
+      if (s.base !== null) fields.BASE = s.base;
+      if (s.doc !== null) fields.DOC = s.doc;
+      body('DO', s.body);
+      break;
     case 'return':
       st.type = 'py_return';
       extra = { value: s.value !== null };
@@ -421,6 +431,7 @@ export function bodyInputs(s: Stmt): [string, Stmt[]][] {
     case 'while':
     case 'for':
     case 'def':
+    case 'class':
       return [['DO', s.body]];
     default:
       return [];
@@ -441,7 +452,7 @@ export function moduleRuns(m: Module): { kind: RunKind; stmts: Stmt[] }[] {
     run = [];
   };
   for (const s of m.body) {
-    if (s.kind === 'def') {
+    if (s.kind === 'def' || s.kind === 'class') {
       flush();
       out.push({ kind: 'def', stmts: [s] });
     } else if (s.kind === 'draft' && s.value) {
@@ -545,6 +556,8 @@ export function stateExpr(b: BState | undefined): Expr {
       return { kind: 'method', object: at('OBJ'), method: String(f.METHOD), args: range('A') };
     case 'py_attribute':
       return { kind: 'attribute', module: f.MODULE, attr: String(f.ATTR) };
+    case 'py_getattr':
+      return { kind: 'getattr', object: at('OBJ'), attr: String(f.ATTR) };
     case 'py_subscript':
       return { kind: 'subscript', value: at('VALUE'), index: at('INDEX') };
     case 'py_slice': {
@@ -592,7 +605,7 @@ export function stateExpr(b: BState | undefined): Expr {
 
 function stateTarget(b: BState | undefined): Target {
   const e = stateExpr(b);
-  if (e.kind === 'name' || e.kind === 'subscript') return e;
+  if (e.kind === 'name' || e.kind === 'subscript' || e.kind === 'getattr') return e;
   return { kind: 'name', name: '___' };
 }
 
@@ -721,6 +734,16 @@ export function stateStmt(b: BState): Stmt {
         params: Array.from({ length: n }, (_, i) => String(f[`P${i}`])),
         // Los valores por defecto son un sufijo de los parámetros.
         defaults: Array.from({ length: n }, (_, i) => (i >= n - ((x.defaults as number | undefined) ?? 0) ? at(`D${i}`) : null)),
+        doc: x.doc ? String(f.DOC) : null,
+        body: body('DO'),
+      };
+      break;
+    case 'py_class':
+      s = {
+        kind: 'class',
+        id,
+        name: String(f.NAME),
+        base: x.base ? String(f.BASE ?? 'object') : null,
         doc: x.doc ? String(f.DOC) : null,
         body: body('DO'),
       };

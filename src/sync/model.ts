@@ -31,6 +31,8 @@ export type Expr =
   | { kind: 'method'; object: Expr; method: string; args: Expr[] }
   /** Atributo de módulo permitido, p. ej. `math.pi`. */
   | { kind: 'attribute'; module: AllowedModule; attr: string }
+  /** Atributo de un objeto: `self.x`, `p.nombre` (M23). */
+  | { kind: 'getattr'; object: Expr; attr: string }
   | { kind: 'subscript'; value: Expr; index: Expr }
   | { kind: 'slice'; value: Expr; lower: Expr | null; upper: Expr | null }
   | { kind: 'list'; items: Expr[] }
@@ -87,8 +89,11 @@ export const CALL_KWARGS: ReadonlyMap<string, readonly string[]> = new Map([
   ['turtle.write', ['move', 'align', 'font']],
 ]);
 
-/** Destino de asignación: nombre, `a[i]` o `d[k]`. */
-export type Target = { kind: 'name'; name: string } | { kind: 'subscript'; value: Expr; index: Expr };
+/** Destino de asignación: nombre, `a[i]` o `d[k]`, o (M23) un atributo, `self.x`. */
+export type Target =
+  | { kind: 'name'; name: string }
+  | { kind: 'subscript'; value: Expr; index: Expr }
+  | { kind: 'getattr'; object: Expr; attr: string };
 
 export type StmtBody =
   | { kind: 'expr'; value: Expr }
@@ -117,6 +122,11 @@ export type StmtBody =
    * (v2, §1.1). Como en Python, los que tienen valor van al final.
    */
   | { kind: 'def'; name: string; params: string[]; defaults: (Expr | null)[]; doc: string | null; body: Stmt[] }
+  /**
+   * Clase simple (M23): a lo sumo una base que es un nombre, y su docstring
+   * aparte, como en `def`. Los métodos son los `def` de su cuerpo.
+   */
+  | { kind: 'class'; name: string; base: string | null; doc: string | null; body: Stmt[] }
   | { kind: 'return'; value: Expr | null }
   | { kind: 'break' }
   | { kind: 'continue' }
@@ -183,6 +193,7 @@ export function childBodies(s: Stmt): Stmt[][] {
     case 'while':
     case 'for':
     case 'def':
+    case 'class':
       return [s.body];
     default:
       return [];
@@ -197,7 +208,7 @@ export function childBodies(s: Stmt): Stmt[][] {
 export function allStmts(body: Stmt[], out: Stmt[] = []): Stmt[] {
   for (const s of body) {
     out.push(s);
-    if (s.kind === 'if' || s.kind === 'try' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def')
+    if (s.kind === 'if' || s.kind === 'try' || s.kind === 'while' || s.kind === 'for' || s.kind === 'def' || s.kind === 'class')
       for (const b of childBodies(s)) allStmts(b, out);
   }
   return out;

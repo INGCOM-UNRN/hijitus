@@ -394,6 +394,8 @@ class Converter {
         return this.forStmt(n);
       case 'function_definition':
         return this.defStmt(n);
+      case 'class_definition':
+        return this.classStmt(n);
       case 'return_statement': {
         const v = this.named(n);
         if (v.length === 0) return { kind: 'return', value: null };
@@ -462,7 +464,12 @@ class Converter {
       const e = this.subscript(n);
       if (e.kind === 'subscript') return e;
     }
-    if (n.type === 'attribute') fail(`asignar a un atributo (\`${snippet(n)} = …\`) no tiene bloque`);
+    if (n.type === 'attribute') {
+      // M23: `self.x = …`; el de un módulo (`math.pi = …`) no tiene sentido como bloque.
+      const e = this.expr(n);
+      if (e.kind === 'getattr') return e;
+      fail(`asignar a un atributo de módulo (\`${snippet(n)} = …\`) no tiene bloque`);
+    }
     fail(`asignar a \`${snippet(n)}\` no tiene bloque`);
   }
 
@@ -633,6 +640,30 @@ class Converter {
     );
   }
 
+  /** M23: `class Nombre:` o `class Nombre(Base):`, con su docstring aparte. */
+  private classStmt(n: Node): StmtBody {
+    if (n.childForFieldName('type_parameters')) fail('los parámetros de tipo (`class C[T]`) no tienen bloque');
+    let base: string | null = null;
+    const sup = n.childForFieldName('superclasses');
+    if (sup) {
+      const bases = this.named(sup);
+      if (bases.length > 1 || (bases[0] && bases[0].type !== 'identifier')) {
+        fail('solo tienen bloque las clases con a lo sumo una base que es un nombre (`class B(A):`)');
+      }
+      base = bases[0]?.text ?? null;
+      // `class C():` sin bases se reescribiría como `class C:`: queda opaco para no cambiar el texto.
+      if (base === null) fail('`class C():` con paréntesis vacíos no tiene bloque (escribí `class C:`)');
+    }
+    const { body, header } = this.clauseBody(n, 'body');
+    let doc: string | null = null;
+    const d = body[0];
+    if (d && d.kind === 'expr' && d.value.kind === 'string' && d.trailing === undefined && d.inner === undefined) {
+      doc = d.value.raw;
+      body.shift();
+    }
+    return withHeader({ kind: 'class', name: field(n, 'name').text, base, doc, body }, header);
+  }
+
   /**
    * Cuerpo de una cláusula (`block` en el campo `fieldName`), más los
    * comentarios hijos directos de la cláusula: el de la línea de cabecera y
@@ -786,10 +817,11 @@ class Converter {
       case 'attribute': {
         this.named(n);
         const obj = field(n, 'object');
-        if (obj.type !== 'identifier' || !MODULES.has(obj.text)) {
-          fail(`el atributo \`.${field(n, 'attribute').text}\` no tiene bloque (solo los de \`${[...MODULES].join('`, `')}\`)`);
-        }
-        return { kind: 'attribute', module: obj.text as AllowedModule, attr: field(n, 'attribute').text };
+        const attr = field(n, 'attribute').text;
+        if (obj.type === 'identifier' && MODULES.has(obj.text)) return { kind: 'attribute', module: obj.text as AllowedModule, attr };
+        // M23: el atributo de cualquier objeto (`self.x`, `p.nombre`).
+        if (NON_EXPR.has(obj.type)) fail(`el atributo \`.${attr}\` de \`${snippet(obj)}\` no tiene bloque`);
+        return { kind: 'getattr', object: this.expr(obj), attr };
       }
       case 'subscript':
         return this.subscript(n);

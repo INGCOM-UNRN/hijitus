@@ -11,7 +11,7 @@ import type { Node } from 'web-tree-sitter';
 /** Construcciones sin bloque, por tipo de nodo de Tree-sitter. */
 const SIN_BLOQUE: Record<string, string> = {
   // Sentencias
-  class_definition: '`class` no tiene bloque',
+  class_definition: 'esta forma de `class` no tiene bloque',
   with_statement: '`with` no tiene bloque',
   decorated_definition: 'los decoradores (`@…`) no tienen bloque',
   match_statement: '`match` no tiene bloque',

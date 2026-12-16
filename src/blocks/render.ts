@@ -43,6 +43,7 @@ function shallow(s: Stmt): Stmt {
     case 'while':
     case 'for':
     case 'def':
+    case 'class':
       return { ...s, body: [] };
     default:
       return s;

@@ -137,6 +137,8 @@ function blockOp(kind: string, r: number[]): Promise<string | null> {
             else if (b.type === 'py_string') cands.push([b, 'RAW', STRS]);
             else if (b.type === 'py_comment') cands.push([b, 'TEXT', ['# un comentario', '# con ñ y acentos: á é']]);
             else if (b.type === 'py_def') cands.push([b, 'NAME', ['funcion_nueva', 'otra']]);
+            else if (b.type === 'py_class') cands.push([b, 'NAME', ['ClaseNueva', 'Ñandú']]);
+            else if (b.type === 'py_getattr') cands.push([b, 'ATTR', ['valor', 'año']]);
           }
           const c = pick(cands);
           if (!c) return null;

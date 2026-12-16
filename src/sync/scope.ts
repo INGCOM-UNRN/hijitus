@@ -27,6 +27,12 @@ export interface ScopeInfo {
    * (M57, ir a la definición). Los parámetros apuntan a su `def`.
    */
   firstBinding: Map<string, Map<string, string>>;
+  /**
+   * M23: los ámbitos que son de una clase (su ID). Lo que se liga en el cuerpo
+   * de una clase no se ve desde sus métodos: el padre de un método es el
+   * ámbito que contiene a la clase, como en Python.
+   */
+  classScopes: Set<string>;
 }
 
 /** Nombres que asigna el código de un bloque opaco. */
@@ -46,6 +52,7 @@ function bindings(s: Stmt, opaque?: OpaqueBindings): string[] {
     case 'for':
       return s.targets.filter((t) => t !== '___');
     case 'def':
+    case 'class':
       return [s.name];
     case 'try':
       return s.handlers.flatMap((h) => (h.name ? [h.name] : []));
@@ -65,8 +72,15 @@ export function analyzeScopes(m: Module, opaque?: OpaqueBindings): ScopeInfo {
     parent: new Map(),
     shadowing: new Map(),
     firstBinding: new Map([[MODULE_SCOPE, new Map()]]),
+    classScopes: new Set(),
   };
   const bindingSites: { scope: string; stmt: Stmt; names: string[] }[] = [];
+  // El ámbito que ve lo definido en `scope`: el primero que no es de una clase.
+  const outer = (scope: string) => {
+    let s = scope;
+    while (info.classScopes.has(s)) s = info.parent.get(s) ?? MODULE_SCOPE;
+    return s;
+  };
   const visit = (body: Stmt[], scope: string) => {
     for (const s of body) {
       info.scopeOf.set(s.id, scope);
@@ -80,7 +94,15 @@ export function analyzeScopes(m: Module, opaque?: OpaqueBindings): ScopeInfo {
       if (s.kind === 'def') {
         info.names.set(s.id, new Set(s.params));
         info.firstBinding.set(s.id, new Map(s.params.map((p) => [p, s.id])));
-        info.parent.set(s.id, scope);
+        // Un método no ve los nombres de su clase: su padre es el de afuera de la clase.
+        info.parent.set(s.id, outer(scope));
+        visit(s.body, s.id);
+      } else if (s.kind === 'class') {
+        info.names.set(s.id, new Set());
+        info.firstBinding.set(s.id, new Map());
+        // Una clase anidada en otra tampoco ve los nombres de la de afuera.
+        info.parent.set(s.id, outer(scope));
+        info.classScopes.add(s.id);
         visit(s.body, s.id);
       } else {
         for (const b of childBodies(s)) visit(b, scope);
@@ -90,7 +112,8 @@ export function analyzeScopes(m: Module, opaque?: OpaqueBindings): ScopeInfo {
   visit(m.body, MODULE_SCOPE);
   const globals = info.names.get(MODULE_SCOPE)!;
   for (const { scope, stmt, names } of bindingSites) {
-    if (scope === MODULE_SCOPE || stmt.kind === 'def') continue;
+    // El cuerpo de una clase no crea variables locales: sus nombres son atributos.
+    if (scope === MODULE_SCOPE || stmt.kind === 'def' || stmt.kind === 'class' || info.classScopes.has(scope)) continue;
     const shadow = names.filter((n) => globals.has(n));
     if (shadow.length) info.shadowing.set(stmt.id, shadow);
   }
@@ -156,6 +179,10 @@ function renameExpr(e: Expr, from: string, to: string): void {
       renameExpr(e.object, from, to);
       e.args.forEach((v) => renameExpr(v, from, to));
       return;
+    case 'getattr':
+      // El atributo no es una variable: solo el objeto.
+      renameExpr(e.object, from, to);
+      return;
     case 'subscript':
       renameExpr(e.value, from, to);
       renameExpr(e.index, from, to);
@@ -199,6 +226,8 @@ function renameExpr(e: Expr, from: string, to: string): void {
 function renameTarget(t: Target, from: string, to: string): void {
   if (t.kind === 'name') {
     if (t.name === from) t.name = to;
+  } else if (t.kind === 'getattr') {
+    renameExpr(t.object, from, to);
   } else {
     renameExpr(t.value, from, to);
     renameExpr(t.index, from, to);
@@ -213,7 +242,10 @@ function renameTarget(t: Target, from: string, to: string): void {
  */
 export function renameInScope(m: Module, info: ScopeInfo, scope: string, from: string, to: string): Set<string> {
   const touched = new Set<string>();
-  const visit = (body: Stmt[], cur: string) => {
+  // `enc`: el ámbito que ve una función definida en este cuerpo. Es `cur`,
+  // salvo en el cuerpo de una clase (M23): sus métodos no ven sus nombres,
+  // sino los del ámbito que contiene a la clase.
+  const visit = (body: Stmt[], cur: string, enc: string = cur) => {
     for (const s of body) {
       const before = JSON.stringify(s);
       const inScope = cur === scope;
@@ -251,6 +283,11 @@ export function renameInScope(m: Module, info: ScopeInfo, scope: string, from: s
             // Los valores por defecto se evalúan en el ámbito que contiene a la función.
             s.defaults.forEach((d) => d && renameExpr(d, from, to));
             break;
+          case 'class':
+            if (s.name === from) s.name = to;
+            // La base se evalúa en el ámbito que contiene a la clase.
+            if (s.base === from) s.base = to;
+            break;
           case 'return':
             if (s.value) renameExpr(s.value, from, to);
             break;
@@ -261,9 +298,14 @@ export function renameInScope(m: Module, info: ScopeInfo, scope: string, from: s
       if (s.kind === 'def') {
         // La función anidada sigue en el mismo ámbito para el renombrado si no liga el nombre.
         const own = info.names.get(s.id);
-        visit(s.body, inScope && !own?.has(from) ? scope : s.id);
+        visit(s.body, enc === scope && !own?.has(from) ? scope : s.id);
+      } else if (s.kind === 'class') {
+        // El cuerpo de la clase ve los nombres de afuera (sin los de una clase que la
+        // contenga), salvo los que liga; sus métodos, solo los de afuera.
+        const own = info.names.get(s.id);
+        visit(s.body, enc === scope && !own?.has(from) ? scope : s.id, enc);
       } else {
-        for (const b of childBodies(s)) visit(b, cur);
+        for (const b of childBodies(s)) visit(b, cur, enc);
       }
       if (JSON.stringify(s) !== before) touched.add(s.id);
     }
