@@ -176,6 +176,8 @@ export function initMenus() {
         'sep',
         { label: 'Terminar', shortcut: 'Shift+F5', ...viaButton(buttons.stop) },
         { label: 'Ir a la línea actual', shortcut: 'Alt+F5', ...viaButton(buttons.here) },
+        { label: 'Paso atrás (solo la vista)', shortcut: 'Ctrl+Shift+F10', action: () => void runner?.stepBack(), enabled: () => runner?.current === 'paused' },
+        { label: 'Paso adelante (solo la vista)', shortcut: 'Ctrl+Shift+F11', action: () => void runner?.stepForward(), enabled: () => runner?.current === 'paused' },
         { label: 'Poner o quitar breakpoint', shortcut: 'F9', action: () => void toggleBreakpointHere(true) },
         { label: 'Breakpoint con condición…', action: () => void editConditionHere(true) },
         { label: 'Ejecutar hasta el cursor', shortcut: 'Ctrl+F10', action: () => void runToHere(true) },

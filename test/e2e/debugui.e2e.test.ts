@@ -877,6 +877,77 @@ describe('ejecución desde la interfaz', () => {
     await page.click('#console-clear');
   });
 
+  it('paso atrás muestra las pausas anteriores sin que el programa retroceda (M27)', async () => {
+    await setText('x = 1\nx = x + 10\nx = x * 2\nprint(x)\n');
+    await page.waitForTimeout(400);
+    const active = () => page.evaluate(() => document.querySelector('.cm-run-active')?.textContent ?? null);
+    const xVal = () => page.evaluate(() => [...document.querySelectorAll('#vars-body .var')].map((e) => e.textContent!).find((t) => t.startsWith('x = '))?.split(' ')[2] ?? null);
+    expect(await page.locator('#btn-back').isDisabled()).toBe(true);
+    await page.click('#btn-debug');
+    await paused();
+    expect(await page.locator('#btn-back').isDisabled()).toBe(true); // la primera pausa no tiene anterior
+    for (let i = 0; i < 3; i++) {
+      const seq = await page.evaluate(() => (window as any).__hijitus.runner().lastPause.seq as number);
+      await page.click('#btn-over');
+      await page.waitForFunction((n) => {
+        const r = (window as any).__hijitus.runner();
+        return r.current === 'paused' && r.lastPause?.seq !== n;
+      }, seq);
+    }
+    expect(await active()).toBe('print(x)');
+    expect(await xVal()).toBe('22');
+    // Atrás: la pausa anterior, con sus variables y lo que cambió en ella; el aviso dice que no retrocede.
+    await page.click('#btn-back');
+    expect(await active()).toBe('x = x * 2');
+    expect(await xVal()).toBe('11');
+    expect(await page.locator('#history-note').isVisible()).toBe(true);
+    expect(await page.locator('#history-text').innerText()).toContain('Mirando la pausa 3 de 4');
+    expect(await page.locator('#history-text').innerText()).toContain('no retrocede');
+    expect(await page.evaluate(() => document.body.classList.contains('history-view'))).toBe(true);
+    await page.keyboard.press('Control+Shift+F10');
+    await page.keyboard.press('Control+Shift+F10');
+    expect(await active()).toBe('x = 1');
+    expect(await xVal()).toBeNull();
+    expect(await page.locator('#btn-back').isDisabled()).toBe(true);
+    // Adelante, y «Volver a la pausa actual».
+    await page.keyboard.press('Control+Shift+F11');
+    expect(await active()).toBe('x = x + 10');
+    await page.click('#history-live');
+    expect(await active()).toBe('print(x)');
+    expect(await page.locator('#history-note').isHidden()).toBe(true);
+    // Paso desde una pausa anterior: el programa sigue desde la actual (no volvió atrás).
+    await page.click('#btn-back');
+    await page.click('#btn-over');
+    await idle();
+    expect(await page.locator('#console-out').innerText()).toContain('22');
+    expect(await page.evaluate(() => document.body.classList.contains('history-view'))).toBe(false);
+    expect(await page.locator('#btn-back').isDisabled()).toBe(true);
+  });
+
+  it('el historial del paso atrás se queda con las últimas 500 pausas (M27)', { timeout: 120_000 }, async () => {
+    await setText('s = 0\nfor i in range(600):\n    s += i\n');
+    await page.waitForTimeout(400);
+    await page.click('#btn-debug');
+    await paused();
+    const res = await page.evaluate(async () => {
+      const h = (window as any).__hijitus;
+      const r = h.runner();
+      for (let k = 0; k < 520; k++) {
+        const seq = r.lastPause.seq;
+        r.command(h.runtime.Cmd.STEP_OVER);
+        while (r.current !== 'paused' || r.lastPause.seq === seq) await new Promise((ok) => setTimeout(ok, 0));
+      }
+      let back = 0;
+      while (r.stepBack()) back++;
+      return { back, line: r.history[0].pos.line };
+    });
+    // 521 pausas: quedan 500, y desde la última se puede ir 499 veces atrás.
+    expect(res.back).toBe(499);
+    expect(await page.locator('#history-text').innerText()).toContain('Mirando la pausa 1 de 500');
+    await page.click('#btn-stop');
+    await idle();
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

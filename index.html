@@ -97,6 +97,13 @@
               </svg>
               <span class="sr-only">Ir a la línea actual</span>
             </button>
+            <button id="btn-back" class="ico-step" type="button" title="Paso atrás: volver a mirar la pausa anterior; el programa no retrocede (Ctrl+Shift+F10)" disabled>
+              <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M13.5 8H3.2M6.4 4.6 3 8l3.4 3.4" />
+                <path d="M1.6 3v10" />
+              </svg>
+              <span class="sr-only">Paso atrás</span>
+            </button>
             <button id="btn-stop" class="ico-stop" type="button" title="Terminar la ejecución (Shift+F5)">
               <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect class="fill" x="3.5" y="3.5" width="9" height="9" rx="1.2" /></svg>
               <span class="sr-only">Terminar</span>
@@ -203,6 +210,12 @@
           </form>
           <p id="watch-msg" class="watch-msg" role="status"></p>
           <ul id="watch-list" class="watch-list" aria-label="Expresiones vigiladas"></ul>
+        </div>
+        <div id="history-note" class="history-note" role="status" hidden>
+          <p id="history-text"></p>
+          <button id="history-prev" type="button">◀ Anterior</button>
+          <button id="history-next" type="button">Siguiente ▶</button>
+          <button id="history-live" type="button">Volver a la pausa actual</button>
         </div>
         <div id="vars-body"></div>
       </section>

@@ -132,6 +132,11 @@ interface FrozenFile {
   lastEdits: ChangeSet | null;
 }
 
+/** M27: cuántas pausas se recuerdan para el paso atrás. */
+const MAX_HISTORY = 500;
+
+type PausedEvent = Extract<FromWorker, { type: 'paused' }>;
+
 function frozenFile(key: string, name: string, index: number, text: string, model: Module | null): FrozenFile {
   return { key, name, index, text, doc: Text.of(text.split('\n')), model, starts: lineStarts(text), edits: null, lastEdits: null };
 }
@@ -217,6 +222,15 @@ export class Runner {
   // ------------------------------------------------------------------ repetir con la misma entrada (M76)
 
   private readonly repeatButton: HTMLButtonElement;
+
+  // ------------------------------------------------------------------ paso atrás (M27)
+
+  /** Las pausas de esta sesión, hasta `MAX_HISTORY`, para volver a mirarlas. */
+  private history: PausedEvent[] = [];
+  /** La que se muestra; null: la última, donde está detenido el programa. */
+  private viewing: number | null = null;
+  private readonly backButton: HTMLButtonElement;
+  private readonly historyNote: HTMLElement;
   /** La entrada precargada de la ejecución en curso, para repetirla. */
   private runPreloaded: string[] | null = null;
   /** Lo que se escribió en los `input()` de la ejecución en curso. */
@@ -329,7 +343,8 @@ export class Runner {
     // Cada vez que se muestra, sus bloques se crean de nuevo, con IDs nuevos: si el texto es el
     // de cuando empezó, el modelo se toma de nuevo; si no, `blockFor` busca por posición.
     if (this.d.view.state.doc.toString() === rec.text) rec.model = structuredClone(this.d.model());
-    if (this.state === 'paused' && this.lastPause && this.keyOf(this.lastPause.pos.file) === clave) this.markPause(this.lastPause);
+    const shown = this.shownPause;
+    if (this.state === 'paused' && shown && this.keyOf(shown.pos.file) === clave) this.markPause(shown);
   }
 
   /** ¿El archivo es de la sesión (el que corre o uno que puede importar)? */
@@ -464,6 +479,12 @@ export class Runner {
       this.answerInput(text);
     });
     this.repeatButton = document.getElementById('console-repeat') as HTMLButtonElement;
+    this.backButton = document.getElementById('btn-back') as HTMLButtonElement;
+    this.historyNote = document.getElementById('history-note')!;
+    this.backButton.addEventListener('click', () => this.stepBack());
+    document.getElementById('history-prev')!.addEventListener('click', () => this.stepBack());
+    document.getElementById('history-next')!.addEventListener('click', () => this.stepForward());
+    document.getElementById('history-live')!.addEventListener('click', () => this.showCurrent());
     this.repeatButton.addEventListener('click', () => this.repeatLast());
     this.replInput = document.getElementById('repl-input') as HTMLInputElement;
     this.replPrompt = document.getElementById('repl-prompt')!;
@@ -559,6 +580,8 @@ export class Runner {
 
   private set(s: RunState) {
     this.state = s;
+    if (s !== 'paused') this.leaveHistory();
+    this.updateHistory();
     this.repeatButton.disabled = s !== 'idle' || !this.lastInputs;
     // M26: los globos son de la pausa: al seguir, se van.
     if (s !== 'paused') this.blockValues?.clear();
@@ -895,6 +918,8 @@ export class Runner {
     this.vars.replaceChildren();
     this.lastVars = null;
     this.prevStack = null;
+    this.history = [];
+    this.viewing = null;
     this.changes = new Map();
     this.clearCanvas();
     this.drewThisRun = false;
@@ -1001,6 +1026,8 @@ export class Runner {
 
   command(cmd: (typeof Cmd)[keyof typeof Cmd]) {
     if (this.state !== 'paused') return;
+    // M27: el programa sigue desde la pausa actual, aunque se estuviera mirando una anterior.
+    this.leaveHistory();
     this.set('running');
     if (this.refreshing) {
       // El Worker está al día con una lista nueva: el comando sale con la pausa que responde.
@@ -1121,8 +1148,12 @@ export class Runner {
           // M24, M25: la misma pausa, con las expresiones o las condiciones al día.
           this.refreshing = false;
           this.lastPause = e;
-          this.watchValues = e.watches ?? [];
-          this.renderWatches();
+          // M27: es la misma pausa: reemplaza a la última del historial.
+          if (this.history.length) this.history[this.history.length - 1] = e;
+          if (this.viewing === null) {
+            this.watchValues = e.watches ?? [];
+            this.renderWatches();
+          }
           const next = [...this.pendingRefresh][0];
           if (next) {
             this.pendingRefresh.delete(next);
@@ -1135,6 +1166,10 @@ export class Runner {
           break;
         }
         this.lastPause = e;
+        // M27: al historial, que se queda con las últimas MAX_HISTORY.
+        this.history.push(e);
+        if (this.history.length > MAX_HISTORY) this.history.shift();
+        this.viewing = null;
         // M24: el breakpoint de «hasta el cursor» es de un solo uso: el próximo comando ya no lo lleva.
         this.tempLine = null;
         this.set('paused');
@@ -1251,12 +1286,77 @@ export class Runner {
   /** M85: en una pausa, vuelve a mostrar la línea y el bloque donde está detenido el programa. */
   showCurrent(): boolean {
     if (this.state !== 'paused' || !this.lastPause) return false;
+    // M27: si se estaba mirando una pausa anterior, se vuelve a la actual.
+    if (this.viewing !== null) {
+      this.viewing = null;
+      this.renderShown();
+      return true;
+    }
     this.showPosition(this.lastPause.pos);
     return true;
   }
 
+  /** La pausa que se muestra: una anterior (M27) o la actual. */
+  private get shownPause(): PausedEvent | null {
+    return this.viewing !== null ? (this.history[this.viewing] ?? null) : this.lastPause;
+  }
+
+  /** M27: muestra la pausa anterior a la que se ve (solo la vista: el programa no retrocede). */
+  stepBack(): boolean {
+    if (this.state !== 'paused') return false;
+    const at = this.viewing ?? this.history.length - 1;
+    if (at <= 0) return false;
+    this.viewing = at - 1;
+    this.renderShown();
+    return true;
+  }
+
+  /** M27: la pausa siguiente del historial; desde la anteúltima, la actual. */
+  stepForward(): boolean {
+    if (this.state !== 'paused' || this.viewing === null) return false;
+    this.viewing = this.viewing + 1 >= this.history.length - 1 ? null : this.viewing + 1;
+    this.renderShown();
+    return true;
+  }
+
+  /** Dibuja la pausa que se muestra: posición, variables (con lo que cambió desde la anterior), vigiladas y globos. */
+  private renderShown() {
+    const e = this.shownPause;
+    if (!e) return;
+    const i = this.viewing ?? this.history.length - 1;
+    markError(this.d.view, null);
+    this.showPosition(e.pos);
+    this.subexprs = e.subexprs ?? [];
+    this.changes = diffPause(this.history[i - 1]?.stack ?? null, e.stack);
+    this.showVars(e.stack, e.reason === 'return' ? e.returnValue : undefined, e.truncated, e.exception);
+    this.watchValues = e.watches ?? [];
+    this.renderWatches();
+    this.showBlockValues(e.stack);
+    if (e.exception) this.markPause(e, false);
+    this.updateHistory();
+  }
+
+  /** Sale del historial (el programa siguió o terminó). */
+  private leaveHistory() {
+    this.viewing = null;
+  }
+
+  /** El botón, el aviso y la marca de «mirando una pausa anterior». */
+  private updateHistory() {
+    const at = this.viewing ?? this.history.length - 1;
+    this.backButton.disabled = this.state !== 'paused' || at <= 0;
+    const past = this.state === 'paused' && this.viewing !== null;
+    document.body.classList.toggle('history-view', past);
+    this.historyNote.hidden = !past;
+    if (!past) return;
+    const total = this.history.length;
+    document.getElementById('history-text')!.textContent =
+      `Mirando la pausa ${at + 1} de ${total}, que ya pasó. El programa no retrocede: sigue detenido en la pausa ${total}, y Paso o Continuar siguen desde ahí.`;
+    (document.getElementById('history-prev') as HTMLButtonElement).disabled = at <= 0;
+  }
+
   /** La pausa en el archivo que se ve: la sentencia, los globos y la excepción (con `position`, también la sentencia). */
-  private markPause(e: Extract<FromWorker, { type: 'paused' }>, position = true) {
+  private markPause(e: PausedEvent, position = true) {
     if (this.keyOf(e.pos.file) !== this.cur.key) return;
     if (position) {
       this.showPosition(e.pos);
@@ -1820,7 +1920,8 @@ export class Runner {
       r.textContent = `${s.text} → ${value}`;
       r.addEventListener('mouseenter', () => {
         // M22: son de la sentencia pausada, que puede ser de otro archivo.
-        if (!this.lastPause || this.keyOf(this.lastPause.pos.file) !== this.cur.key) return;
+        const shown = this.shownPause;
+        if (!shown || this.keyOf(shown.pos.file) !== this.cur.key) return;
         markSubexpr(this.d.view, this.toCurrent(pyPosToRange(this.frozenText, this.starts, s.pos)));
       });
       r.addEventListener('mouseleave', () => markSubexpr(this.d.view, null));

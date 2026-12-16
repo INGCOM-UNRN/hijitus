@@ -2254,3 +2254,37 @@ body.dock-resizing-col * {
     animation: none;
   }
 }
+
+/* M27: mirando una pausa anterior. El resaltado cambia de estilo (punteado, no solo de color) y el aviso lo dice. */
+.history-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
+  align-items: center;
+  margin: 0.3rem 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px dashed #d4a017;
+  border-radius: 4px;
+  background: #fff8e1;
+  color: #4a3b00;
+  font: 12px system-ui, sans-serif;
+}
+.history-note[hidden] {
+  display: none;
+}
+.history-note p {
+  flex-basis: 100%;
+  margin: 0;
+}
+body.history-view .cm-run-active {
+  outline: 2px dashed #d4a017;
+  outline-offset: -1px;
+}
+body.history-view #blocks .blocklyHighlighted > .blocklyPath,
+body.history-view #blocks .hijitus-active-header {
+  stroke-dasharray: 6 3;
+}
+:root[data-theme='dark'] .history-note {
+  background: #3a2f00;
+  color: #ffe9a8;
+}

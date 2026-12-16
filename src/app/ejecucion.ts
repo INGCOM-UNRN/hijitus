@@ -211,6 +211,13 @@ export function initRun() {
         r.repeatLast();
         return;
       }
+      if ((k === 'F10' || k === 'F11') && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
+        // M27: paso atrás y adelante por las pausas de la sesión (solo la vista).
+        e.preventDefault();
+        if (k === 'F10') r.stepBack();
+        else r.stepForward();
+        return;
+      }
       if (k === 'F5' && e.altKey && !e.ctrlKey && !e.shiftKey) {
         e.preventDefault();
         r.showCurrent();

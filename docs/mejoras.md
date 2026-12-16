@@ -491,7 +491,7 @@ falta).
   - El plan decía `debugui.ts` y `main.ts`: quedó en un módulo propio que usa el Runner.
   - La e2e está en `debugui.e2e`.
 
-#### M27 · Paso atrás
+#### M27 · Paso atrás ✅
 
 - **Prioridad / esfuerzo:** media · L · **Ola:** 5 · **Depende de:** M18
 - **Qué:** guardar las instantáneas del inspector en cada pausa y poder volver a las anteriores (solo
@@ -500,7 +500,12 @@ falta).
 - **Hecho cuando:**
   - «Paso atrás» muestra la posición y las variables de la pausa anterior, hasta 500 pausas;
   - queda claro en la interfaz que el programa no retrocede.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - El Runner guarda las pausas de la sesión, hasta 500.
+  - «Paso atrás» (botón, Ctrl+Shift+F10, Ejecutar) y «Paso adelante» (Ctrl+Shift+F11) muestran la posición, las variables (con lo que cambió en esa pausa), las vigiladas y los globos de una pausa anterior.
+  - Es solo la vista. Un aviso en el inspector dice que el programa no retrocede, el resaltado pasa a punteado (no solo cambia el color), y cualquier comando sigue desde la pausa actual.
+  - No dependió de M18: el historial es del Runner, no de la sincronización.
+  - e2e en `debugui.e2e`, con el tope de 500.
 
 #### M28 · Paquetes de Pyodide a pedido
 
