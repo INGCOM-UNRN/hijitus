@@ -49,6 +49,11 @@ function cacheable(url) {
   );
 }
 
+/** Rutas del apunte (mismo origen): red primero, con respaldo en caché para estudiar sin conexión. */
+function isApunteAsset(url) {
+  return url.pathname.includes('/hijitus-apunte/') || url.pathname.startsWith(`${SCOPE}apunte-local/`);
+}
+
 /** Copia de la respuesta con COOP/COEP (y CORP, para que se pueda embeber). */
 function isolate(res) {
   if (res.status === 0 || res.type === 'opaque') return res;
@@ -78,6 +83,14 @@ async function handle(e, url) {
     if (!res) {
       res = await fetch(req);
       if (res.ok) await cache.put(req, res.clone());
+    }
+  } else if (req.method === 'GET' && isApunteAsset(url)) {
+    const cache = await caches.open(CACHE);
+    try {
+      res = await fetch(req);
+      if (res.ok) await cache.put(req, res.clone());
+    } catch {
+      res = (await cache.match(req)) ?? new Response('Sin conexión y sin copia en caché del apunte.', { status: 503 });
     }
   } else {
     res = await fetch(req);
