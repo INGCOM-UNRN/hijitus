@@ -48,8 +48,12 @@ import {
 
 const POS_KEY = 'hijitus-apunte-pos';
 const FONT_KEY = 'hijitus-apunte-font';
+const MARGIN_KEY = 'hijitus-apunte-margin';
 const MIN_FONT = 85;
 const MAX_FONT = 140;
+/** Niveles de margen: 0 = ancho completo (sin márgenes extra) hasta 4 = márgenes amplios. */
+const MARGIN_WIDTHS = ['100%', '96ch', '74ch', '60ch', '48ch'] as const;
+const DEFAULT_MARGIN = 2;
 
 const baseUrl = () => apunteBaseUrl(new URL(__HIJITUS_APUNTE__, location.href).href);
 
@@ -95,6 +99,34 @@ function loadFontScale(): number {
     // ignorar
   }
   return 100;
+}
+
+function applyMarginLevel(level: number) {
+  const clamped = Math.max(0, Math.min(MARGIN_WIDTHS.length - 1, Math.round(level)));
+  const body = el('apunte-body');
+  if (body) body.style.setProperty('--apunte-max-width', MARGIN_WIDTHS[clamped]!);
+  const dec = el<HTMLButtonElement>('apunte-margin-dec');
+  const inc = el<HTMLButtonElement>('apunte-margin-inc');
+  if (dec) dec.disabled = clamped <= 0;
+  if (inc) inc.disabled = clamped >= MARGIN_WIDTHS.length - 1;
+  try {
+    localStorage.setItem(MARGIN_KEY, String(clamped));
+  } catch {
+    // localStorage no disponible
+  }
+}
+
+function loadMarginLevel(): number {
+  try {
+    const raw = localStorage.getItem(MARGIN_KEY);
+    if (raw !== null) {
+      const n = Number(raw);
+      if (Number.isInteger(n) && n >= 0 && n < MARGIN_WIDTHS.length) return n;
+    }
+  } catch {
+    // ignorar
+  }
+  return DEFAULT_MARGIN;
 }
 
 function savePosition(slug: string, ancla = '', scrollTop = 0) {
@@ -470,6 +502,7 @@ export function initApunte() {
   initialized = true;
 
   applyFontScale(loadFontScale());
+  applyMarginLevel(loadMarginLevel());
 
   const sel = el<HTMLSelectElement>('apunte-select');
   sel?.addEventListener('change', () => {
@@ -490,6 +523,8 @@ export function initApunte() {
 
   el<HTMLButtonElement>('apunte-font-dec')?.addEventListener('click', () => applyFontScale(loadFontScale() - 10));
   el<HTMLButtonElement>('apunte-font-inc')?.addEventListener('click', () => applyFontScale(loadFontScale() + 10));
+  el<HTMLButtonElement>('apunte-margin-dec')?.addEventListener('click', () => applyMarginLevel(loadMarginLevel() - 1));
+  el<HTMLButtonElement>('apunte-margin-inc')?.addEventListener('click', () => applyMarginLevel(loadMarginLevel() + 1));
 
   el<HTMLButtonElement>('apunte-read-mode')?.addEventListener('click', () => setReadingMode(!readingMode));
 

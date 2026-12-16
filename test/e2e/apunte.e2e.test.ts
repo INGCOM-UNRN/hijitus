@@ -171,9 +171,18 @@ describe('panel Apunte', () => {
     expect(await page.locator('#apunte-body .apunte-code-run .apunte-code-actions button').count()).toBeGreaterThanOrEqual(5);
   });
 
-  it('alterna modo lectura y sale con Escape', async () => {
+  it('alterna modo lectura, ajusta márgenes y sale con Escape', async () => {
     await page.click('#apunte-read-mode');
     expect(await page.evaluate(() => document.body.classList.contains('apunte-reading'))).toBe(true);
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('apunte-body')!).getPropertyValue('--apunte-max-width').trim())).toBe('74ch');
+
+    await page.click('#apunte-margin-inc');
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('apunte-body')!).getPropertyValue('--apunte-max-width').trim())).toBe('60ch');
+
+    await page.click('#apunte-margin-dec');
+    await page.click('#apunte-margin-dec');
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('apunte-body')!).getPropertyValue('--apunte-max-width').trim())).toBe('96ch');
+
     await page.keyboard.press('Escape');
     expect(await page.evaluate(() => document.body.classList.contains('apunte-reading'))).toBe(false);
   });
