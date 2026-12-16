@@ -125,7 +125,12 @@ export class Dock {
 
   /** Vuelve a la disposición por omisión. */
   reset() {
-    this.root = this.defaults();
+    this.setLayout(this.defaults());
+  }
+
+  /** Aplica una disposición completa (p. ej. un perfil de ventanas) y la guarda. */
+  setLayout(node: Node) {
+    this.root = node;
     this.save();
     this.render();
   }

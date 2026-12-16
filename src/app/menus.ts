@@ -31,6 +31,8 @@ import {
 } from './files.js';
 import { explorerEl, explorerToggle } from './tabs.js';
 import { buttons, external, MODE_TEXT, r, runner, setExternal } from './ejecucion.js';
+import { openApunte } from './apunte_ui.js';
+import { detectLayoutProfile, getLayoutProfile, LAYOUT_PROFILES, type LayoutProfileId } from './layoutprofiles.js';
 import { askConsignaUrl, consigna, openMd, setConsigna } from './consignaui.js';
 import { resetToInitial, shareButton, showGuides } from './guias.js';
 import { entregarGuia } from './entregaui.js';
@@ -55,6 +57,15 @@ export function refreshHistory() {
 }
 
 const memToggle = document.getElementById('mem-toggle') as HTMLButtonElement;
+
+/** Aplica un perfil de disposición de ventanas y anuncia el cambio en la barra de estado. */
+export function applyLayoutProfile(id: LayoutProfileId) {
+  const p = getLayoutProfile(id);
+  document.body.classList.remove('apunte-reading');
+  dock.setLayout(p.build());
+  if (id === 'estudiar') void openApunte();
+  status([{ text: `${p.label} — ${p.description}.` }]);
+}
 
 /** Ítem de menú que repite un botón: mismo efecto y mismo estado habilitado. */
 const viaButton = (b: HTMLButtonElement) => ({ action: () => b.click(), enabled: () => !b.disabled });
@@ -151,6 +162,14 @@ export function initMenus() {
         { label: 'Archivos del proyecto', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
         { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
         'sep',
+        ...LAYOUT_PROFILES.map((p) => ({
+          label: p.label,
+          shortcut: p.shortcut,
+          action: () => applyLayoutProfile(p.id),
+          checked: () => detectLayoutProfile(dock.layout()) === p.id,
+        })),
+        'sep',
+        { label: 'Apunte', action: () => void openApunte() },
         { label: 'Consigna', action: () => dock.show('consigna') },
         { label: 'Variables', action: () => dock.show('vars') },
         { label: 'Lienzo', action: () => dock.show('lienzo') },
@@ -246,6 +265,13 @@ export function initMenus() {
     } else if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) {
       e.preventDefault();
       r.focusRepl();
+    } else if (e.altKey && !mod && !e.shiftKey && !e.getModifierState('AltGraph') && /^Digit[1-5]$/.test(e.code)) {
+      const idx = Number(e.code.slice(5)) - 1;
+      const profile = LAYOUT_PROFILES[idx];
+      if (profile) {
+        e.preventDefault();
+        applyLayoutProfile(profile.id);
+      }
     }
   });
 }

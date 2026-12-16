@@ -21,7 +21,7 @@ import { Outline, outlineOf } from './outline.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { byteColToUtf16, Cmd } from '../runtime/protocol.js';
 import { Dock } from './dock.js';
-import { group, split } from './docklayout.js';
+import { getLayoutProfile, detectLayoutProfile } from './layoutprofiles.js';
 import { initPrefs } from './prefsui.js';
 import { initTheme, type Theme } from './theme.js';
 import { setPrefs } from './prefstore.js';
@@ -37,20 +37,12 @@ import { initApunte, openApunte } from './apunte_ui.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
-import { initMenus } from './menus.js';
+import { applyLayoutProfile, initMenus } from './menus.js';
 
 // ------------------------------------------------------------------ paneles (antes que nada: mueven los elementos)
 
-/** La disposición de siempre: código y bloques arriba; la terminal y lo demás abajo. */
-const defaultLayout = () =>
-  split(
-    'col',
-    [
-      split('row', [group(['editor']), group(['bloques'])], [0.4, 0.6]),
-      split('row', [group(['terminal']), group(['apunte', 'guia', 'consigna', 'casos', 'vars', 'lienzo', 'esquema', 'historial'], 'vars')], [0.4, 0.6]),
-    ],
-    [0.72, 0.28],
-  );
+/** La disposición de siempre (perfil «Inicial»): código y bloques arriba; la terminal y lo demás abajo. */
+const defaultLayout = () => getLayoutProfile('inicial').build();
 const byId = (id: string) => document.getElementById(id)!;
 const dock = new Dock(
   byId('dock'),
@@ -213,6 +205,8 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     runtime: { Runtime, modeAAvailable, Cmd, byteColToUtf16 },
     runner: () => runner,
     openApunte,
+    applyLayoutProfile,
+    layoutProfile: () => detectLayoutProfile(dock.layout()),
     runtimePromise,
     detectEnv,
   };
