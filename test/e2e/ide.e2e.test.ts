@@ -230,6 +230,26 @@ describe('terminal >>>', () => {
     expect(line).toBe(5);
     expect(errors).toEqual([]);
   });
+
+  it('informa el tiempo de ejecución sin contar time.sleep ni input() (M80)', async () => {
+    await setText('import time\ntime.sleep(1.5)\nx = input()\nprint(x)\n');
+    await page.waitForTimeout(300);
+    const t0 = Date.now();
+    await page.click('#btn-run');
+    await page.locator('#console-input input').waitFor({ state: 'visible' });
+    await page.waitForTimeout(1000);
+    await page.fill('#console-input input', 'ok');
+    await page.press('#console-input input', 'Enter');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    const wallSecs = (Date.now() - t0) / 1000;
+    const st = await page.locator('#status').innerText();
+    const m = st.match(/Terminó en (\d+),(\d+) s/);
+    expect(m).toBeTruthy();
+    const secs = Number(`${m![1]}.${m![2]}`);
+    expect(wallSecs).toBeGreaterThanOrEqual(2.4);
+    expect(secs).toBeLessThan(wallSecs - 2.0);
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('barra de menús y herramientas', () => {

@@ -64,6 +64,8 @@ export interface RunnerDeps {
   showPanel(t: Tab): void;
   /** Muestra un aviso en la barra de estado. */
   warn?(msg: string): void;
+  /** Muestra información en la barra de estado. */
+  info?(msg: string): void;
 }
 
 /** ¿Hay huecos `___` en código que se ejecuta? (los borradores no cuentan) */
@@ -748,6 +750,10 @@ export class Runner {
         if (e.status === 'stopped') this.print('\n(Ejecución detenida.)\n', 'note');
         if (e.status === 'error' && e.error) this.showError(e.error);
         if (this.state !== 'unavailable') this.set('idle');
+        if (this.rt) {
+          const secs = (this.rt.elapsedMs / 1000).toFixed(1).replace('.', ',');
+          this.d.info?.(`Terminó en ${secs} s`);
+        }
         break;
       default:
         break;

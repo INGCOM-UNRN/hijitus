@@ -20,6 +20,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 - **terminal**: botones «Copiar salida» (solo `stdout`/`stderr` de la última ejecución) y «Descargar .txt» en la barra de la terminal
 - **terminal**: en errores y tracebacks de `<alumno>`, las referencias a líneas son enlaces que llevan al editor y al bloque (incluso tras editar)
 - **terminal**: al esperar `input()`, la pestaña «Terminal» y la barra de estado lo indican y enfocan el campo de entrada
+- **terminal**: al terminar una ejecución, la barra de estado informa el tiempo activo (`Terminó en X,Y s`) sin contar esperas de `input()`, `sleep` ni pausas
 - **bloques**: «Extraer a una función…» en el menú de una sentencia: crea el `def` con los parámetros y el `return` que hacen falta, y deja la llamada en su lugar
 - **ui**: panel «Esquema» con las funciones del programa (anidadas) y el código principal; un clic lleva al texto y al bloque
 - **bloques**: doble clic (o Enter) en un hueco vacío abre un campo para escribir la expresión, que se convierte en bloques; si no es una expresión válida, lo dice y no cambia nada

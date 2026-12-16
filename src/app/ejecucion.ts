@@ -174,6 +174,7 @@ export function initRun() {
     showSelected,
     showPanel: (t) => dock.show(t),
     warn: (msg) => status([{ text: msg, cls: 'warn' }]),
+    info: (msg) => status([{ text: msg }]),
   });
 
   r = runner;

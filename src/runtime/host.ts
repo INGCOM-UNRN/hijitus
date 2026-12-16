@@ -304,13 +304,19 @@ export class Runtime {
         this.running = false;
         clearTimeout(this.stopTimer);
         this.dogPause();
+        this.activePause();
       } else if (e.type === 'paused' || e.type === 'input_request') {
         this.dogPause();
+        this.activePause();
       } else if (e.type === 'sleep') {
         // Dormir no es CPU continua: el watchdog se suspende durante la espera.
         this.dogPause();
+        this.activePause();
         clearTimeout(this.sleepTimer);
-        this.sleepTimer = setTimeout(() => this.dogResume(), e.ms);
+        this.sleepTimer = setTimeout(() => {
+          this.dogResume();
+          this.activeResume();
+        }, e.ms);
         return;
       }
       this.emit(e);
@@ -342,7 +348,10 @@ export class Runtime {
     a.start({ type: 'start', code, mode: m, breakpoints: a.env === 'C' ? [] : breakpoints, limits, ...(inputs ? { inputs } : {}), ...(llamada ? { llamada } : {}) });
     this.runMode = m;
     this.dogUsed = 0;
+    this.activeUsed = 0;
+    this.activeSince = 0;
     this.dogResume();
+    this.activeResume();
     this.memWatch();
   }
 
@@ -388,6 +397,25 @@ export class Runtime {
     void tick();
   }
 
+  private activeUsed = 0;
+  private activeSince = 0;
+
+  /** Tiempo activo (ms) de la última ejecución, sin esperas de input(), sleep ni pausas (M80). */
+  get elapsedMs(): number {
+    return this.activeUsed + (this.activeSince ? performance.now() - this.activeSince : 0);
+  }
+
+  private activeResume() {
+    if (!this.running || this.activeSince !== 0) return;
+    this.activeSince = performance.now();
+  }
+
+  private activePause() {
+    if (this.activeSince === 0) return;
+    this.activeUsed += performance.now() - this.activeSince;
+    this.activeSince = 0;
+  }
+
   private dogResume() {
     clearTimeout(this.dogTimer);
     if (this.runMode === 'debug' || this.dogLimitMs <= 0 || !this.running) return;
@@ -415,11 +443,15 @@ export class Runtime {
       else {
         a.reply({ cmd, breakpoints });
         this.dogResume();
+        this.activeResume();
         return;
       }
     }
     a.reply({ cmd });
-    if (cmd !== Cmd.STOP) this.dogResume();
+    if (cmd !== Cmd.STOP) {
+      this.dogResume();
+      this.activeResume();
+    }
   }
 
   /**
@@ -435,6 +467,7 @@ export class Runtime {
   provideInput(text: string) {
     this.active.reply({ cmd: Cmd.INPUT, text });
     this.dogResume();
+    this.activeResume();
   }
 
   /**

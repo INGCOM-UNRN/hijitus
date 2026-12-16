@@ -1112,7 +1112,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   entrada ni las pausas.
 - **Dónde:** `run.ts`, `host.ts` (los mensajes `sleep` ya marcan las esperas).
 - **Hecho cuando:** con un `time.sleep(1)` y un `input()`, el tiempo informado no los incluye (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha
 
 ### Calidad de vida: depurador
 
