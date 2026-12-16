@@ -115,6 +115,19 @@ export const MAX_FILES = 100;
 export const LEGACY_KEY = 'proyecto';
 export const DEFAULT_FILE = 'programa.py';
 export const DEFAULT_PROJECT = 'Mi proyecto';
+export const APUNTE_PROJECT_ID = 'apunte';
+export const APUNTE_PROJECT_NAME = 'Apunte';
+
+/** Crea el proyecto «Apunte» donde se guardan ejemplos y ejercicios abiertos desde el panel Apunte. */
+export function apunteWorkspace(first: FileEntry): Workspace {
+  return {
+    id: APUNTE_PROJECT_ID,
+    nombre: APUNTE_PROJECT_NAME,
+    archivos: [first],
+    activo: first.clave,
+    abierto: Date.now(),
+  };
+}
 
 const NAME_RE = /^[A-Za-z_À-￿][\wÀ-￿-]*\.py$/;
 

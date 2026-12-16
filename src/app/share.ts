@@ -14,6 +14,8 @@
  * Es puro (sin DOM): se prueba en Node.
  */
 
+import { sanitizeApunteParam } from './apunte_types.js';
+
 /** Tope del texto descomprimido: un enlace no puede inflarse sin límite. */
 export const MAX_DECODED = 1 << 20;
 
@@ -25,6 +27,9 @@ export interface Shared {
   /** Raíz del sitio de un banco y una de sus guías (`#banco=…&guia=…`, texto plano, §4.1). */
   banco?: string;
   guia?: string;
+  /** Capítulo/apéndice y sección del Apunte (`#apunte=lazos&seccion=while-lazos`, SPEC §5.1). */
+  apunte?: string;
+  seccion?: string;
 }
 
 function toBase64url(bytes: Uint8Array): string {
@@ -113,6 +118,13 @@ export async function readShareHash(hash: string): Promise<Shared | null> {
       if (v.length > 2000) throw new Error(`el enlace trae un ${k} demasiado largo`);
       out[k] = v.trim();
     }
+  }
+  // Apunte (§5.1): solo slug y ancla, nunca una dirección.
+  const apunte = sanitizeApunteParam(params.get('apunte') ?? undefined);
+  if (apunte) {
+    out.apunte = apunte;
+    const seccion = sanitizeApunteParam(params.get('seccion') ?? undefined);
+    if (seccion) out.seccion = seccion;
   }
   if (out.codigo !== undefined) out.codigo = out.codigo.replace(/\r\n?/g, '\n');
   if (out.consignaUrl !== undefined) out.consignaUrl = out.consignaUrl.trim();

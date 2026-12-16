@@ -132,6 +132,7 @@ async function saveNow(): Promise<void> {
       void requestPersistence();
       // La marca ◐ de la pestaña Guía depende del código guardado.
       if (workspace.banco) void refreshGuide();
+      window.dispatchEvent(new CustomEvent('hijitus:saved'));
       if (casosResults.has(shownKey)) void refreshCasos();
       void refreshHistorial();
     })

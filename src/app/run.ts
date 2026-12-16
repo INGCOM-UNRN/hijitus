@@ -149,7 +149,7 @@ function hasHole(m: Module): boolean {
 
 /** Pestañas del panel de la derecha y su contenido. */
 /** Los paneles que el Runner pone al frente (ver `dock.ts`). */
-export type Tab = 'terminal' | 'guia' | 'consigna' | 'casos' | 'vars' | 'lienzo';
+export type Tab = 'terminal' | 'guia' | 'consigna' | 'casos' | 'vars' | 'lienzo' | 'apunte';
 
 export class Runner {
   private state: RunState;
@@ -946,6 +946,66 @@ export class Runner {
       continueFirst: until !== undefined,
       files,
     });
+  }
+
+  /**
+   * Ejecuta un ejemplo efímero (p. ej. del panel Apunte) sin tocar los
+   * archivos del estudiante. Soporta ejecución normal, paso a paso y vista de
+   * memoria.
+   */
+  startEphemeral(
+    code: string,
+    mode: RunMode,
+    opts: { inputs?: string[]; memory?: boolean; label?: string } = {},
+  ): boolean {
+    if (this.state !== 'idle' || !this.rt) return false;
+    if (mode === 'debug' && this.rt.env === 'C') {
+      this.d.warn?.('En el Modo C no está disponible el paso a paso.');
+      return false;
+    }
+    this.session.clear();
+    this.cur = frozenFile('__apunte__', opts.label ?? 'apunte.py', 0, code, null);
+    this.session.set('__apunte__', this.cur);
+    this.runCount++;
+    this.lastRunOutput = '';
+    if (prefs().limpiarConsola) this.clearConsole();
+    this.flushConsole();
+    if (this.out.childNodes.length) this.printRunSeparator(mode);
+    if (opts.label) this.print(`# Apunte: ${opts.label}\n`, 'note');
+    this.setReplBuffer([]);
+    this.vars.replaceChildren();
+    this.lastVars = null;
+    this.prevStack = null;
+    this.history = [];
+    this.viewing = null;
+    this.changes = new Map();
+    this.clearCanvas();
+    this.drewThisRun = false;
+    this.lock(true);
+    this.set('running');
+    const inputs = opts.inputs && opts.inputs.length > 0 ? [...opts.inputs] : undefined;
+    this.runInputs = [];
+    this.runPreloaded = inputs ? [...inputs] : null;
+    this.refreshing = false;
+    this.pendingRefresh.clear();
+    this.queuedCmd = null;
+    this.watchValues = null;
+    this.renderWatches();
+    this.tempLine = null;
+    this.sentConditions = '{}';
+    if (opts.memory) {
+      setPrefs({ vistaMemoria: true });
+      this.showTab('vars');
+    } else {
+      this.showTab('terminal');
+    }
+    this.rt.start(code, mode, [], undefined, {
+      ...(inputs ? { inputs } : {}),
+      watches: [],
+      conditions: {},
+      continueFirst: false,
+    });
+    return true;
   }
 
   /**

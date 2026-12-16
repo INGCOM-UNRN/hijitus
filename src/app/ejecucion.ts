@@ -57,6 +57,36 @@ const editorReady = new Promise<void>((res) => (markEditorReady = res));
 
 export let runtimePromise: Promise<Runtime | null>;
 
+let triggerRuntimeLoad: (() => void) | null = null;
+
+/**
+ * Si se entró en modo apunte (`#apunte=…`), Pyodide se carga en segundo plano
+ * después de mostrar el texto (o apenas el usuario ejecute un ejemplo).
+ */
+export function ensureRuntime(): Promise<Runtime | null> {
+  triggerRuntimeLoad?.();
+  return runtimePromise;
+}
+
+/**
+ * Ejecuta un ejemplo confiable del Apunte en el runtime principal (sin
+ * aislamiento, SPEC §5), sin modificar los archivos del estudiante.
+ */
+export async function runApunteSnippet(
+  code: string,
+  mode: 'run' | 'debug',
+  opts: { inputs?: string[]; memory?: boolean; label?: string } = {},
+): Promise<boolean> {
+  const rt = await ensureRuntime();
+  if (!rt) {
+    status([{ text: 'Python no está disponible para ejecutar el ejemplo.', cls: 'warn' }]);
+    return false;
+  }
+  await rt.ready;
+  if (external) r.attach(rt);
+  return r.startEphemeral(code, mode, opts);
+}
+
 export const MODE_TEXT = {
   A: 'Modo A',
   B: 'Modo B (sin memoria compartida)',
@@ -163,7 +193,22 @@ export async function setExternal(on: boolean, save = true, notice = false) {
 
 /** Crea el runtime y el Runner, y conecta los botones y atajos de ejecución. */
 export function initRun() {
-  runtimePromise = Promise.all([preferJspi ? Promise.resolve() : ensureServiceWorker(), editorReady]).then(
+  const inApunteMode = /^#?apunte=/i.test(location.hash);
+  const startGate = inApunteMode
+    ? new Promise<void>((res) => {
+        let done = false;
+        const go = () => {
+          if (done) return;
+          done = true;
+          res();
+        };
+        triggerRuntimeLoad = go;
+        // Carga diferida en segundo plano para no competir con la lectura inicial.
+        setTimeout(go, 1500);
+      })
+    : Promise.resolve();
+
+  runtimePromise = Promise.all([preferJspi ? Promise.resolve() : ensureServiceWorker(), editorReady, startGate]).then(
     () => new Runtime(PYODIDE_URL, { reserve: true, env: detectEnv(preferJspi) }),
   );
   runner = new Runner({
