@@ -1007,7 +1007,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - una sentencia compuesta se manda entera, con la línea en blanco que la cierra;
   - durante una sesión de depuración el atajo está deshabilitado y lo dice;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M72 · Historial de la terminal persistente y Ctrl+R
 

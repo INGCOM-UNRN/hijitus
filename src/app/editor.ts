@@ -346,9 +346,23 @@ export const scopedNames = ViewPlugin.fromClass(
   },
 );
 
+function sendSelectionToRepl(v: EditorView): boolean {
+  const sel = v.state.selection.main;
+  let code = '';
+  if (!sel.empty) {
+    code = v.state.sliceDoc(sel.from, sel.to);
+  } else {
+    const stmt = stmtAt(ctl.currentModel().body, sel.head);
+    code = stmt?.range ? v.state.sliceDoc(stmt.range.from, stmt.range.to) : v.state.doc.lineAt(sel.head).text;
+  }
+  runner?.submitSelection(code);
+  return true;
+}
+
 export const textCommands: Extension = [
   Prec.highest(
     keymap.of([
+      { key: 'Shift-Enter', run: sendSelectionToRepl },
       { key: 'Alt-ArrowUp', run: stmtCommand((t, m, p) => moveStmt(t, m, p, -1), 'move.line') },
       { key: 'Alt-ArrowDown', run: stmtCommand((t, m, p) => moveStmt(t, m, p, 1), 'move.line') },
       { key: 'Shift-Alt-ArrowDown', run: stmtCommand(duplicateStmt, 'input.copyline') },

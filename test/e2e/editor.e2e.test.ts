@@ -343,4 +343,25 @@ describe('editor de texto por sentencia', () => {
     await synced();
     expect(errors).toEqual([]);
   });
+
+  it('Shift+Enter envía la sentencia compuesta o selección a la terminal y avisa si está depurando (M71)', async () => {
+    const SRC = 'for i in range(3):\n    print(i * 2)\n';
+    await load(SRC, 'for');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    await page.keyboard.press('Shift+Enter');
+    await page.waitForFunction(() => (document.getElementById('console-out')?.textContent ?? '').includes('4\n'));
+    const out = await page.locator('#console-out').innerText();
+    expect(out).toContain('0\n2\n4');
+
+    // Durante una sesión de depuración, el atajo está deshabilitado y lo dice.
+    await page.click('#btn-debug');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'paused', null, { timeout: 60_000 });
+    await page.evaluate(() => (window as any).__hijitus.view.focus());
+    await page.keyboard.press('Shift+Enter');
+    const consoleAfter = await page.locator('#console-out').innerText();
+    expect(consoleAfter).toContain('durante una ejecución o depuración');
+    await page.click('#btn-stop');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    expect(errors).toEqual([]);
+  }, 90_000);
 });

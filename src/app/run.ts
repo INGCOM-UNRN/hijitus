@@ -60,6 +60,8 @@ export interface RunnerDeps {
   showSelected(b: Blockly.BlockSvg): void;
   /** Pone un panel al frente de su grupo. */
   showPanel(t: Tab): void;
+  /** Muestra un aviso en la barra de estado. */
+  warn?(msg: string): void;
 }
 
 /** ¿Hay huecos `___` en código que se ejecuta? (los borradores no cuentan) */
@@ -283,6 +285,45 @@ export class Runner {
     this.replActive = true;
     this.set('running');
     this.rt.start(lines.join('\n'), 'repl');
+  }
+
+  /** Envía una selección o sentencia del editor a la terminal (M71). */
+  submitSelection(raw: string) {
+    if (this.state !== 'idle' || !this.rt) {
+      if (this.state === 'paused' || this.state === 'running' || this.state === 'input') {
+        const msg = 'No se puede enviar a la terminal durante una ejecución o depuración.';
+        this.d.warn?.(msg);
+        this.print(`(${msg})\n`, 'note');
+      }
+      return;
+    }
+    const rawLines = raw.replace(/\r\n/g, '\n').split('\n');
+    while (rawLines.length && rawLines[0]!.trim() === '') rawLines.shift();
+    while (rawLines.length && rawLines[rawLines.length - 1]!.trim() === '') rawLines.pop();
+    if (rawLines.length === 0) return;
+
+    const indents = rawLines.filter((l) => l.trim() !== '').map((l) => l.match(/^[ \t]*/)![0].length);
+    const minIndent = indents.length ? Math.min(...indents) : 0;
+    const lines = rawLines.map((l) => l.slice(minIndent));
+
+    // Una sentencia compuesta necesita línea en blanco al final para que `codeop` la ejecute.
+    const isCompound = lines.length > 1 || /:\s*(#.*)?$/.test(lines[0]!);
+    const toSend = isCompound ? [...lines, ''] : lines;
+
+    for (let i = 0; i < toSend.length; i++) {
+      const prompt = i === 0 && this.replBuffer.length === 0 ? '>>>' : '...';
+      const line = toSend[i]!;
+      this.print(`${prompt} `, 'prompt');
+      this.print(line + '\n', 'echo');
+      if (line.trim() !== '' && this.replHistory[this.replHistory.length - 1] !== line) this.replHistory.push(line);
+    }
+    this.histAt = this.replHistory.length;
+    this.histDraft = '';
+    const all = [...this.replBuffer, ...toSend];
+    this.setReplBuffer(all);
+    this.replActive = true;
+    this.set('running');
+    this.rt.start(all.join('\n'), 'repl');
   }
 
   /** Fin de una entrada de la terminal. */

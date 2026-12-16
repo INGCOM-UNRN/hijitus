@@ -2,7 +2,7 @@
  * Ejecución y depuración (M17; SPEC §4): el Service Worker, el runtime, los
  * botones y atajos, y los archivos externos que corren aislados (§5).
  */
-import { ctl, dock, view, ws } from './ctx.js';
+import { ctl, dock, status, view, ws } from './ctx.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd } from '../runtime/protocol.js';
@@ -171,6 +171,7 @@ export function initRun() {
     onState: onRunState,
     showSelected,
     showPanel: (t) => dock.show(t),
+    warn: (msg) => status([{ text: msg, cls: 'warn' }]),
   });
 
   r = runner;
