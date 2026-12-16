@@ -13,13 +13,13 @@ import { ChangeSet, type Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { Module, Stmt } from '../sync/model.js';
 import { explain } from '../runtime/errors.js';
-import type { Cmd, DrawOp, ErrorInfo, Frame, PyPos, RunMode, Subexpr, Value, Watch } from '../runtime/protocol.js';
-import { MAX_WATCHES } from '../runtime/protocol.js';
+import type { DrawOp, ErrorInfo, Frame, PyPos, RunMode, Subexpr, Value, Watch } from '../runtime/protocol.js';
+import { Cmd, MAX_WATCHES } from '../runtime/protocol.js';
 import { loadWatches, saveWatches, watchProblem } from './watches.js';
 import { highlightRange, lineStarts, pyPosToRange, stmtAt } from '../runtime/positions.js';
 import { CASO_SECONDS, type Runtime } from '../runtime/host.js';
 import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, type ResultadoCaso } from './casos.js';
-import { breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
+import { breakpointConditions, breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
 import { diffPause, frameKey, type Change } from './varsdiff.js';
 import { renderMemory } from './memory.js';
 import { onPrefsChange, prefs, setPrefs } from './prefstore.js';
@@ -135,10 +135,39 @@ export class Runner {
   private watchFile = '';
   /** Los valores de la última pausa; null fuera de una pausa. */
   private watchValues: Watch[] | null = null;
-  /** Se pidió volver a evaluar las expresiones: la próxima pausa es la misma, con los valores nuevos. */
-  private rewatching = false;
-  /** Un comando pedido mientras se volvían a evaluar: sale con esa pausa. */
+  /**
+   * Se le mandó al Worker una lista nueva (expresiones vigiladas, M25, o
+   * condiciones, M24) en la pausa: la próxima pausa es la misma, con eso al día.
+   */
+  private refreshing = false;
+  /** Lo que hay que mandar cuando vuelva esa pausa: el Worker atiende una cosa por vez. */
+  private pendingRefresh = new Set<'watches' | 'conditions'>();
+  /** Un comando pedido mientras tanto: sale con esa pausa. */
   private queuedCmd: (typeof Cmd)[keyof typeof Cmd] | null = null;
+  /** M24: las condiciones que tiene el Worker, en JSON, para saber si cambiaron. */
+  private sentConditions = '{}';
+  /** M24: «ejecutar hasta el cursor»: el breakpoint de un solo uso (línea del texto congelado), hasta la próxima pausa. */
+  private tempLine: number | null = null;
+
+  /** En una pausa, le manda al Worker la lista nueva; si ya está con otra, después. */
+  private refresh(kind: 'watches' | 'conditions') {
+    if (this.refreshing) {
+      this.pendingRefresh.add(kind);
+      return;
+    }
+    if (this.state === 'paused') this.sendRefresh(kind);
+  }
+
+  private sendRefresh(kind: 'watches' | 'conditions') {
+    if (!this.rt) return;
+    this.refreshing = true;
+    if (kind === 'watches') this.rt.rewatch(this.watches);
+    else {
+      const c = this.frozenConditions();
+      this.sentConditions = JSON.stringify(c);
+      this.rt.reconditions(c);
+    }
+  }
 
   /** El archivo que se ve cambió: sus expresiones vigiladas. */
   setWatchFile(clave: string) {
@@ -181,10 +210,7 @@ export class Runner {
   private watchesChanged(save: boolean) {
     if (save && this.watchFile) saveWatches(this.watchFile, this.watches);
     // En una pausa se evalúan ya, sin seguir.
-    if (this.state === 'paused' && this.rt) {
-      this.rewatching = true;
-      this.rt.rewatch(this.watches);
-    }
+    this.refresh('watches');
     this.renderWatches();
   }
 
@@ -612,7 +638,7 @@ export class Runner {
       for (const caso of casos) {
         const { e, timedOut } = await new Promise<{ e: FinishedEvent; timedOut: boolean }>((resolve) => {
           this.casoWait = { resolve, timedOut: false };
-          this.rt!.start(code, 'casos', [], undefined, lineasEntrada(caso.entrada), caso.funcion ? llamadaDe(caso.funcion) : undefined);
+          this.rt!.start(code, 'casos', [], undefined, { inputs: lineasEntrada(caso.entrada), ...(caso.funcion ? { llamada: llamadaDe(caso.funcion) } : {}) });
         });
         if (timedOut) {
           out.push({ caso, veredicto: 'tiempo', obtenida: '', mensajes: [], error: `superó el tiempo límite (${CASO_SECONDS} s)` });
@@ -651,7 +677,8 @@ export class Runner {
 
   // ------------------------------------------------------------------ comandos
 
-  start(mode: RunMode) {
+  /** `until` (M24): «ejecutar hasta el cursor» desde el principio: depura sin pausar hasta esa línea o un breakpoint. */
+  start(mode: RunMode, until?: number) {
     if (this.state !== 'idle' || !this.rt) return;
     if (mode === 'debug' && this.rt.env === 'C') return;
     const model = this.d.model();
@@ -683,11 +710,42 @@ export class Runner {
     this.set('running');
     const inputs = this.usesPreload() ? this.preload.value.split('\n') : undefined;
     if (inputs && inputs[inputs.length - 1] === '') inputs.pop();
-    this.rewatching = false;
+    this.refreshing = false;
+    this.pendingRefresh.clear();
     this.queuedCmd = null;
     this.watchValues = null;
     this.renderWatches();
-    this.rt.start(this.frozenText, mode, breakpointLines(this.d.view.state), undefined, inputs, undefined, this.watches);
+    this.tempLine = until ?? null;
+    const conditions = this.frozenConditions();
+    this.sentConditions = JSON.stringify(conditions);
+    this.rt.start(this.frozenText, mode, this.frozenBreakpoints(), undefined, {
+      ...(inputs ? { inputs } : {}),
+      watches: this.watches,
+      conditions,
+      continueFirst: until !== undefined,
+    });
+  }
+
+  /**
+   * M24: «ejecutar hasta el cursor»: corre hasta la sentencia que empieza en
+   * `line` (del texto actual) y pausa ahí, o antes si hay un breakpoint. Sin
+   * ejecución, empieza a depurar; en una pausa, continúa.
+   */
+  runTo(line: number): boolean {
+    if (this.state === 'idle') {
+      if (this.rt?.env === 'C') return false;
+      this.start('debug', line);
+      return this.state !== 'idle';
+    }
+    if (this.state !== 'paused') return false;
+    const f = this.frozenLine(line);
+    if (f === null) {
+      this.d.warn?.('Esa línea no existía cuando empezó la ejecución: los cambios valen desde la próxima.');
+      return false;
+    }
+    this.tempLine = f;
+    this.command(Cmd.CONTINUE);
+    return true;
   }
 
   /** ¿`input()` lee de la entrada precargada? En el Modo C siempre. */
@@ -727,6 +785,8 @@ export class Runner {
    */
   breakpointsChanged() {
     if (this.state === 'running' || this.state === 'input') this.rt?.updateBreakpoints(this.frozenBreakpoints());
+    // M24: las condiciones van aparte. En pausa, ya; con el programa en marcha, desde la próxima pausa.
+    if (this.state === 'paused' && JSON.stringify(this.frozenConditions()) !== this.sentConditions) this.refresh('conditions');
   }
 
   /** ¿El texto cambió desde que empezó la sesión? */
@@ -745,8 +805,8 @@ export class Runner {
   command(cmd: (typeof Cmd)[keyof typeof Cmd]) {
     if (this.state !== 'paused') return;
     this.set('running');
-    if (this.rewatching) {
-      // El Worker está evaluando las expresiones vigiladas: el comando sale con la pausa que responde.
+    if (this.refreshing) {
+      // El Worker está al día con una lista nueva: el comando sale con la pausa que responde.
       this.queuedCmd = cmd;
       return;
     }
@@ -761,18 +821,34 @@ export class Runner {
    * no existía al empezar (escrita durante la sesión) se descarta.
    */
   private frozenBreakpoints(): number[] {
-    const st = this.d.view.state;
-    const lines = breakpointLines(st);
-    if (!this.edits || this.edits.empty || !this.frozenDoc) return lines;
-    const back = this.edits.invert(this.frozenDoc);
     const out = new Set<number>();
-    for (const n of lines) {
-      const l = st.doc.line(n);
-      const from = back.mapPos(l.from, -1);
-      const to = back.mapPos(l.to, 1);
-      if (to > from) out.add(this.frozenDoc.lineAt(from).number);
+    for (const n of breakpointLines(this.d.view.state)) {
+      const f = this.frozenLine(n);
+      if (f !== null) out.add(f);
     }
+    if (this.tempLine !== null) out.add(this.tempLine);
     return [...out];
+  }
+
+  /** M24: las condiciones de los breakpoints, por línea del texto congelado. */
+  private frozenConditions(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [n, c] of breakpointConditions(this.d.view.state)) {
+      const f = this.frozenLine(n);
+      if (f !== null) out[f] = c;
+    }
+    return out;
+  }
+
+  /** Una línea del texto actual en el texto congelado, o null si se escribió durante la sesión. */
+  private frozenLine(n: number): number | null {
+    const st = this.d.view.state;
+    if (!this.edits || this.edits.empty || !this.frozenDoc) return n;
+    const back = this.edits.invert(this.frozenDoc);
+    const l = st.doc.line(n);
+    const from = back.mapPos(l.from, -1);
+    const to = back.mapPos(l.to, 1);
+    return to > from ? this.frozenDoc.lineAt(from).number : null;
   }
 
   stop() {
@@ -815,13 +891,17 @@ export class Runner {
         this.inputField.focus();
         break;
       case 'paused':
-        if (this.rewatching) {
-          // M25: la misma pausa, con las expresiones vigiladas vueltas a evaluar.
-          this.rewatching = false;
+        if (this.refreshing) {
+          // M24, M25: la misma pausa, con las expresiones o las condiciones al día.
+          this.refreshing = false;
           this.lastPause = e;
           this.watchValues = e.watches ?? [];
           this.renderWatches();
-          if (this.queuedCmd !== null) {
+          const next = [...this.pendingRefresh][0];
+          if (next) {
+            this.pendingRefresh.delete(next);
+            this.sendRefresh(next);
+          } else if (this.queuedCmd !== null) {
             const cmd = this.queuedCmd;
             this.queuedCmd = null;
             this.rt!.command(cmd, this.frozenBreakpoints());
@@ -829,8 +909,13 @@ export class Runner {
           break;
         }
         this.lastPause = e;
+        // M24: el breakpoint de «hasta el cursor» es de un solo uso: el próximo comando ya no lo lleva.
+        this.tempLine = null;
         this.set('paused');
         this.showPosition(e.pos);
+        if (e.conditionError) this.print(`\n(Breakpoint de la línea ${e.pos.line}: ${e.conditionError}. Se pausó para que la revises.)\n`, 'err');
+        // Las condiciones cambiadas con el programa en marcha llegan ahora.
+        if (JSON.stringify(this.frozenConditions()) !== this.sentConditions) this.refresh('conditions');
         this.subexprs = e.subexprs ?? [];
         // M81: lo que cambió desde la pausa anterior de esta sesión.
         this.changes = diffPause(this.prevStack, e.stack);

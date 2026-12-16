@@ -66,6 +66,11 @@ export const Cmd = {
    * El texto es la lista nueva, en JSON; el Worker responde con otra pausa.
    */
   WATCH: 7,
+  /**
+   * M24: en una pausa, las condiciones nuevas de los breakpoints (JSON
+   * `{línea: condición}`); como `WATCH`, el Worker responde con otra pausa.
+   */
+  CONDITIONS: 8,
 } as const;
 export type CmdCode = (typeof Cmd)[keyof typeof Cmd];
 
@@ -192,7 +197,14 @@ export interface StartMsg {
   llamada?: Record<string, unknown>;
   /** M25: las expresiones vigiladas, que se evalúan en cada pausa. */
   watches?: string[];
+  /** M24: condición de cada breakpoint que la tiene (línea → expresión). */
+  conditions?: Record<string, string>;
+  /** M24: en `debug`, empezar con Continuar en vez de pausar en la primera línea («hasta el cursor»). */
+  continueFirst?: boolean;
 }
+
+/** Lo que `Runtime.start` agrega al mensaje, además del código, el modo, los breakpoints y los topes. */
+export type StartExtras = Pick<StartMsg, 'inputs' | 'llamada' | 'watches' | 'conditions' | 'continueFirst'>;
 
 export type InitMsg = {
   type: 'init';
@@ -252,6 +264,8 @@ export type FromWorker =
       subexprs?: Subexpr[];
       /** M25: las expresiones vigiladas, evaluadas en el frame de la pausa. */
       watches?: Watch[];
+      /** M24: la condición del breakpoint dio un error: se pausa para mostrarlo. */
+      conditionError?: string;
       truncated: boolean;
     }
   /** `traza`: la salida de snoop. */
@@ -454,6 +468,8 @@ function validPaused(o: Record<string, unknown>): FromWorker | null {
     const message = text(o.exception.message);
     if (type !== null) out.exception = { type, message: message ?? '' };
   }
+  const condErr = text(o.conditionError, 2000);
+  if (condErr !== null) out.conditionError = condErr;
   if (Array.isArray(o.watches)) {
     out.watches = [];
     for (const w of o.watches.slice(0, MAX_WATCHES)) {

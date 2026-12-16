@@ -130,7 +130,14 @@ export function ask(title: string, body: Node[], okLabel: string, check: () => s
   });
 }
 
-export async function askText(title: string, label: string, initial: string, validate: (v: string) => string | null): Promise<string | null> {
+export async function askText(
+  title: string,
+  label: string,
+  initial: string,
+  validate: (v: string) => string | null,
+  /** Seleccionar todo, y no el nombre sin la extensión (para lo que no es un nombre de archivo). */
+  selectAll = false,
+): Promise<string | null> {
   const l = document.createElement('label');
   l.textContent = label;
   const field = document.createElement('input');
@@ -145,7 +152,7 @@ export async function askText(title: string, label: string, initial: string, val
     field.focus();
     // Se selecciona el nombre sin la extensión, como en los exploradores de archivos.
     const dot = initial.lastIndexOf('.');
-    field.setSelectionRange(0, dot > 0 ? dot : initial.length);
+    field.setSelectionRange(0, dot > 0 && !selectAll ? dot : initial.length);
   });
   const ok = await ask(title, [l], 'Aceptar', () => validate(field.value.trim()));
   return ok ? field.value.trim() : null;

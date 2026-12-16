@@ -13,8 +13,12 @@ import { setInteriorFn } from '../blocks/convert.js';
 import { allStmts, childBodies, type Stmt } from '../sync/model.js';
 import { stringInteriorLines } from '../sync/print.js';
 import { stmtIdOf } from './sync/controller.js';
-import { byId, ctl, dock, view, ws } from './ctx.js';
-import { breakpointLines, setBreakpoint } from './debugui.js';
+import { byId, ctl, dock, status, view, ws } from './ctx.js';
+import { breakpointConditions, breakpointLines, setBreakpoint, setConditionEditor } from './debugui.js';
+import { askText } from './dialogs.js';
+import { runner } from './ejecucion.js';
+import { stmtAt } from '../runtime/positions.js';
+import { watchProblem } from './watches.js';
 import { setupPalette } from './paleta.js';
 import { blocksTheme, theme } from './theme.js';
 import { scheduleLayoutSave } from './files.js';
@@ -186,17 +190,65 @@ function blockLine(b: Blockly.Block): number | null {
  * (desde el menú, que se lleva el foco): entonces, la línea del cursor.
  */
 export function toggleBreakpointHere(orText = false): boolean {
-  let line: number | null = null;
+  const line = lineHere(orText);
+  if (line === null) return false;
+  setBreakpoint(view, line, !breakpointLines(view.state).includes(line));
+  return true;
+}
+
+/** La línea de «aquí»: la sentencia del bloque con el foco en el lienzo, o la línea del cursor del texto. */
+function lineHere(orText: boolean): number | null {
   if (byId('blocks').contains(document.activeElement)) {
     const id = focusedBlockId() ?? Blockly.getSelected()?.id ?? null;
     let b = id ? ws.getBlockById(id) : null;
     while (b && !ctl.parsed.has(b.id)) b = b.getParent();
-    line = b ? blockLine(b) : null;
-  } else if (view.hasFocus || orText) {
-    line = view.state.doc.lineAt(view.state.selection.main.head).number;
+    return b ? blockLine(b) : null;
   }
+  if (view.hasFocus || orText) return view.state.doc.lineAt(view.state.selection.main.head).number;
+  return null;
+}
+
+/**
+ * M24: «Ejecutar hasta el cursor» (Ctrl+F10): hasta la sentencia del cursor,
+ * o del bloque con el foco. En una sentencia de varias líneas, su primera; en
+ * una línea en blanco, la sentencia que la contiene.
+ */
+export function runToHere(orText = false): boolean {
+  const line = lineHere(orText);
+  if (line === null || !runner) return false;
+  const at = view.state.doc.line(line);
+  const s = stmtAt(ctl.currentModel(), at.from + (/^\s*/.exec(at.text)?.[0].length ?? 0));
+  const target = s?.range ? view.state.doc.lineAt(s.range.from).number : null;
+  if (target === null) {
+    status([{ text: 'El cursor no está en una sentencia: no hay dónde pausar.', cls: 'warn' }]);
+    return true;
+  }
+  runner.runTo(target);
+  return true;
+}
+
+/**
+ * M24: la condición del breakpoint de la línea (y lo pone si no estaba).
+ * Vacía, pausa siempre. Se rechaza lo que una expresión vigilada rechaza.
+ */
+export async function editCondition(line: number) {
+  const prev = breakpointConditions(view.state).get(line) ?? '';
+  const cond = await askText(
+    `Condición del breakpoint de la línea ${line}`,
+    'Pausar solo si (vacío: siempre)',
+    prev,
+    (v) => (v === '' ? null : watchProblem(v)),
+    true,
+  );
+  if (cond === null) return;
+  setBreakpoint(view, line, true, cond);
+}
+
+/** M24: desde el menú, la condición del breakpoint de aquí. */
+export function editConditionHere(orText = false): boolean {
+  const line = lineHere(orText);
   if (line === null) return false;
-  setBreakpoint(view, line, !breakpointLines(view.state).includes(line));
+  void editCondition(line);
   return true;
 }
 
@@ -345,7 +397,13 @@ export function initCanvas() {
       const l = blockLine(b);
       if (l !== null) setBreakpoint(view, l, !breakpointLines(view.state).includes(l));
     },
+    condition(b) {
+      const l = blockLine(b);
+      if (l !== null) void editCondition(l);
+    },
   });
+  // M24: el botón derecho en el margen del texto edita la condición.
+  setConditionEditor((line) => void editCondition(line));
   // Al tocar el lienzo, manda la selección de Blockly (con foco, como siempre).
   document.getElementById('blocks')!.addEventListener('pointerdown', () => showSelected(null), true);
   ws.addChangeListener((e: Blockly.Events.Abstract) => {

@@ -105,7 +105,7 @@ function waitAtomics(): SyncReply {
   }
   const cmd = Atomics.load(ctrl, CTRL.CMD);
   Atomics.store(ctrl, CTRL.FLAG, 0);
-  if (cmd !== Cmd.INPUT && cmd !== Cmd.WATCH) return { cmd };
+  if (cmd !== Cmd.INPUT && cmd !== Cmd.WATCH && cmd !== Cmd.CONDITIONS) return { cmd };
   const len = Atomics.load(ctrl, CTRL.INPUT_LEN);
   return { cmd, text: new TextDecoder().decode(inputBuf.slice(0, len)) };
 }
@@ -147,9 +147,14 @@ let bpsSeen = -1;
 
 /** M25: la lista de expresiones vigiladas (JSON) que trajo `start` o un `WATCH`, hasta que el harness la tome. */
 let newWatches: string | undefined;
+/** M24: las condiciones de los breakpoints (JSON), igual que `newWatches`. */
+let newConditions: string | undefined;
+/** M24: la ejecución empieza con Continuar («hasta el cursor»). */
+let continueFirst = false;
 
 function resumed(r: SyncReply): number {
   if (r.cmd === Cmd.WATCH) newWatches = r.text ?? '[]';
+  if (r.cmd === Cmd.CONDITIONS) newConditions = r.text ?? '{}';
   newBreakpoints = Array.isArray(r.breakpoints) ? JSON.stringify(r.breakpoints.filter((n) => Number.isInteger(n))) : undefined;
   return r.cmd;
 }
@@ -231,6 +236,16 @@ const hostModule = {
     newBreakpoints = undefined;
     return b;
   },
+  /** M24: las condiciones nuevas de los breakpoints, en JSON, o `undefined` (→ `None`) si no cambiaron. */
+  take_conditions(): string | undefined {
+    const c = newConditions;
+    newConditions = undefined;
+    return c;
+  },
+  /** M24: ¿la depuración empieza con Continuar? */
+  continue_first(): boolean {
+    return continueFirst;
+  },
   /** M25: la lista nueva de expresiones vigiladas, en JSON, o `undefined` (→ `None`) si no cambió. */
   take_watches(): string | undefined {
     const w = newWatches;
@@ -308,6 +323,8 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
       bpsSeen = -1;
       newBreakpoints = undefined;
       newWatches = m.watches ? JSON.stringify(m.watches) : undefined;
+      newConditions = m.conditions ? JSON.stringify(m.conditions) : undefined;
+      continueFirst = m.continueFirst === true;
       preloaded = [...(m.inputs ?? [])];
       withPreloaded = m.inputs !== undefined;
       casos = m.mode === 'casos';

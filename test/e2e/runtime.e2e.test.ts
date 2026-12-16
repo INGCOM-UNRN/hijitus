@@ -450,7 +450,7 @@ describe('runtime en Pyodide (Modo A)', () => {
   it('expresiones vigiladas (M25): se evalúan en cada pausa, sin efectos, y se cambian sin salir de la pausa', async () => {
     let n = await count();
     await page.evaluate(
-      ([c, w]) => (window as any).rt.start(c, 'debug', [], undefined, undefined, undefined, w),
+      ([c, w]) => (window as any).rt.start(c, 'debug', [], undefined, { watches: w }),
       ['xs = [1, 2]\nxs.append(3)\nprint(len(xs))\n', ['xs[-1] * 10', 'len(xs)', 'xs.pop()', 'nope', 'a b']] as const,
     );
     let p = await waitEvent('paused', n);
@@ -601,7 +601,7 @@ describe('Probar casos: conformidad con deckard-python', () => {
   ).casos;
   it.each(casos.map((c) => [c.nombre, c] as const))('%s', async (_n, c) => {
     const from = await count();
-    await page.evaluate(([code, inputs]) => (window as any).rt.start(code, 'casos', [], undefined, inputs), [c.programa, lineasEntrada(c.entrada)] as const);
+    await page.evaluate(([code, inputs]) => (window as any).rt.start(code, 'casos', [], undefined, { inputs }), [c.programa, lineasEntrada(c.entrada)] as const);
     const { e, i } = await waitEvent('finished', from);
     const timedOut = await page.evaluate(([f, t]) => ((window as any).events as any[]).slice(f, t).some((x) => x.type === 'watchdog'), [from, i] as const);
     // En Probar casos el tope es fijo: nunca se pregunta si seguir esperando (M78).
@@ -625,7 +625,7 @@ describe('pruebas de función: conformidad con deckard-python', () => {
     const [caso] = aCasos(normalizar(desdeJson({ formato: 1, pruebas: [datos] })));
     const from = await count();
     await page.evaluate(
-      ([code, inputs, llamada]) => (window as any).rt.start(code, 'casos', [], undefined, inputs, llamada),
+      ([code, inputs, llamada]) => (window as any).rt.start(code, 'casos', [], undefined, { inputs, llamada }),
       [c.programa, lineasEntrada(caso!.entrada), llamadaDe(caso!.funcion!)] as const,
     );
     const { e } = await waitEvent('finished', from);

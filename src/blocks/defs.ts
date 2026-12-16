@@ -46,8 +46,10 @@ export function setNameServices(n: NameServices) {
 export interface BreakpointServices {
   has(b: Blockly.Block): boolean | null;
   toggle(b: Blockly.Block): void;
+  /** M24: editar la condición del breakpoint del bloque (y ponerlo si no estaba). */
+  condition(b: Blockly.Block): void;
 }
-let bps: BreakpointServices = { has: () => null, toggle: () => {} };
+let bps: BreakpointServices = { has: () => null, toggle: () => {}, condition: () => {} };
 export function setBreakpointServices(s: BreakpointServices) {
   bps = s;
 }
@@ -194,7 +196,10 @@ function define(type: string, spec: Spec) {
       if (this.isInFlyout) return;
       if (spec.kind === 'stmt') {
         const has = bps.has(this);
-        if (has !== null) options.push({ text: has ? 'Quitar breakpoint' : 'Agregar breakpoint', enabled: true, callback: () => bps.toggle(this) });
+        if (has !== null) {
+          options.push({ text: has ? 'Quitar breakpoint' : 'Agregar breakpoint', enabled: true, callback: () => bps.toggle(this) });
+          options.push({ text: 'Breakpoint con condición…', enabled: true, callback: () => bps.condition(this) });
+        }
         options.push(...stmtMenu(this));
       }
       if (spec.menu) for (const o of spec.menu(this)) options.push(o);

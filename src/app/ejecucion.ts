@@ -6,7 +6,7 @@ import { ctl, dock, status, view, ws } from './ctx.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd } from '../runtime/protocol.js';
-import { showSelected, toggleBreakpointHere } from './canvas.js';
+import { runToHere, showSelected, toggleBreakpointHere } from './canvas.js';
 import { scheduleSave } from './files.js';
 import { renderTabs } from './tabs.js';
 
@@ -194,6 +194,11 @@ export function initRun() {
       const k = e.key;
       if (k === 'F9' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
         if (toggleBreakpointHere()) e.preventDefault();
+        return;
+      }
+      if (k === 'F10' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        // M24: «Ejecutar hasta el cursor», como en VS Code.
+        if (runToHere()) e.preventDefault();
         return;
       }
       if (k === 'F5' && e.altKey && !e.ctrlKey && !e.shiftKey) {

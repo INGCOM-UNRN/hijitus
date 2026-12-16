@@ -650,6 +650,57 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.evaluate((k) => localStorage.getItem(k!), keyNow)).toBeNull();
   });
 
+  it('breakpoint con condición desde el margen; cambiarla en la pausa rige enseguida; un error se muestra (M24)', async () => {
+    await setText('s = 0\nfor i in range(6):\n    s += i\nprint(s)\n');
+    await page.waitForTimeout(400);
+    // Botón derecho en el margen de la línea 3: el diálogo de la condición.
+    const xy = await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      const c = v.coordsAtPos(v.state.doc.line(3).from);
+      const g = document.querySelector('.cm-breakpoint-gutter')!.getBoundingClientRect();
+      return { x: g.left + g.width / 2, y: (c.top + c.bottom) / 2 };
+    });
+    await page.mouse.click(xy.x, xy.y, { button: 'right' });
+    await page.locator('#ask-field').waitFor();
+    expect(await page.locator('#ask-title').innerText()).toBe('Condición del breakpoint de la línea 3');
+    await page.fill('#ask-field', 'len(str(i)) > 0');
+    await page.click('#ask-ok');
+    expect(await page.locator('#ask-error').innerText()).toMatch(/^Tiene una llamada a una función/);
+    await page.fill('#ask-field', 'i == 2');
+    await page.click('#ask-ok');
+    await page.locator('#ask-dialog').waitFor({ state: 'hidden' });
+    const mark = page.locator('.cm-breakpoint-cond');
+    expect(await mark.innerText()).toBe('◆');
+    expect(await mark.getAttribute('title')).toBe('Pausa solo si i == 2');
+    // El bloque también tiene su breakpoint.
+    expect(await page.evaluate(() => (window as any).__hijitus.breakpoints())).toEqual([3]);
+
+    const iNow = () => page.evaluate(() => /\bi = (\d+)/.exec(document.getElementById('vars')!.innerText)?.[1]);
+    await page.click('#btn-debug');
+    await paused();
+    await page.keyboard.press('F5');
+    await paused();
+    expect(await iNow()).toBe('2');
+    // Cambiada en la pausa: el próximo Continuar ya la usa.
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, true, 'i == 4'));
+    await page.keyboard.press('F5');
+    await paused();
+    expect(await iNow()).toBe('4');
+    // Con un error: pausa y lo dice en la consola, sin cortar el programa.
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, true, 'j > 0'));
+    await page.keyboard.press('F5');
+    await paused();
+    expect(await iNow()).toBe('5');
+    expect(await page.locator('#console-out').innerText()).toContain("Breakpoint de la línea 3: La condición «j > 0» dio un error: NameError: name 'j' is not defined. Se pausó para que la revises.");
+    // Sin condición (vacía), es un breakpoint común.
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, true, ''));
+    expect(await page.locator('.cm-breakpoint-cond').count()).toBe(0);
+    await page.keyboard.press('F5');
+    await idle();
+    expect(await page.locator('#console-out').innerText()).toContain('15');
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, false));
+  });
+
   it('Depurar pausa ante una excepción sin atrapar y la muestra en el inspector', async () => {
     await setText('notas = []\nprint(sum(notas) / len(notas))\n');
     await page.waitForTimeout(400);

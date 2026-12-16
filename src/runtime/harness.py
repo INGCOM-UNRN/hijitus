@@ -55,6 +55,8 @@ E = mon.events
 STEP_INTO, STEP_OVER, STEP_OUT, CONTINUE, STOP = 1, 2, 3, 4, 5
 # M25: volver a evaluar las expresiones vigiladas sin salir de la pausa.
 WATCH = 7
+# M24: las condiciones de los breakpoints cambiaron en la pausa.
+CONDITIONS = 8
 EOF_MARK = "\x00EOF"
 # Aviso de breakpoints cambiados (ver BP_SIGNAL en protocol.ts).
 BP_SIGNAL = 10
@@ -85,6 +87,8 @@ class _State:
         self.mensajes = []
         # M25: expresiones vigiladas, como (texto, código o None, motivo o None).
         self.watches = []
+        # M24: condición de cada breakpoint que la tiene: línea → (texto, código o None, motivo o None).
+        self.conditions = {}
 
 
 def _statement_lines(tree):
@@ -364,6 +368,44 @@ def _set_watches(raw):
     _state.watches = out
 
 
+def _set_conditions(raw):
+    """M24: las condiciones nuevas de la UI (JSON `{línea: texto}`), o `None` si no cambiaron."""
+    if raw is None:
+        return
+    try:
+        conds = json.loads(raw)
+    except ValueError:
+        return
+    if not isinstance(conds, dict):
+        return
+    out = {}
+    for k, t in list(conds.items())[:4096]:
+        try:
+            line = int(k)
+        except ValueError:
+            continue
+        if isinstance(t, str) and t.strip():
+            t = t[:_MAX_WATCH_CHARS]
+            code, why = _compile_watch(t)
+            out[line] = (t, code, why)
+    _state.conditions = out
+
+
+def _check_condition(line, frame):
+    """M24: (pausar, error). Sin condición, o verdadera: se pausa. Si la
+    condición falla, también, para mostrar el error sin cortar el programa."""
+    c = _state.conditions.get(line)
+    if c is None:
+        return True, None
+    text, code, why = c
+    if code is None:
+        return True, f"La condición «{text}» no se puede evaluar: {why}"
+    try:
+        return bool(eval(code, frame.f_globals, frame.f_locals)), None
+    except Exception as e:  # noqa: BLE001 — se muestra el error
+        return True, f"La condición «{text}» dio un error: {type(e).__name__}: {e}"
+
+
 def _eval_watches(frame, snap):
     out = []
     for text, code, why in _state.watches:
@@ -387,11 +429,13 @@ def _add_watches(msg, frame):
 # ------------------------------------------------------------------ pausa
 
 
-def _pause(reason, frame, pos, return_value=None, exception=None):
+def _pause(reason, frame, pos, return_value=None, exception=None, condition_error=None):
     st = _state
     st.seq += 1
     frames, snap = _stack(frame, st.limits)
     msg = {"type": "paused", "seq": st.seq, "reason": reason, "pos": pos, "stack": frames, "truncated": snap.truncated}
+    if condition_error is not None:
+        msg["conditionError"] = condition_error
     if return_value is not None:
         msg["returnValue"] = snap.value(return_value[0])
     if exception is not None:
@@ -407,8 +451,11 @@ def _pause(reason, frame, pos, return_value=None, exception=None):
     _add_watches(msg, frame)
     cmd = _wait(host.pause(json.dumps(msg), st.seq))
     # M25: la lista cambió en la pausa: se vuelve a publicar la misma pausa con sus valores.
-    while cmd == WATCH:
-        _set_watches(host.take_watches())
+    while cmd in (WATCH, CONDITIONS):
+        if cmd == WATCH:
+            _set_watches(host.take_watches())
+        else:
+            _set_conditions(host.take_conditions())
         _add_watches(msg, frame)
         cmd = _wait(host.pause(json.dumps(msg), st.seq))
     if cmd == STOP:
@@ -470,6 +517,13 @@ def _on_line(code, line):
     if prev is not None and prev[0] == stmt and (line != stmt or prev[1] != stmt):
         return None
     is_bp = line in st.breakpoints
+    cond_error = None
+    if is_bp and line in st.conditions:
+        # M24: con la condición falsa no se pausa, pero en RUN la línea se
+        # sigue escuchando (DISABLE la apagaría para siempre).
+        is_bp, cond_error = _check_condition(line, frame)
+        if not is_bp and st.mode == "run":
+            return None
     if st.mode == "run" and not is_bp:
         return mon.DISABLE
     depth = len(_student_frames(frame))
@@ -482,7 +536,7 @@ def _on_line(code, line):
         reason = "breakpoint"
     else:
         return None
-    _pause(reason, frame, _position(code, frame.f_lasti, line))
+    _pause(reason, frame, _position(code, frame.f_lasti, line), condition_error=cond_error if reason == "breakpoint" else None)
     return None
 
 
@@ -865,6 +919,10 @@ def _run(src, mode, breakpoints_json, limits_json, llamada=None):
     # Los que cambiaron entre que se pidió la ejecución y ahora.
     _update_breakpoints(host.take_breakpoints())
     _set_watches(host.take_watches())
+    _set_conditions(host.take_conditions())
+    if mode == "debug" and host.continue_first():
+        # M24: «ejecutar hasta el cursor» desde el principio: corre hasta un breakpoint.
+        _state.cmd = CONTINUE
     old_bp_handler = signal.signal(BP_SIGNAL, _on_bp_signal)
     old_input = builtins.input
     builtins.input = _input

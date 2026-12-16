@@ -412,7 +412,7 @@ falta).
   - el análisis de ámbitos respeta la regla de clase de Python.
 - **Estado:** pendiente
 
-#### M24 · Breakpoints condicionales y «ejecutar hasta el cursor»
+#### M24 · Breakpoints condicionales y «ejecutar hasta el cursor» ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** —
 - **Dónde:** `debugui.ts`, `run.ts`, `harness.py`, `protocol.ts` (breakpoints con condición).
@@ -421,7 +421,20 @@ falta).
   - un error en la condición se muestra y no corta el programa;
   - «Ejecutar hasta el cursor» pausa en la sentencia del cursor;
   - hay trazas de referencia de los dos.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - **Condición del breakpoint:**
+    - se edita con el botón derecho en el margen, desde el menú del bloque o desde Ejecutar;
+    - se rechaza lo que tiene efectos, con el mensaje de M25;
+    - viaja en `start.conditions` y, si cambia en una pausa, con `Cmd.CONDITIONS`;
+    - el harness no pausa si es falsa; en RUN, además, no apaga la línea;
+    - si da error, pausa y lo muestra en la consola.
+  - **Ejecutar hasta el cursor** (Ctrl+F10 y Ejecutar):
+    - es un breakpoint de un solo uso en la sentencia del cursor o del bloque con el foco;
+    - sin ejecución, depura empezando con Continuar.
+  - **Pruebas:**
+    - 5 trazas de referencia nuevas en `traces.e2e`;
+    - en Modo A, `debugui.e2e`: el diálogo, el cambio en la pausa y el error;
+    - en B y J, `modes.e2e`.
 
 #### M25 · Expresiones vigiladas ✅
 

@@ -18,6 +18,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       ['F11', 'Entrar en la función'],
       ['Shift+F11', 'Salir de la función'],
       ['Alt+F5', 'En una pausa, mostrar la línea y el bloque donde está detenido el programa'],
+      ['Ctrl+F10', 'Ejecutar hasta la sentencia del cursor (o del bloque con el foco): depura sin pausar hasta ahí'],
       ['F9', 'Poner o quitar el breakpoint de la línea del cursor, o del bloque seleccionado'],
     ],
   },

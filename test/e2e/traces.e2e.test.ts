@@ -15,7 +15,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Browser, Page } from 'playwright-core';
 import { createServer, type ViteDevServer } from 'vite';
 
-type Command = 'over' | 'into' | 'out' | 'cont';
+/** `cursor:N`: «Ejecutar hasta el cursor» (M24) con el cursor en la línea N. */
+type Command = 'over' | 'into' | 'out' | 'cont' | `cursor:${number}`;
 
 interface Case {
   name: string;
@@ -23,12 +24,60 @@ interface Case {
   /** Comando a enviar después de cada pausa; si se acaban, `over`. */
   cmds: Command[];
   breakpoints?: number[];
+  /** M24: condición de algunos de esos breakpoints. */
+  conditions?: Record<number, string>;
+  /** Empezar con Ejecutar (RUN) en vez de Depurar. */
+  run?: boolean;
+  /** M24: empezar con «Ejecutar hasta el cursor» en esta línea. */
+  startTo?: number;
   expected: string[];
   /** Texto que tiene que quedar marcado como error al terminar (PEP 657). */
   errorMark?: string;
 }
 
 const CASES: Case[] = [
+  // ---- M24: breakpoints con condición y «ejecutar hasta el cursor»
+  {
+    name: 'breakpoint con condición: pausa solo cuando es verdadera',
+    src: 's = 0\nfor i in range(5):\n    s += i\nprint(s)\n',
+    breakpoints: [3],
+    conditions: { 3: 'i % 2 == 1' },
+    cmds: ['cont', 'cont', 'cont'],
+    expected: ['S s = 0 [py_assign]', 'B s += i [py_aug_assign]', 'B s += i [py_aug_assign]'],
+  },
+  {
+    // En RUN, una condición falsa no apaga la línea: sigue mirándola en cada vuelta.
+    name: 'breakpoint con condición en RUN',
+    src: 's = 0\nfor i in range(5):\n    s += i\nprint(s)\n',
+    breakpoints: [3],
+    conditions: { 3: 'i == 3' },
+    run: true,
+    cmds: ['cont'],
+    expected: ['B s += i [py_aug_assign]'],
+  },
+  {
+    name: 'una condición con error pausa y lo muestra, sin cortar el programa',
+    src: 's = 0\nfor i in range(2):\n    s += i\nprint(s)\n',
+    breakpoints: [3],
+    conditions: { 3: 'j > 0' },
+    cmds: ['cont', 'cont', 'cont'],
+    expected: ['S s = 0 [py_assign]', 'B s += i ¿ NameError [py_aug_assign]', 'B s += i ¿ NameError [py_aug_assign]'],
+  },
+  {
+    // El breakpoint de «hasta el cursor» es de un solo uso: la segunda llamada a f no pausa.
+    name: 'ejecutar hasta el cursor desde el principio, y después hasta otra línea',
+    src: 'def f(x):\n    y = x * 2\n    return y\na = f(1)\nb = f(2)\nprint(a + b)\n',
+    startTo: 3,
+    cmds: ['cursor:6'],
+    expected: ['B return y [py_return]', 'B print(a + b) [py_expr]'],
+  },
+  {
+    name: 'ejecutar hasta el cursor se detiene antes en un breakpoint',
+    src: 'def f(x):\n    y = x * 2\n    return y\na = f(1)\nb = f(2)\nprint(a + b)\n',
+    breakpoints: [2],
+    cmds: ['cursor:6', 'cont', 'cont'],
+    expected: ['S def f(x): [py_def]', 'B y = x * 2 [py_assign]', 'B y = x * 2 [py_assign]'],
+  },
   {
     name: 'secuencia simple',
     src: 'a = 1\nb = a + 1\nprint(b)\n',
@@ -491,8 +540,17 @@ async function trace(c: Case): Promise<{ pauses: string[]; errorMark: string[] }
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: src } });
   }, c.src);
   await page.waitForTimeout(400);
-  for (const l of c.breakpoints ?? []) await page.evaluate((n) => (window as any).__hijitus.setBreakpoint(n), l);
-  await page.click('#btn-debug');
+  for (const l of c.breakpoints ?? []) await page.evaluate(([n, cond]) => (window as any).__hijitus.setBreakpoint(n, true, cond), [l, c.conditions?.[l]] as const);
+  const cursorTo = async (line: number) => {
+    await page.evaluate((n) => {
+      const v = (window as any).__hijitus.view;
+      v.focus();
+      v.dispatch({ selection: { anchor: v.state.doc.line(n).from } });
+    }, line);
+    await page.keyboard.press('Control+F10');
+  };
+  if (c.startTo) await cursorTo(c.startTo);
+  else await page.click(c.run ? '#btn-run' : '#btn-debug');
   const pauses: string[] = [];
   const cmds = [...c.cmds];
   for (let guard = 0; guard < 40; guard++) {
@@ -507,15 +565,16 @@ async function trace(c: Case): Promise<{ pauses: string[]; errorMark: string[] }
       const g = marked?.classList.contains('hijitus-active-header') ? marked.parentNode : marked;
       const id = (g as Element | null)?.getAttribute('data-id');
       const type = id ? h.ws.getBlockById(id)?.type : null;
-      return { seq: p.seq, reason: p.reason, active, type, ret: p.returnValue?.v ?? null, exc: p.exception?.type ?? null };
+      const cond = /: (\w+Error)/.exec(p.conditionError ?? '')?.[1] ?? null;
+      return { seq: p.seq, reason: p.reason, active, type, ret: p.returnValue?.v ?? null, exc: p.exception?.type ?? null, cond };
     });
     if (!st) break;
     const code = { step: 'S', breakpoint: 'B', return: 'R', exception: 'E' }[st.reason as string];
-    pauses.push(`${code} ${st.active}${st.ret !== null ? ` → ${st.ret}` : ''}${st.exc ? ` ! ${st.exc}` : ''} [${st.type}]`);
+    pauses.push(`${code} ${st.active}${st.ret !== null ? ` → ${st.ret}` : ''}${st.exc ? ` ! ${st.exc}` : ''}${st.cond ? ` ¿ ${st.cond}` : ''} [${st.type}]`);
     const cmd = cmds.shift() ?? 'over';
-    const key = { over: 'F10', into: 'F11', out: 'Shift+F11', cont: 'F5' }[cmd];
     // Esperar a que el comando se procese antes de mirar el próximo estado.
-    await page.keyboard.press(key);
+    if (cmd.startsWith('cursor:')) await cursorTo(Number(cmd.slice(7)));
+    else await page.keyboard.press({ over: 'F10', into: 'F11', out: 'Shift+F11', cont: 'F5' }[cmd as 'over']);
     await page.waitForFunction(
       (prev) => {
         const r = (window as any).__hijitus.runner();

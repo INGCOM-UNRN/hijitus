@@ -200,7 +200,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     project: () => structuredClone(workspace),
     isExternal: () => external,
     setTheme: (t: Theme) => setPrefs({ tema: t === 'dark' ? 'oscuro' : 'claro' }),
-    setBreakpoint: (line: number, on = true) => setBreakpoint(view, line, on),
+    setBreakpoint: (line: number, on = true, cond?: string) => setBreakpoint(view, line, on, cond),
     breakpoints: () => breakpointLines(view.state),
     blocksStale: () => ctl.sync.texto === 'grande',
     syncState: () => ({ texto: ctl.sync.texto, bloques: ctl.sync.bloques, reparseo: ctl.sync.reparseoPendiente }),

@@ -37,6 +37,12 @@ Pyodide en un Worker (SPEC §3–§5): modos, harness, depurador, consola, sandb
   - `def` tiene `defaults` (sufijo de `params`, evaluados en el ámbito de afuera).
   - El ternario es `kind: 'ifexp'`, con precedencia `P_COND`. `CTX_ITEM` es 0,25 para que `f(a if b else c)` no lleve paréntesis.
   - Los valores intermedios los calcula `_subexprs` en `harness.py` con `ast`, sin evaluar llamadas ni otras construcciones con efectos, y respetando el cortocircuito. Llegan en `paused.subexprs`.
+- **Breakpoints con condición y «ejecutar hasta el cursor» (M24):**
+  - La condición vive en el marcador del margen (`BreakpointMarker.cond` en `debugui.ts`; rombo `◆`). Se edita con el botón derecho en el margen, desde el menú del bloque o desde Ejecutar › Breakpoint con condición…, con la regla de las expresiones vigiladas.
+  - Las condiciones viajan en `start.conditions`, por línea del texto congelado. Si cambian en una pausa, `Runtime.reconditions` las manda con `Cmd.CONDITIONS`, como `WATCH`: el Worker responde con la misma pausa. Si cambian con el programa en marcha, el Runner las manda en la próxima pausa.
+  - En `_on_line`, `_check_condition` evalúa la condición. Si es falsa, no se pausa; en RUN se devuelve `None` y no `DISABLE`, para seguir mirando la línea. Si la condición da error, se pausa con `paused.conditionError`, y la consola lo muestra.
+  - «Ejecutar hasta el cursor» (Ctrl+F10) es un breakpoint de un solo uso (`Runner.tempLine`) en la sentencia del cursor o del bloque con el foco. Viaja con los breakpoints hasta la próxima pausa, sea cual sea. Sin ejecución, depura con `start.continueFirst`: el harness empieza con Continuar.
+  - Mientras el Worker atiende un `WATCH` o un `CONDITIONS`, lo siguiente espera en `pendingRefresh` o en `queuedCmd`: en el Modo A, un comando escrito antes de que el Worker vuelva a esperar se perdería.
 - **Expresiones vigiladas (M25):**
   - La lista está arriba del inspector. `watches.ts` decide qué se acepta: con `@lezer/python`, rechaza al agregarla una expresión con llamadas, `:=`, lambdas, comprensiones, `await` o `yield`, y dice por qué. La lista se guarda por archivo en `localStorage` (`hijitus-vigiladas:<clave>`).
   - La lista viaja en `start.watches`. El harness la vuelve a revisar con la regla de `_subexprs` (`_compile_watch`, compilada como `<vigilada>`) y manda en cada pausa `paused.watches`, con el valor o el error de cada una.

@@ -40,6 +40,28 @@ const setText = (page: Page, t: string) =>
     const v = (window as any).__hijitus.view;
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: x } });
   }, t);
+/**
+ * M24: un breakpoint con condición pausa solo cuando es verdadera, y una
+ * condición cambiada en la pausa rige desde el próximo Continuar.
+ */
+async function conditional(page: Page) {
+  await setText(page, 's = 0\nfor i in range(6):\n    s += i\nprint(s)\n');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, true, 'i == 2'));
+  const iNow = () => page.evaluate(() => /\bi = (\d+)/.exec(document.getElementById('vars')!.innerText)?.[1]);
+  await page.click('#btn-run');
+  await state(page, 'paused');
+  expect(await iNow()).toBe('2');
+  await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, true, 'i == 5'));
+  await page.keyboard.press('F5');
+  await state(page, 'paused');
+  expect(await iNow()).toBe('5');
+  await page.keyboard.press('F5');
+  await state(page, 'idle');
+  expect(await page.locator('#console-out').innerText()).toContain('15');
+  await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, false));
+}
+
 /** M25: agrega una expresión vigilada en la pausa, espera su valor y la quita. */
 async function watchNow(page: Page, expr: string, shown: string) {
   await page.fill('#watch-input', expr);
@@ -109,6 +131,10 @@ describe('Modo B: XHR síncrono por Service Worker', () => {
     await page.keyboard.press('F5');
     await state(page, 'idle');
     expect(await page.locator('#console-out').innerText()).toBe('2\n');
+  });
+
+  it('breakpoint con condición (M24)', async () => {
+    await conditional(page);
   });
 
   it('latencia de un paso (§6.1: < 250 ms en Modo B)', async () => {
@@ -306,6 +332,10 @@ describe('Modo J: JS Promise Integration (en evaluación)', () => {
     await watchNow(page, 'x + 1', 'x + 1 = 6');
     await page.keyboard.press('F5');
     await state(page, 'idle');
+  });
+
+  it('breakpoint con condición con la pila suspendida (M24)', async () => {
+    await conditional(page);
   });
 
   it('esperar() del lienzo con la pila suspendida', async () => {
