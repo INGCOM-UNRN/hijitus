@@ -62,6 +62,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Corregido
 
+- **ejecución**: el tiempo de ejecución a veces contaba la espera de un `input()` que venía después de un `time.sleep`
 - **depurador**: en un programa largo, el bloque de la sentencia pausada queda a la vista (antes el lienzo se centraba en la pila entera y podía dejarlo afuera)
 - **ui**: cerrar un diálogo con Escape y abrir otro enseguida ya no deja el segundo sin efecto (por ejemplo, «Guardar» no guardaba)
 - **editor**: Enter después de `:` sangra con la sangría del archivo (cuatro espacios si no hay otra), igual que el código que generan los bloques; antes ponía dos espacios

@@ -313,6 +313,17 @@ export class Runtime {
       : new Slot(this.indexURL, this.wantedEnv, this.opts.segmentMs);
     s.onEvent = (e) => {
       if (s !== this.active) return;
+      // Cualquier otro evento del Worker dice que el sueño ya terminó: el temporizador
+      // de abajo, que empezó al recibir `sleep` y no al empezar a dormir, ya no hace falta.
+      // Si siguiera, podría reanudar el tiempo durante un input() que vino después (M80).
+      if (e.type !== 'sleep' && this.sleepTimer !== undefined) {
+        clearTimeout(this.sleepTimer);
+        this.sleepTimer = undefined;
+        if (e.type !== 'finished' && e.type !== 'fatal' && e.type !== 'paused' && e.type !== 'input_request') {
+          this.dogResume();
+          this.activeResume();
+        }
+      }
       if (e.type === 'finished' || e.type === 'fatal') {
         this.running = false;
         clearTimeout(this.stopTimer);
@@ -329,6 +340,7 @@ export class Runtime {
         this.activePause();
         clearTimeout(this.sleepTimer);
         this.sleepTimer = setTimeout(() => {
+          this.sleepTimer = undefined;
           this.dogResume();
           this.activeResume();
         }, e.ms);
