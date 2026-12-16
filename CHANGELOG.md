@@ -17,6 +17,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 - **terminal**: `Shift+Enter` en el editor envía la selección o la sentencia del cursor a la terminal `>>>`
 - **terminal**: el historial de la terminal se guarda por proyecto y `Ctrl+R` busca hacia atrás
 - **terminal**: cada ejecución empieza con un separador tenue (`Ejecución N · HH:MM`) con `role="separator"`
+- **terminal**: botones «Copiar salida» (solo `stdout`/`stderr` de la última ejecución) y «Descargar .txt» en la barra de la terminal
 - **bloques**: «Extraer a una función…» en el menú de una sentencia: crea el `def` con los parámetros y el `return` que hacen falta, y deja la llamada en su lugar
 - **ui**: panel «Esquema» con las funciones del programa (anidadas) y el código principal; un clic lleva al texto y al bloque
 - **bloques**: doble clic (o Enter) en un hueco vacío abre un campo para escribir la expresión, que se convierte en bloques; si no es una expresión válida, lo dice y no cambia nada

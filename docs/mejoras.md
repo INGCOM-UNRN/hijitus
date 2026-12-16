@@ -1041,7 +1041,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Dónde:** `run.ts`, `main.ts`.
 - **Hecho cuando:** lo copiado es exactamente el `stdout` y `stderr` de la ejecución, sin los
   mensajes de la interfaz (e2e con el portapapeles).
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M75 · Errores clicables
 

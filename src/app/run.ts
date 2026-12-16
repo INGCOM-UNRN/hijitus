@@ -88,6 +88,7 @@ export class Runner {
   private lines = 0;
   private dropped = false;
   private runCount = 0;
+  private lastRunOutput = '';
   private readonly out: HTMLElement;
   private readonly vars: HTMLElement;
   private readonly inputRow: HTMLElement;
@@ -150,6 +151,20 @@ export class Runner {
     this.replPrompt = document.getElementById('repl-prompt')!;
     this.replInput.addEventListener('keydown', (e) => this.onReplKey(e));
     document.getElementById('console-clear')!.addEventListener('click', () => this.clearConsole());
+    document.getElementById('console-copy')!.addEventListener('click', () => {
+      void navigator.clipboard.writeText(this.lastRunOutput).then(
+        () => this.d.warn?.('Salida copiada al portapapeles.'),
+        () => this.d.warn?.('No se pudo copiar la salida.'),
+      );
+    });
+    document.getElementById('console-save')!.addEventListener('click', () => {
+      const a = document.createElement('a');
+      const blob = new Blob([this.out.textContent ?? ''], { type: 'text/plain;charset=utf-8' });
+      a.href = URL.createObjectURL(blob);
+      a.download = 'consola.txt';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 0);
+    });
     // Entrada precargada: en el Modo C es la única forma de dar entrada; en los demás, a pedido.
     this.preloadToggle = document.getElementById('preload-toggle') as HTMLButtonElement;
     this.preloadOn = prefs().entradaPrecargada;
@@ -549,6 +564,7 @@ export class Runner {
     this.starts = lineStarts(this.frozenText);
     // M99: con «Limpiar la consola al ejecutar» apagado, la salida anterior queda arriba de una raya.
     this.runCount++;
+    this.lastRunOutput = '';
     if (prefs().limpiarConsola) this.clearConsole();
     this.printRunSeparator(mode);
     this.setReplBuffer([]);
@@ -657,6 +673,7 @@ export class Runner {
   private onEvent(e: Parameters<Parameters<Runtime['on']>[0]>[0]) {
     switch (e.type) {
       case 'stdout':
+        if (!this.replActive && !this.casoWait) this.lastRunOutput += e.text;
         this.print(e.text);
         break;
       case 'draw':
@@ -666,6 +683,7 @@ export class Runner {
         this.print(`(${e.text})\n`, 'note');
         break;
       case 'stderr':
+        if (!this.replActive && !this.casoWait) this.lastRunOutput += e.text;
         this.print(e.text, 'err');
         break;
       case 'traza':

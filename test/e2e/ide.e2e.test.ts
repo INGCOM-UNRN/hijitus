@@ -177,6 +177,21 @@ describe('terminal >>>', () => {
     expect(sepText).toMatch(/^Ejecución \d+ · \d{2}:\d{2}$/);
     expect(errors).toEqual([]);
   });
+
+  it('copia solo stdout/stderr de la última ejecución y descarga consola.txt (M74)', async () => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await setText('print("uno")\nprint("dos")\n');
+    await page.waitForTimeout(300);
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    await page.click('#console-copy');
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toBe('uno\ndos\n');
+
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#console-save')]);
+    expect(dl.suggestedFilename()).toBe('consola.txt');
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('barra de menús y herramientas', () => {
