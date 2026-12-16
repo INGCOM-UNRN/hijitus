@@ -4,7 +4,7 @@
  * los de verificación, solo con el veredicto (deckard-python §3.4). Solo arma
  * el DOM, siempre con `textContent` (la salida es del programa del alumno).
  */
-import { esOpaca, TEXTO_VEREDICTO, type ResultadoCaso } from "./casos.js";
+import { diffSalida, esOpaca, TEXTO_VEREDICTO, type ResultadoCaso } from "./casos.js";
 
 export interface CasosView {
   /** Mensaje en lugar de la lista (descargando, sin casos, un error). */
@@ -26,11 +26,27 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** Un bloque de texto que muestra el final de línea y la salida vacía. */
-function salida(titulo: string, texto: string): HTMLElement {
+function salida(titulo: string, texto: string, diffDesde?: number): HTMLElement {
   const fig = el("figure", undefined, "caso-salida");
   fig.append(el("figcaption", titulo));
-  const pre = el("pre", texto === "" ? "(nada)" : texto);
-  if (texto === "") pre.classList.add("vacia");
+  const pre = document.createElement("pre");
+  if (texto === "") {
+    pre.classList.add("vacia");
+    if (diffDesde !== undefined && diffDesde >= 0) {
+      pre.append(el("mark", "(nada)", "diff-desde"));
+    } else {
+      pre.textContent = "(nada)";
+    }
+  } else if (diffDesde !== undefined && diffDesde >= 0) {
+    pre.append(document.createTextNode(texto.slice(0, diffDesde)));
+    if (diffDesde < texto.length) {
+      pre.append(el("mark", texto.slice(diffDesde), "diff-desde"));
+    } else {
+      pre.append(el("mark", " (fin)", "diff-desde diff-fin"));
+    }
+  } else {
+    pre.textContent = texto;
+  }
   fig.append(pre);
   return fig;
 }
@@ -48,10 +64,15 @@ function mensaje(r: ResultadoCaso): HTMLElement | null {
 }
 
 /** Una prueba con sus datos: entrada y salida, o la llamada y los valores. */
-function lista(rs: ResultadoCaso[], palabra: string): HTMLElement {
+function lista(rs: ResultadoCaso[], palabra: string, primeroFallido?: ResultadoCaso): HTMLElement {
   const ul = el("ul", undefined, "casos-lista");
   rs.forEach((r, i) => {
-    const li = el("li", undefined, `caso caso-${r.veredicto}`);
+    const esPrimero = r === primeroFallido;
+    const li = el(
+      "li",
+      undefined,
+      `caso caso-${r.veredicto}${esPrimero ? " caso-primero-fallido" : ""}`,
+    );
     const d = el("details");
     // Abiertos los que fallan, para ver enseguida la diferencia.
     d.open = r.veredicto !== "ok";
@@ -61,6 +82,7 @@ function lista(rs: ResultadoCaso[], palabra: string): HTMLElement {
       el("span", `${palabra} ${i + 1}: ${r.caso.nombre}`, "nombre"),
       el("span", ` — ${TEXTO_VEREDICTO[r.veredicto]}`, "veredicto"),
     );
+    if (esPrimero) s.append(el("span", "Primer fallo", "caso-badge-primero"));
     d.append(s);
     if (r.error) d.append(el("p", r.error, "caso-error"));
     if (r.cortada)
@@ -71,27 +93,42 @@ function lista(rs: ResultadoCaso[], palabra: string): HTMLElement {
       cuerpo.append(salida("Llamada", f.texto));
       if (r.caso.entrada) cuerpo.append(salida("Entrada", r.caso.entrada));
       if (r.esperado !== undefined || r.obtenido !== undefined) {
+        const esp = r.esperado ?? "(no se compara)";
+        const obt = r.obtenido ?? "";
+        const desde =
+          r.veredicto === "distinto" && r.esperado !== undefined
+            ? diffSalida(esp, obt).desde
+            : undefined;
         const cmp = el("div", undefined, "caso-comparacion");
         cmp.append(
-          salida("Resultado esperado", r.esperado ?? "(no se compara)"),
-          salida("Resultado de tu función", r.obtenido ?? ""),
+          salida("Resultado esperado", esp, desde),
+          salida("Resultado de tu función", obt, desde),
         );
         cuerpo.append(cmp);
       }
       if (r.caso.imprime) {
+        const imp = r.impresa ?? "";
+        const desde =
+          r.veredicto === "distinto"
+            ? diffSalida(r.caso.salida, imp).desde
+            : undefined;
         const cmp = el("div", undefined, "caso-comparacion");
         cmp.append(
-          salida("Lo que tiene que imprimir", r.caso.salida),
-          salida("Lo que imprimió", r.impresa ?? ""),
+          salida("Lo que tiene que imprimir", r.caso.salida, desde),
+          salida("Lo que imprimió", imp, desde),
         );
         cuerpo.append(cmp);
       }
     } else {
       cuerpo.append(salida("Entrada", r.caso.entrada));
+      const desde =
+        r.veredicto === "distinto"
+          ? diffSalida(r.caso.salida, r.obtenida).desde
+          : undefined;
       const cmp = el("div", undefined, "caso-comparacion");
       cmp.append(
-        salida("Salida esperada", r.caso.salida),
-        salida("Salida de tu programa", r.obtenida),
+        salida("Salida esperada", r.caso.salida, desde),
+        salida("Salida de tu programa", r.obtenida, desde),
       );
       cuerpo.append(cmp);
     }
@@ -141,14 +178,15 @@ export function renderCasos(root: HTMLElement, v: CasosView): void {
   const ejemplos = rs.filter((r) => !esOpaca(r.caso) && !r.caso.propia);
   const propias = rs.filter((r) => !esOpaca(r.caso) && r.caso.propia);
   const opacas = rs.filter((r) => esOpaca(r.caso));
+  const primeroFallido = [...ejemplos, ...propias].find((r) => r.veredicto !== "ok");
   const grupos = [ejemplos, propias, opacas].filter((g) => g.length).length;
   if (ejemplos.length) {
     if (grupos > 1) parts.push(el("h3", "Casos de ejemplo"));
-    parts.push(lista(ejemplos, "Caso"));
+    parts.push(lista(ejemplos, "Caso", primeroFallido));
   }
   if (propias.length) {
     if (grupos > 1) parts.push(el("h3", "Tus pruebas"));
-    parts.push(lista(propias, "Prueba"));
+    parts.push(lista(propias, "Prueba", primeroFallido));
   }
   if (opacas.length) {
     parts.push(

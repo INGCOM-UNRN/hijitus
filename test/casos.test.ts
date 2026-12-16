@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { casosDeFicha, comparar, huella, lineas, lineasEntrada, normalizar, veredicto, veredictoDe, type Modo } from '../src/app/casos.js';
+import { casosDeFicha, comparar, diffSalida, esOpaca, huella, lineas, lineasEntrada, normalizar, veredicto, veredictoDe, type Modo } from '../src/app/casos.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/conformidad-casos.json', import.meta.url), 'utf8')) as {
   huellas: { salida: string; comparar: Modo; normalizada: string; huella: string }[];
@@ -98,6 +98,25 @@ describe('comparación (deckard-python §3.2)', () => {
     });
     expect(casosDeFicha({ comparar: 'raro', casos: [] })).toEqual({ comparar: 'lineas', casos: [] });
     expect(casosDeFicha({})).toBeNull();
+  });
+
+  it('diffSalida encuentra el primer carácter distinto y casos con huella son opacos (M37)', () => {
+    expect(diffSalida('hola mundo', 'hola marte')).toEqual({
+      desde: 6,
+      esperadoComun: 'hola m',
+      esperadoResto: 'undo',
+      obtenidoComun: 'hola m',
+      obtenidoResto: 'arte',
+    });
+    expect(diffSalida('abc', 'abc')).toEqual({
+      desde: -1,
+      esperadoComun: 'abc',
+      esperadoResto: '',
+      obtenidoComun: 'abc',
+      obtenidoResto: '',
+    });
+    expect(diffSalida('abc', 'abcd').desde).toBe(3);
+    expect(esOpaca({ nombre: 'v', entrada: '', salida: '', huella: 'a'.repeat(64) })).toBe(true);
   });
 });
 

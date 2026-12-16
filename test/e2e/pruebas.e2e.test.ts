@@ -144,6 +144,9 @@ describe('pruebas propias en YAML', () => {
     expect(opaca).not.toContain('True');
     const det = await page.locator('#casos details', { hasText: 'es_par con un par' }).innerText();
     expect(det).toContain('False');
+    expect(await page.locator('#casos .caso-primero-fallido').count()).toBe(1);
+    expect(await page.locator('#casos .caso-primero-fallido').innerText()).toContain('Primer fallo');
+    expect(await page.locator('#casos .caso-primero-fallido mark.diff-desde').first().innerText()).toBe('par\n');
   });
 
   it('se guardan con el archivo y viajan en el zip', { timeout: 300_000 }, async () => {

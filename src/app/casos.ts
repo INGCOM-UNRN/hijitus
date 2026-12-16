@@ -312,3 +312,35 @@ export function casosDeFicha(
     : "lineas";
   return { comparar: modo, casos };
 }
+
+export interface DiffSalida {
+  /** Índice del primer carácter distinto, o `-1` si son idénticos. */
+  desde: number;
+  esperadoComun: string;
+  esperadoResto: string;
+  obtenidoComun: string;
+  obtenidoResto: string;
+}
+
+/** Parte dos salidas desde el primer carácter distinto (M37). */
+export function diffSalida(esperado: string, obtenido: string): DiffSalida {
+  const n = Math.min(esperado.length, obtenido.length);
+  let i = 0;
+  while (i < n && esperado[i] === obtenido[i]) i++;
+  if (i === esperado.length && i === obtenido.length) {
+    return {
+      desde: -1,
+      esperadoComun: esperado,
+      esperadoResto: "",
+      obtenidoComun: obtenido,
+      obtenidoResto: "",
+    };
+  }
+  return {
+    desde: i,
+    esperadoComun: esperado.slice(0, i),
+    esperadoResto: esperado.slice(i),
+    obtenidoComun: obtenido.slice(0, i),
+    obtenidoResto: obtenido.slice(i),
+  };
+}

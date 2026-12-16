@@ -11,6 +11,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 - **ui**: Ver › Preferencias… (Ctrl+,) reúne el tema (que ahora puede seguir al del sistema), la entrada precargada, la vista de memoria y el límite de tiempo, y suma la sangría de los archivos nuevos y si la terminal se limpia al ejecutar; las preferencias se pueden exportar a un archivo e importar
 - **ui**: aviso antes de cerrar o recargar la pestaña si hay una ejecución en curso o un guardado pendiente
 - **bloques**: ayuda emergente (tooltip) con sintaxis Python y ejemplo corto en todos los bloques `py_*` de la paleta
+- **pruebas**: en Pruebas se destaca el primer caso fallido y se marca la diferencia de salida desde el primer carácter distinto
 - **bloques**: «Extraer a una función…» en el menú de una sentencia: crea el `def` con los parámetros y el `return` que hacen falta, y deja la llamada en su lugar
 - **ui**: panel «Esquema» con las funciones del programa (anidadas) y el código principal; un clic lleva al texto y al bloque
 - **bloques**: doble clic (o Enter) en un hueco vacío abre un campo para escribir la expresión, que se convierte en bloques; si no es una expresión válida, lo dice y no cambia nada

@@ -540,7 +540,7 @@ falta).
 - **Hecho cuando:**
   - los casos con `huella` no muestran la salida esperada (deckard-python §3.4);
   - hay prueba unitaria de la diferencia y e2e de la vista.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 ### Docente y banco
 

@@ -1686,6 +1686,28 @@ footer .warn {
   color: var(--muted);
   font-style: italic;
 }
+.caso-primero-fallido {
+  border-color: var(--error);
+  box-shadow: inset 3px 0 0 var(--error);
+}
+.caso-badge-primero {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--error);
+  border: 1px solid var(--error);
+}
+.caso-salida mark.diff-desde {
+  background: rgba(179, 38, 30, 0.22);
+  color: inherit;
+  border-radius: 2px;
+}
+.caso-salida mark.diff-fin {
+  font-style: italic;
+  opacity: 0.85;
+}
 
 /* Paneles reorganizables (dock.ts): divisiones, grupos de pestañas y divisores. */
 .dock {
