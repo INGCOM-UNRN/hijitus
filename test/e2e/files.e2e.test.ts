@@ -358,4 +358,42 @@ describe('migración', () => {
     expect(dialogs).toBe(1);
     await ctx.close();
   }, 90_000);
+
+  it('historial de versiones: lista, muestra diferencias y restaura con undo (M35)', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    const p = await ctx.newPage();
+    await p.goto(base);
+    await p.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+
+    const v1 = 'x = 1\ny = 2\n';
+    const v2 = 'x = 1\ny = 99\n';
+    await p.evaluate((t) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } });
+    }, v1);
+    await p.waitForTimeout(2300);
+
+    await p.evaluate((t) => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } });
+    }, v2);
+    await p.waitForTimeout(2300);
+
+    await p.click('.dock-tab:has-text("Historial")');
+    await p.waitForFunction(() => document.querySelectorAll('#historial .historial-item').length >= 2);
+
+    // La segunda versión en la lista (más reciente primero) es v1.
+    await p.locator('#historial .historial-item').nth(1).click();
+    const diffText = await p.locator('#historial .historial-diff').innerText();
+    expect(diffText).toContain('- y = 99');
+    expect(diffText).toContain('+ y = 2');
+
+    await p.click('#historial-restore');
+    expect(await p.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toBe(v1);
+
+    // Restaurar fue una transacción de CodeMirror: Ctrl+Z / undo la deshace.
+    await p.evaluate(() => (window as any).__hijitus.history.undo());
+    expect(await p.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toBe(v2);
+    await ctx.close();
+  }, 60_000);
 });

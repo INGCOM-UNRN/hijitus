@@ -522,7 +522,7 @@ falta).
   la actual y permite restaurar una.
 - **Dónde:** `storage.ts`, panel nuevo en `dock.ts`.
 - **Hecho cuando:** restaurar es una transacción de CodeMirror (se puede deshacer). Lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha
 
 #### M36 · Exportar los bloques como imagen
 

@@ -38,7 +38,8 @@ import { renderTabs } from './tabs.js';
 import { external, r, runner, setExternal } from './ejecucion.js';
 import { consigna, consignaUrl, setConsigna } from './consignaui.js';
 import { refreshGuide } from './guias.js';
-import { casosResults, refreshCasos } from './probar.js';
+import { refreshCasos, casosResults } from './probar.js';
+import { refreshHistorial } from './historial.js';
 import { refreshHistory } from './menus.js';
 
 /** Guardado automático tras 2 s sin cambios (SPEC §6.2). */
@@ -68,7 +69,7 @@ else:
 /** Proyecto abierto (docs/banco-ejercicios.md §4.2). Se reemplaza al arrancar con el guardado. */
 export let workspace: Workspace = legacyWorkspace();
 /** Clave del archivo que muestra el editor ('' mientras se cambia de archivo). */
-let shownKey = LEGACY_KEY;
+export let shownKey = LEGACY_KEY;
 
 /** Estado del editor de cada archivo ya abierto en esta sesión: conserva su historial de deshacer. */
 export const fileStates = new Map<string, EditorState>();
@@ -130,6 +131,7 @@ async function saveNow(): Promise<void> {
       // La marca ◐ de la pestaña Guía depende del código guardado.
       if (workspace.banco) void refreshGuide();
       if (casosResults.has(shownKey)) void refreshCasos();
+      void refreshHistorial();
     })
     .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`))
     .finally(() => {
@@ -235,6 +237,7 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   renderTabs();
   void refreshGuide();
   void refreshCasos();
+  void refreshHistorial();
   refreshHistory();
   if (ctl.parser) await syncWithLayout(token);
 }

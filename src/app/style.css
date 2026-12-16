@@ -2008,3 +2008,77 @@ body.dock-resizing-col * {
   color: var(--muted);
   font-family: system-ui, sans-serif;
 }
+
+/* Historial de versiones con diferencias (M35). */
+.historial {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.4rem 0.6rem;
+  gap: 0.4rem;
+}
+.historial-bar {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.historial-bar button {
+  font: inherit;
+  font-size: 12px;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+.historial-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.historial-body {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.4fr) 1fr;
+  gap: 0.5rem;
+  min-height: 0;
+  flex: 1;
+}
+.historial-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow: auto;
+}
+.historial-item {
+  text-align: left;
+  font: 12px ui-monospace, monospace;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.historial-item.activo {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.historial-diff {
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.35rem 0.5rem;
+  background: var(--bg);
+  font: 12px/1.45 ui-monospace, monospace;
+}
+.historial-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-line.diff-del {
+  background: rgba(179, 38, 30, 0.16);
+}
+.diff-line.diff-add {
+  background: rgba(27, 127, 75, 0.16);
+}

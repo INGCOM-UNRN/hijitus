@@ -33,6 +33,7 @@ import { editorPanel, initTabs } from './tabs.js';
 import { external, initRun, markEditorReady, runner, runtimePromise } from './ejecucion.js';
 import { initConsigna } from './consignaui.js';
 import { applyShareHash, initGuias } from './guias.js';
+import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
 import { initMenus } from './menus.js';
 
@@ -44,7 +45,7 @@ const defaultLayout = () =>
     'col',
     [
       split('row', [group(['editor']), group(['bloques'])], [0.4, 0.6]),
-      split('row', [group(['terminal']), group(['guia', 'consigna', 'casos', 'vars', 'lienzo', 'esquema'], 'vars')], [0.4, 0.6]),
+      split('row', [group(['terminal']), group(['guia', 'consigna', 'casos', 'vars', 'lienzo', 'esquema', 'historial'], 'vars')], [0.4, 0.6]),
     ],
     [0.72, 0.28],
   );
@@ -61,6 +62,7 @@ const dock = new Dock(
     { id: 'vars', title: 'Variables', el: byId('vars') },
     { id: 'lienzo', title: 'Lienzo', el: byId('lienzo-wrap') },
     { id: 'esquema', title: 'Esquema', el: byId('esquema') },
+    { id: 'historial', title: 'Historial', el: byId('historial') },
   ],
   defaultLayout,
   'hijitus-paneles',
@@ -156,6 +158,7 @@ initProbar();
 initGuias();
 initMenus();
 initTabs();
+initHistorial();
 
 // Aviso antes de cerrar si hay una ejecución en curso o un guardado pendiente (M46).
 window.addEventListener('beforeunload', (e) => {
