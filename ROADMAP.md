@@ -15,9 +15,10 @@ Por ola:
   bloque que cambió (M06), los imports entre archivos (M22), el depurador con breakpoints condicionales,
   expresiones vigiladas y valores sobre los bloques (M24–M26), la ayuda de la paleta (M32), el historial
   de versiones (M35), el caso mínimo que falla (M37) y el lienzo con teclado (M43). En curso: tablets
-  (M44). Siguen el paso atrás (M27), los paquetes de Pyodide (M28) y `class` con bloque propio (M23).
+  (M44).
 - **4. Docente y banco** (0 de 5): la vista docente del progreso (M42) está bloqueada.
-- **5. Largo plazo** (1 de 6): exportar los bloques como imagen (M36).
+- **5. Largo plazo** (2 de 6): exportar los bloques como imagen (M36) y el paso atrás (M27). Siguen
+  `class` con bloque propio (M23) y los paquetes de Pyodide a pedido (M28).
 - **6. Calidad de vida** (36 de 50): los grupos del editor de texto (M51–M60), del editor de bloques
   (M61–M70), de la terminal (M71–M80) y del depurador (M81–M85), y las preferencias en un diálogo
   (M99). Sigue el tamaño de letra único y el modo proyector (M98), que suma el tamaño a ese diálogo.
