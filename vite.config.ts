@@ -38,6 +38,9 @@ const TYPES: Record<string, string> = {
  * recurso de otro origen necesitaría CORP o CORS): Pyodide y los medios de
  * Blockly (que por defecto se cargan de otro origen).
  */
+const APUNTE_LOCAL_DIR = process.env.HIJITUS_APUNTE_DIR ? path.resolve(process.env.HIJITUS_APUNTE_DIR) : '';
+const APUNTE_URL = process.env.HIJITUS_APUNTE ?? (APUNTE_LOCAL_DIR ? '/apunte-local/' : 'https://ingcom-unrn.github.io/apunte-ingreso/hijitus-apunte/');
+
 const ASSETS: { url: string; dir: string; files?: string[] }[] = [
   {
     url: '/pyodide/',
@@ -57,7 +60,8 @@ function localAssets(): Plugin {
       outDir = path.resolve(c.root, c.build.outDir);
     },
     configureServer(server) {
-      for (const { url, dir } of ASSETS) {
+      const mounts = APUNTE_LOCAL_DIR ? [...ASSETS, { url: '/apunte-local/', dir: APUNTE_LOCAL_DIR }] : ASSETS;
+      for (const { url, dir } of mounts) {
         server.middlewares.use(url, (req, res, next) => {
           const file = path.join(dir, decodeURIComponent((req.url ?? '').split('?')[0]!));
           if (!file.startsWith(dir) || !existsSync(file) || !statSync(file).isFile()) return next();
@@ -109,6 +113,7 @@ export default defineConfig({
   define: {
     __HIJITUS_HOOK__: JSON.stringify(process.env.HIJITUS_TEST_HOOK === '1'),
     __HIJITUS_VERSION__: JSON.stringify(appVersion()),
+    __HIJITUS_APUNTE__: JSON.stringify(APUNTE_URL),
   },
   // CORS abierto: el iframe aislado de entregas de terceros tiene origen
   // opaco ('null') e importa el Worker y Pyodide desde este origen (§5).

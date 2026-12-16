@@ -24,3 +24,6 @@ declare const __HIJITUS_HOOK__: boolean;
 
 /** Definido por vite.config.ts: la versión SemVer, con `+<commit>` si no es la del tag. */
 declare const __HIJITUS_VERSION__: string;
+
+/** Definido por vite.config.ts: dirección fija del apunte del curso (SPEC §5). */
+declare const __HIJITUS_APUNTE__: string;
