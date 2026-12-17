@@ -1442,7 +1442,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - lo prueba una e2e.
 - **Estado:** pendiente
 
-#### M97 · Atajos generados desde los menús
+#### M97 · Atajos generados desde los menús ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ayuda › Atajos de teclado (hoy la lista `SHORTCUTS`, escrita a mano) se genera de los menús
@@ -1450,7 +1450,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Dónde:** `main.ts`, `menubar.ts`.
 - **Hecho cuando:** una prueba verifica que todo atajo declarado en los menús aparece en la ayuda, y
   que la ayuda no lista atajos que no existen.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - La ayuda se arma con `shortcutHelp` (`shortcuts.ts`, puro) desde los menús: un grupo por menú con los ítems que tienen atajo, descritos con su `ayuda` o su nombre. Después van los atajos sin menú, que dependen del foco (`KEYBOARD_ONLY`: texto, bloques, pestañas, terminal). La lista escrita a mano ya no existe.
+  - Se abre con Ctrl+?. En un teclado en inglés eso es Ctrl+Shift+/, que en el texto convierte en borrador: ahí gana el borrador.
+  - `test/shortcuts.test.ts` verifica que cada atajo de un ítem aparece y que no hay otros, y que las teclas sin menú tienen quién las atienda. `ide.e2e` compara la ayuda con lo que muestran los menús.
 
 #### M98 · Tamaño de letra único y modo proyector
 

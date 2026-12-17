@@ -2,7 +2,7 @@
  * Diálogos de la interfaz (M17): el de ayuda (`#help-dialog`, título y nodos
  * armados a mano, nunca HTML) y el que pide un dato (`#ask-dialog`).
  */
-import { keyParts, SHORTCUT_GROUPS } from './shortcuts.js';
+import { keyParts, type ShortcutGroup } from './shortcuts.js';
 import { view } from './ctx.js';
 
 export const helpDialog = document.getElementById('help-dialog') as HTMLDialogElement;
@@ -27,9 +27,9 @@ export function keysElement(s: string): HTMLElement {
 }
 
 /** Ayuda › Atajos de teclado: una tabla por categoría, con las teclas como teclas. */
-export function showShortcuts() {
+export function showShortcuts(groups: ShortcutGroup[]) {
   const nodes: Node[] = [];
-  for (const g of SHORTCUT_GROUPS) {
+  for (const g of groups) {
     const h = document.createElement('h3');
     h.textContent = g.title;
     const table = document.createElement('table');

@@ -17,6 +17,8 @@ export type MenuItem =
       label: string;
       /** Atajo que se muestra a la derecha (solo texto: el atajo lo atiende quien lo define). */
       shortcut?: string;
+      /** Descripción para Ayuda › Atajos de teclado (M97), si el nombre no alcanza. */
+      ayuda?: string;
       action: () => void;
       enabled?: () => boolean;
       /** Si está, el ítem es una casilla (`menuitemcheckbox`). */

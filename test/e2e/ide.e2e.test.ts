@@ -307,10 +307,41 @@ describe('barra de menús y herramientas', () => {
     await page.click('[role="menu"]:visible >> text=Atajos de teclado');
     await page.locator('#help-dialog').waitFor({ state: 'visible' });
     expect(await page.locator('#help-dialog').innerText()).toContain('Shift+F11');
-    // Por categorías, y cada tecla como tecla.
-    expect(await page.locator('#help-dialog h3').allInnerTexts()).toEqual(['Ejecutar y depurar', 'Archivos', 'Edición del texto', 'Bloques', 'Paneles', 'Terminal']);
+    // Por categorías (los menús y después lo que no tiene menú), y cada tecla como tecla.
+    expect(await page.locator('#help-dialog h3').allInnerTexts()).toEqual([
+      'Archivo',
+      'Editar',
+      'Ver',
+      'Ejecutar',
+      'Ayuda',
+      'En el texto',
+      'En los bloques',
+      'En las pestañas y los paneles',
+      'En la terminal',
+    ]);
     expect(await page.locator('#help-dialog tr', { hasText: 'Salir de la función' }).locator('kbd').allInnerTexts()).toEqual(['Shift', 'F11']);
+    // M97: cada atajo que muestran los menús está en la ayuda, en el grupo de su menú, y no hay otros.
+    const fromMenus = await page.evaluate(() =>
+      [...document.querySelectorAll('#menubar [role="menu"]')].map((m) => ({
+        title: document.getElementById(m.getAttribute('aria-labelledby')!)!.textContent,
+        keys: [...m.querySelectorAll('.menu-key')].map((k) => k.textContent),
+      })).filter((m) => m.keys.length),
+    );
+    const inHelp = await page.evaluate(() =>
+      [...document.querySelectorAll('#help-dialog h3')].map((h) => ({
+        title: h.textContent,
+        keys: [...(h.nextElementSibling as HTMLTableElement).rows].map((r) => r.cells[0]!.textContent),
+      })),
+    );
+    expect(inHelp.slice(0, fromMenus.length)).toEqual(fromMenus);
     await page.click('#help-dialog button');
+    expect(await page.locator('#help-dialog').isVisible()).toBe(false);
+    // Se abre también con Ctrl+? (fuera del texto: ahí, en un teclado en inglés, es el borrador).
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Control+?');
+    await page.locator('#help-dialog').waitFor({ state: 'visible' });
+    expect(await page.locator('#help-title').innerText()).toMatch(/Atajos de teclado/);
+    await page.keyboard.press('Escape');
     expect(await page.locator('#help-dialog').isVisible()).toBe(false);
     expect(await state()).toBe('idle');
     expect(errors).toEqual([]);

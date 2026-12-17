@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **ayuda**: Ayuda › Atajos de teclado se abre con Ctrl+? y lista los atajos de cada menú, siempre al día con los menús
 - **archivos**: al volver a un archivo, o al recargar la página, el cursor, la selección y el desplazamiento del texto quedan donde estaban
 - **consigna**: un bloque ```` ```entrada ```` de la consigna tiene el botón «Usar como entrada precargada», que activa la entrada precargada con ese ejemplo
 - **pruebas**: Ctrl+Shift+Enter corre Probar casos, y el pie de la página dice cuántos pasaron («✔ 4/4 casos»); un clic lleva a la pestaña Pruebas

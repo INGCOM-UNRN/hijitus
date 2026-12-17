@@ -9,6 +9,7 @@ import { exportBlocksPng, exportBlocksSvg } from './exportblocks.js';
 import { showHelp, showShortcuts } from './dialogs.js';
 import { formatPython } from './format.js';
 import { buildMenubar, type Menu } from './menubar.js';
+import { shortcutHelp } from './shortcuts.js';
 import { activeFile, neighbor, openFiles } from './project.js';
 import { theme, themeButton } from './theme.js';
 import { draftCommand } from './editor.js';
@@ -70,6 +71,14 @@ export function applyLayoutProfile(id: LayoutProfileId) {
 /** Ítem de menú que repite un botón: mismo efecto y mismo estado habilitado. */
 const viaButton = (b: HTMLButtonElement) => ({ action: () => b.click(), enabled: () => !b.disabled });
 
+/** Los menús, para la ayuda de atajos (M97) y la paleta de comandos (M96). */
+export let menuModel: Menu[] = [];
+
+/** Ayuda › Atajos de teclado, armada desde los menús (M97). */
+export function showShortcutHelp() {
+  showShortcuts(shortcutHelp(menuModel));
+}
+
 /** Arma los menús y conecta la barra de herramientas y los atajos globales. */
 export function initMenus() {
   formatButton.addEventListener('click', async () => {
@@ -108,9 +117,9 @@ export function initMenus() {
     {
       label: 'Archivo',
       items: [
-        { label: 'Nuevo archivo…', shortcut: 'Ctrl+Alt+N', action: () => void newFile(), enabled: () => !busy() },
-        { label: 'Abrir .py…', shortcut: 'Ctrl+O', action: () => openInput.click(), enabled: () => !busy() },
-        { label: 'Renombrar archivo…', shortcut: 'F2', action: () => void renameActive(), enabled: () => !busy() },
+        { label: 'Nuevo archivo…', shortcut: 'Ctrl+Alt+N', ayuda: 'Nuevo archivo', action: () => void newFile(), enabled: () => !busy() },
+        { label: 'Abrir .py…', shortcut: 'Ctrl+O', ayuda: 'Abrir uno o varios .py (se agregan al proyecto)', action: () => openInput.click(), enabled: () => !busy() },
+        { label: 'Renombrar archivo…', shortcut: 'F2', ayuda: 'Renombrar el archivo (en el texto, F2 renombra la variable del cursor)', action: () => void renameActive(), enabled: () => !busy() },
         { label: 'Cerrar la pestaña', action: () => void closeFileTab(), enabled: () => !busy() && openFiles(workspace).length > 1 },
         { label: 'Duplicar archivo', action: () => void duplicateActive(), enabled: () => !busy() },
         {
@@ -120,7 +129,7 @@ export function initMenus() {
         },
         { label: 'Eliminar archivo…', action: () => void deleteFile(), enabled: () => !busy() && workspace.archivos.length > 1 },
         'sep',
-        { label: 'Descargar el archivo', shortcut: 'Ctrl+S', ...viaButton(downloadButton) },
+        { label: 'Descargar el archivo', shortcut: 'Ctrl+S', ayuda: 'Descargar el archivo activo', ...viaButton(downloadButton) },
         { label: 'Descargar el proyecto (.zip)', action: () => void downloadProject() },
         { label: 'Exportar bloques como SVG', action: exportBlocksSvg, enabled: () => ws.getTopBlocks(false).length > 0 },
         { label: 'Exportar bloques como PNG', action: () => void exportBlocksPng(), enabled: () => ws.getTopBlocks(false).length > 0 },
@@ -139,7 +148,7 @@ export function initMenus() {
     {
       label: 'Editar',
       items: [
-        { label: 'Deshacer', shortcut: 'Ctrl+Z', ...viaButton(undoButton) },
+        { label: 'Deshacer', shortcut: 'Ctrl+Z', ayuda: 'Deshacer (también lo hecho desde los bloques)', ...viaButton(undoButton) },
         { label: 'Rehacer', shortcut: 'Ctrl+Y', ...viaButton(redoButton) },
         'sep',
         { label: 'Formatear', shortcut: 'Shift+Alt+F', ...viaButton(formatButton) },
@@ -147,6 +156,7 @@ export function initMenus() {
         {
           label: 'Convertir en borrador o volver',
           shortcut: 'Ctrl+Shift+/',
+          ayuda: 'Convertir las sentencias seleccionadas en borrador, o volver a código',
           action: () => {
             view.focus();
             draftCommand();
@@ -176,7 +186,7 @@ export function initMenus() {
         { label: 'Restablecer los paneles', action: () => dock.reset() },
         'sep',
         { label: 'Ir a la terminal', shortcut: 'Ctrl+`', action: () => r.focusRepl() },
-        { label: 'Alternar texto y bloques', shortcut: 'Ctrl+Alt+B', action: () => toggleTextBlocks() },
+        { label: 'Alternar texto y bloques', shortcut: 'Ctrl+Alt+B', ayuda: 'Pasar del texto al bloque de la línea, y del bloque a su línea', action: () => toggleTextBlocks() },
         { label: 'Enfocar la función actual', action: () => focusCurrentFunction() },
         { label: 'Expandir todo', action: () => expandAll() },
         { label: 'Limpiar la terminal', shortcut: 'Ctrl+L', action: () => r.clearConsole() },
@@ -185,22 +195,22 @@ export function initMenus() {
     {
       label: 'Ejecutar',
       items: [
-        { label: 'Ejecutar / Continuar', shortcut: 'F5', ...viaButton(buttons.run) },
+        { label: 'Ejecutar / Continuar', shortcut: 'F5', ayuda: 'Ejecutar, o Continuar en una pausa', ...viaButton(buttons.run) },
         { label: 'Depurar paso a paso', ...viaButton(buttons.debug) },
         { label: 'Probar casos', shortcut: 'Ctrl+Shift+Enter', ...viaButton(buttons.casos), enabled: () => !buttons.casos.disabled && !buttons.casos.hidden },
         'sep',
         { label: 'Paso', shortcut: 'F10', ...viaButton(buttons.over) },
-        { label: 'Entrar', shortcut: 'F11', ...viaButton(buttons.into) },
-        { label: 'Salir', shortcut: 'Shift+F11', ...viaButton(buttons.out) },
+        { label: 'Entrar', shortcut: 'F11', ayuda: 'Entrar en la función', ...viaButton(buttons.into) },
+        { label: 'Salir', shortcut: 'Shift+F11', ayuda: 'Salir de la función', ...viaButton(buttons.out) },
         'sep',
-        { label: 'Terminar', shortcut: 'Shift+F5', ...viaButton(buttons.stop) },
-        { label: 'Ir a la línea actual', shortcut: 'Alt+F5', ...viaButton(buttons.here) },
+        { label: 'Terminar', shortcut: 'Shift+F5', ayuda: 'Terminar la ejecución', ...viaButton(buttons.stop) },
+        { label: 'Ir a la línea actual', shortcut: 'Alt+F5', ayuda: 'En una pausa, mostrar la línea y el bloque donde está detenido el programa', ...viaButton(buttons.here) },
         { label: 'Paso atrás (solo la vista)', shortcut: 'Ctrl+Shift+F10', action: () => void runner?.stepBack(), enabled: () => runner?.current === 'paused' },
         { label: 'Paso adelante (solo la vista)', shortcut: 'Ctrl+Shift+F11', action: () => void runner?.stepForward(), enabled: () => runner?.current === 'paused' },
-        { label: 'Poner o quitar breakpoint', shortcut: 'F9', action: () => void toggleBreakpointHere(true) },
+        { label: 'Poner o quitar breakpoint', shortcut: 'F9', ayuda: 'Poner o quitar el breakpoint de la línea del cursor, o del bloque seleccionado', action: () => void toggleBreakpointHere(true) },
         { label: 'Breakpoint con condición…', action: () => void editConditionHere(true) },
-        { label: 'Ejecutar hasta el cursor', shortcut: 'Ctrl+F10', action: () => void runToHere(true) },
-        { label: 'Repetir con la misma entrada', shortcut: 'Ctrl+Shift+F5', action: () => void runner?.repeatLast() },
+        { label: 'Ejecutar hasta el cursor', shortcut: 'Ctrl+F10', ayuda: 'Ejecutar hasta la sentencia del cursor (o del bloque con el foco): depura sin pausar hasta ahí', action: () => void runToHere(true) },
+        { label: 'Repetir con la misma entrada', shortcut: 'Ctrl+Shift+F5', ayuda: 'Ejecutar otra vez con la misma entrada de la última ejecución', action: () => void runner?.repeatLast() },
         'sep',
         { label: 'Ejecutar sin aislar (el archivo es mío)', action: () => void setExternal(false), enabled: () => external && !busy() },
       ],
@@ -208,7 +218,7 @@ export function initMenus() {
     {
       label: 'Ayuda',
       items: [
-        { label: 'Atajos de teclado', action: () => showShortcuts() },
+        { label: 'Atajos de teclado', shortcut: 'Ctrl+?', action: () => showShortcutHelp() },
         { label: 'Restablecer los paneles', action: () => dock.reset() },
         { label: 'Tus datos en este navegador…', action: () => void showDataHelp() },
         { label: 'Borrar todos mis datos…', action: () => void eraseEverything() },
@@ -229,6 +239,7 @@ export function initMenus() {
       ],
     },
   ];
+  menuModel = menus;
   buildMenubar(document.getElementById('menubar')!, menus);
 
   // La versión en la barra de estado (AGENTS.md, «Versiones y lanzamientos»).
@@ -259,6 +270,10 @@ export function initMenus() {
     } else if (e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyB') {
       e.preventDefault();
       toggleTextBlocks();
+    } else if (mod && !e.altKey && e.key === '?' && !e.defaultPrevented) {
+      // M97. En un teclado en inglés es Ctrl+Shift+/: en el texto, ese es el borrador (ya atendido).
+      e.preventDefault();
+      showShortcutHelp();
     } else if (mod && !e.shiftKey && !e.altKey && e.key === ',') {
       e.preventDefault();
       void showPrefs();

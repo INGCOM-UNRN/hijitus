@@ -1,46 +1,26 @@
 /**
- * Ayuda › Atajos de teclado: los atajos por categoría y cómo se separa una
- * combinación en teclas para mostrarlas con `<kbd>`. Puro (se prueba en Node).
+ * Ayuda › Atajos de teclado: los atajos por categoría, generados de los menús
+ * (M97), y cómo se separa una combinación en teclas para mostrarlas con
+ * `<kbd>`. Puro (se prueba en Node).
  */
+
+import type { Menu } from './menubar.js';
 
 export interface ShortcutGroup {
   title: string;
   rows: [keys: string, what: string][];
 }
 
-export const SHORTCUT_GROUPS: ShortcutGroup[] = [
+/**
+ * Los atajos que no tienen un ítem de menú: los del editor, los bloques, las
+ * pestañas y la terminal, que dependen de dónde está el foco. Los demás
+ * salen de los menús (`shortcutHelp`), así la ayuda no se desactualiza.
+ */
+export const KEYBOARD_ONLY: ShortcutGroup[] = [
   {
-    title: 'Ejecutar y depurar',
+    title: 'En el texto',
     rows: [
-      ['F5', 'Ejecutar, o Continuar en una pausa'],
-      ['Shift+F5', 'Terminar la ejecución'],
-      ['F10', 'Paso'],
-      ['F11', 'Entrar en la función'],
-      ['Shift+F11', 'Salir de la función'],
-      ['Alt+F5', 'En una pausa, mostrar la línea y el bloque donde está detenido el programa'],
-      ['Ctrl+Shift+F10 / Ctrl+Shift+F11', 'Paso atrás / adelante: volver a mirar las pausas anteriores (el programa no retrocede)'],
-      ['Ctrl+Shift+F5', 'Ejecutar otra vez con la misma entrada de la última ejecución'],
-      ['Ctrl+Shift+Enter', 'Probar casos: correr las pruebas del ejercicio o las propias'],
-      ['Ctrl+F10', 'Ejecutar hasta la sentencia del cursor (o del bloque con el foco): depura sin pausar hasta ahí'],
-      ['F9', 'Poner o quitar el breakpoint de la línea del cursor, o del bloque seleccionado'],
-    ],
-  },
-  {
-    title: 'Archivos',
-    rows: [
-      ['Ctrl+O', 'Abrir uno o varios .py (se agregan al proyecto)'],
-      ['Ctrl+S', 'Descargar el archivo activo'],
-      ['Ctrl+Alt+N', 'Nuevo archivo'],
-      ['Ctrl+Alt+RePág / Ctrl+Alt+AvPág', 'Archivo anterior / siguiente'],
-      ['F2 / Supr', 'En una pestaña: renombrar / eliminar el archivo'],
-    ],
-  },
-  {
-    title: 'Edición del texto',
-    rows: [
-      ['Ctrl+Z / Ctrl+Y', 'Deshacer / Rehacer (también desde los bloques)'],
-      ['Shift+Alt+F', 'Formatear'],
-      ['Ctrl+Shift+/ o Ctrl+Alt+D', 'Convertir las sentencias seleccionadas en borrador, o volver a código'],
+      ['Ctrl+Alt+D', 'Convertir las sentencias seleccionadas en borrador, o volver a código (como Ctrl+Shift+/)'],
       ['Alt+↑ / Alt+↓', 'Mover la línea; en la cabecera de un if, for, while, def o try, la sentencia entera'],
       ['Alt+Shift+↓', 'Duplicar la línea; en una cabecera, la sentencia entera'],
       ['F12 o Ctrl+clic', 'Ir a la definición del nombre (también sobre un bloque de variable)'],
@@ -49,7 +29,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     ],
   },
   {
-    title: 'Bloques',
+    title: 'En los bloques',
     rows: [
       ['Flechas', 'Recorrer los bloques y sus partes'],
       ['Enter', 'Editar el campo, o confirmar'],
@@ -64,24 +44,35 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     ],
   },
   {
-    title: 'Paneles',
+    title: 'En las pestañas y los paneles',
     rows: [
-      ['Ctrl+Alt+B', 'Pasar del texto al bloque de la línea, y del bloque a su línea'],
-      ['Ctrl+`', 'Ir a la terminal'],
-      ['Ctrl+,', 'Preferencias'],
-      ['Alt+1 / Alt+5', 'Cambiar de perfil de ventanas (Inicial, Estudiar, Practicar, Depurar, Solo código)'],
+      ['Ctrl+Alt+RePág / Ctrl+Alt+AvPág', 'Archivo anterior / siguiente'],
+      ['F2 / Supr', 'En la pestaña de un archivo: renombrarlo / eliminarlo'],
       ['Alt+Shift+Flechas', 'Con el foco en la pestaña de un panel, moverlo'],
     ],
   },
   {
-    title: 'Terminal',
+    title: 'En la terminal',
     rows: [
       ['↑ / ↓', 'Líneas anteriores'],
+      ['Ctrl+R', 'Buscar en las líneas anteriores'],
       ['Ctrl+C', 'Descartar la entrada a medio escribir'],
-      ['Ctrl+L', 'Limpiar la terminal'],
     ],
   },
 ];
+
+/**
+ * Ayuda › Atajos de teclado (M97): un grupo por menú con sus ítems que
+ * tienen atajo (la descripción es `ayuda`, o si no el nombre del ítem), y
+ * después los atajos sin menú. Puro: se prueba en Node.
+ */
+export function shortcutHelp(menus: readonly Menu[], extra: readonly ShortcutGroup[] = KEYBOARD_ONLY): ShortcutGroup[] {
+  const fromMenus = menus.flatMap((m): ShortcutGroup[] => {
+    const rows = m.items.flatMap((it): [string, string][] => (it !== 'sep' && it.shortcut ? [[it.shortcut, it.ayuda ?? it.label]] : []));
+    return rows.length ? [{ title: m.label, rows }] : [];
+  });
+  return [...fromMenus, ...extra];
+}
 
 /** Un trozo de la combinación: una tecla, o el texto entre teclas («+», «/», «o»). */
 export type KeyPart = { key: string } | { text: string };
