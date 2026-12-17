@@ -68,7 +68,6 @@ describe('pantallas chicas', () => {
     await page.setViewportSize({ width: 390, height: 800 });
     expect(await etiquetaVisible()).toBe(false);
     for (const name of ['Ejecutar', 'Depurar', 'Probar casos']) expect(await page.getByRole('button', { name, exact: true }).count()).toBe(1);
-    expect(await page.getByRole('combobox', { name: 'Límite' }).count()).toBe(1);
     expect(await page.locator('#btn-run').getAttribute('title')).toBe('Ejecutar (F5)');
   });
 

@@ -75,6 +75,10 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 - **editor**: F2 sobre una variable la renombra en su ámbito, como el menú del bloque; si el nombre nuevo ya existe, pide confirmación
 - **ui**: Ayuda › Atajos de teclado agrupa los atajos por categoría (ejecutar y depurar, archivos, edición del texto, bloques, paneles, terminal) y muestra cada tecla como una tecla
 
+### Cambiado
+
+- **interfaz**: toda la configuración del entorno está en Ver › Configuración… (Ctrl+,), ordenada en Apariencia, Editor y Ejecución; el límite de tiempo y el tema salen de la barra de herramientas, y el modo de ejecución pasa a la barra de estado
+
 ### Corregido
 
 - **paneles**: si se mueven todos los paneles de abajo (o de cualquier lugar) a otro grupo, los que quedan ocupan el espacio libre

@@ -13,7 +13,7 @@ import { shortcutHelp } from './shortcuts.js';
 import { openPalette } from './commands.js';
 import { cambiarTamano, proyectorActivo, toggleProyector } from './vista.js';
 import { activeFile, neighbor, openFiles } from './project.js';
-import { theme, themeButton } from './theme.js';
+import { theme, toggleTheme } from './theme.js';
 import { draftCommand } from './editor.js';
 import { editConditionHere, expandAll, focusCurrentFunction, runToHere, toggleBreakpointHere, toggleTextBlocks } from './canvas.js';
 import {
@@ -175,12 +175,12 @@ export function initMenus() {
       label: 'Ver',
       items: [
         { label: 'Paleta de comandos…', shortcut: 'Ctrl+Shift+P o F1', ayuda: 'Paleta de comandos: buscar y ejecutar cualquier acción de los menús', action: showPalette },
-        { label: 'Preferencias…', shortcut: 'Ctrl+,', action: () => void showPrefs() },
+        { label: 'Configuración…', shortcut: 'Ctrl+,', ayuda: 'Configuración: tema, letra, sangría, límite de tiempo y la terminal', action: () => void showPrefs() },
         { label: 'Agrandar la letra', shortcut: 'Ctrl+=', ayuda: 'Agrandar la letra del código, los bloques, la terminal y las variables', action: () => cambiarTamano(1) },
         { label: 'Achicar la letra', shortcut: 'Ctrl+-', ayuda: 'Achicar la letra', action: () => cambiarTamano(-1) },
         { label: 'Tamaño de letra normal', shortcut: 'Ctrl+0', action: () => cambiarTamano(0) },
         { label: 'Modo proyector', action: toggleProyector, checked: proyectorActivo },
-        { label: 'Tema oscuro', action: () => themeButton.click(), checked: () => theme === 'dark' },
+        { label: 'Tema oscuro', action: toggleTheme, checked: () => theme === 'dark' },
         { label: 'Archivos del proyecto', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
         { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
         'sep',

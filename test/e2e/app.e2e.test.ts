@@ -708,15 +708,26 @@ describe('IDE en el navegador', () => {
   });
 
   it('el límite del watchdog se elige por sesión y rige en la próxima ejecución (§5)', async () => {
-    await page.selectOption('#watchdog', '0');
-    expect(await page.evaluate(() => sessionStorage.getItem('hijitus-watchdog'))).toBe('0');
+    // Se elige en Ver › Configuración (Ctrl+,).
+    await page.evaluate(() => (window as any).__hijitus.view.focus());
+    await page.keyboard.press('Control+Comma');
+    await page.waitForSelector('#ask-dialog[open] #pref-limite');
+    await page.selectOption('#pref-limite', '0');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => sessionStorage.getItem('hijitus-watchdog') === '0');
     const secs = await page.evaluate(async () => {
       const w = window as any;
       const rt = await w.__hijitus.runtimePromise;
       return rt.watchdogSeconds;
     });
     expect(secs).toBe(0);
-    await page.selectOption('#watchdog', '10');
+    await page.evaluate(() => (window as any).__hijitus.view.focus());
+    await page.keyboard.press('Control+Comma');
+    await page.waitForSelector('#ask-dialog[open] #pref-limite');
+    expect(await page.inputValue('#pref-limite')).toBe('0');
+    await page.selectOption('#pref-limite', '10');
+    await page.click('#ask-ok');
+    await page.waitForSelector('#ask-dialog', { state: 'hidden' });
   });
 
   it('abrir y descargar un .py (se agrega al proyecto y se descarga con su nombre)', async () => {

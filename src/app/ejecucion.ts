@@ -2,6 +2,7 @@
  * Ejecución y depuración (M17; SPEC §4): el Service Worker, el runtime, los
  * botones y atajos, y los archivos externos que corren aislados (§5).
  */
+import { limite, onLimite } from './limite.js';
 import { ctl, dock, status, view, ws } from './ctx.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
@@ -151,14 +152,9 @@ let sandboxRuntime: Runtime | null = null;
 
 const externalBadge = document.getElementById('external')!;
 
-/**
- * Límite del watchdog (§5), configurable por sesión: se recuerda en
- * sessionStorage (no entre sesiones) y se aplica a los dos runtimes.
- */
-const watchdogSelect = document.getElementById('watchdog') as HTMLSelectElement;
-
+/** El límite del watchdog (§5, `limite.ts`), en los dos runtimes. */
 function applyWatchdog(rt: Runtime | null) {
-  if (rt) rt.watchdogSeconds = Number(watchdogSelect.value);
+  if (rt) rt.watchdogSeconds = limite();
 }
 
 /**
@@ -285,11 +281,7 @@ export function initRun() {
     { capture: true },
   );
 
-  watchdogSelect.value = sessionStorage.getItem('hijitus-watchdog') ?? '10';
-  if (!watchdogSelect.value) watchdogSelect.value = '10';
-
-  watchdogSelect.addEventListener('change', () => {
-    sessionStorage.setItem('hijitus-watchdog', watchdogSelect.value);
+  onLimite(() => {
     void runtimePromise.then(applyWatchdog);
     applyWatchdog(sandboxRuntime);
   });

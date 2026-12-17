@@ -178,7 +178,7 @@ describe('terminal >>>', () => {
     await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
     // Con limpiarConsola apagado, aparece el separador entre ejecuciones.
     await page.click('#menubar >> text="Ver"');
-    await page.click('[role="menu"]:visible >> text=Preferencias');
+    await page.click('[role="menu"]:visible >> text=Configuración');
     await page.uncheck('#pref-limpiar');
     await page.click('#ask-ok');
     await page.waitForSelector('#ask-dialog', { state: 'hidden' });
@@ -289,7 +289,8 @@ describe('barra de menús y herramientas', () => {
     const item = page.locator('[role="menu"]:visible [role="menuitemcheckbox"]', { hasText: 'Tema oscuro' });
     expect(await item.getAttribute('aria-checked')).toBe(String(after === 'dark'));
     await page.keyboard.press('Escape');
-    await page.click('#theme');
+    await page.click('#menubar >> text="Ver"');
+    await page.click('[role="menu"]:visible >> text=Tema oscuro');
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(before);
   });
 

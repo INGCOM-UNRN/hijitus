@@ -102,7 +102,7 @@ describe('preferencias (M99)', () => {
       await save(page);
       expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
       expect(await pressed(page, '#mem-toggle')).toBe('true');
-      expect(await page.locator('#watchdog').inputValue()).toBe('30');
+      expect(await page.evaluate(() => sessionStorage.getItem('hijitus-watchdog'))).toBe('30');
 
       // La sangría preferida rige en un archivo sin bloques sangrados, en el texto y en los bloques.
       await setText(page, 'if x:');

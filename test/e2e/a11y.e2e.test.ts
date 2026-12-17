@@ -197,7 +197,6 @@ describe('accesibilidad', () => {
   it('el tema elegido se recuerda al recargar', async () => {
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
-    expect(await page.locator('#theme').getAttribute('aria-pressed')).toBe('true');
     await page.waitForFunction(() => (window as any).__hijitus?.runner()?.current === 'idle', null, { timeout: 60_000 });
     await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
   });

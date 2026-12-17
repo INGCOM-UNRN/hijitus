@@ -1,8 +1,9 @@
 /**
- * Ver › Preferencias… (M99): un diálogo con lo que antes estaba repartido
- * (tema, entrada precargada, vista de memoria, límite de tiempo) y lo nuevo
- * (sangría de los archivos nuevos, limpiar la terminal al ejecutar), con
- * exportar e importar. La lectura y la validación están en `prefs.ts`.
+ * Ver › Configuración… (M99): toda la configuración del entorno en un diálogo,
+ * por secciones (Apariencia, Editor, Ejecución), con exportar e importar. Lo
+ * que antes estaba suelto en la barra de herramientas (el tema, el límite de
+ * tiempo) está acá; el modo de ejecución se ve también en la barra de estado.
+ * La lectura y la validación están en `prefs.ts`.
  */
 import { ask, el } from './dialogs.js';
 import { exportPrefs, importPrefs, TAMANOS, unitOf, type Prefs } from './prefs.js';
@@ -10,8 +11,10 @@ import { onPrefsChange, prefs, setPrefs } from './prefstore.js';
 import { setDefaultIndent } from '../sync/generate.js';
 import { refreshIndentUnit } from './editor.js';
 import { downloadBlob } from './files.js';
+import { LIMITES, limite, setLimite } from './limite.js';
+import { MODE_TEXT, runner } from './ejecucion.js';
+import { proyectorActivo, toggleProyector } from './vista.js';
 
-const watchdogSelect = document.getElementById('watchdog') as HTMLSelectElement;
 
 function select<T extends string>(options: [T, string][], value: T): HTMLSelectElement {
   const s = el('select');
@@ -66,9 +69,11 @@ export async function showPrefs() {
   const tamanos: number[] = [...TAMANOS];
   if (!tamanos.includes(prefs().tamanoLetra)) tamanos.push(prefs().tamanoLetra);
   for (const t of tamanos.sort((a, b) => a - b)) tamano.append(new Option(`${t} %${t === 100 ? ' (normal)' : ''}`, String(t), false, t === prefs().tamanoLetra));
-  const limite = el('select');
-  limite.id = 'pref-limite';
-  for (const o of watchdogSelect.options) limite.append(new Option(o.text, o.value, false, o.selected));
+  const limiteSel = el('select');
+  limiteSel.id = 'pref-limite';
+  for (const [s, texto] of LIMITES) limiteSel.append(new Option(texto, String(s), false, s === limite()));
+  const proyector = checkbox(proyectorActivo());
+  proyector.id = 'pref-proyector';
 
   const form = (): Prefs => ({
     tema: tema.value as Prefs['tema'],
@@ -122,23 +127,37 @@ export async function showPrefs() {
   const files = el('div', undefined, 'pref-files');
   files.append(exportBtn, importBtn, importInput);
 
+  const modo = el('p', runner?.env ? MODE_TEXT[runner.env] : 'Python todavía está cargando.', 'pref-modo');
+  modo.id = 'pref-modo';
+
   const body = [
-    row('Tema', tema),
-    row('Tamaño de letra', tamano, 'Del código, los bloques, la terminal y las variables. También con Ctrl+= y Ctrl+-; el zoom del navegador va aparte.'),
-    row('Sangría de los archivos nuevos', sangria, 'Un archivo que ya tiene bloques sangrados conserva la suya.'),
-    row('Límite de tiempo', limite, 'Vale para esta sesión, como el de la barra; no se exporta.'),
-    row('Entrada precargada', precargada),
-    row('Vista de memoria en Variables', memoria),
-    row('Limpiar la terminal al ejecutar', limpiar),
+    section('Apariencia', [
+      row('Tema', tema),
+      row('Tamaño de letra', tamano, 'Del código, los bloques, la terminal y las variables. También con Ctrl+= y Ctrl+-; el zoom del navegador va aparte.'),
+      row('Modo proyector', proyector, 'Solo código, bloques y terminal, con alto contraste. Vale hasta que lo saques; no se exporta.'),
+    ]),
+    section('Editor', [row('Sangría de los archivos nuevos', sangria, 'Un archivo que ya tiene bloques sangrados conserva la suya.')]),
+    section('Ejecución', [
+      row('Límite de tiempo', limiteSel, 'Corta un programa que corre sin parar (no cuenta la espera de input() ni las pausas). Vale para esta sesión; no se exporta.'),
+      row('Entrada precargada', precargada),
+      row('Limpiar la terminal al ejecutar', limpiar),
+      row('Vista de memoria en Variables', memoria),
+      modo,
+    ]),
     files,
     message,
   ];
-  if (!(await ask('Preferencias', body, 'Guardar'))) return;
+  if (!(await ask('Configuración', body, 'Guardar'))) return;
   setPrefs(form());
-  if (limite.value !== watchdogSelect.value) {
-    watchdogSelect.value = limite.value;
-    watchdogSelect.dispatchEvent(new Event('change'));
-  }
+  setLimite(Number(limiteSel.value));
+  if (proyector.checked !== proyectorActivo()) toggleProyector();
+}
+
+/** Una sección del diálogo, con su título. */
+function section(title: string, rows: HTMLElement[]): HTMLElement {
+  const f = el('fieldset', undefined, 'pref-section');
+  f.append(el('legend', title), ...rows);
+  return f;
 }
 
 /** La sangría preferida rige el texto que generan los bloques y el editor. */

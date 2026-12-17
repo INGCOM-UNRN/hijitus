@@ -23,7 +23,7 @@ La página: archivos y pestañas, paneles, menús, pantallas chicas y táctiles,
 - **Preferencias (M99):** hay tres módulos.
   - `src/app/prefs.ts` es puro y se prueba en Node (`test/prefs.test.ts`): lee con valores por defecto campo por campo, migra las claves sueltas de antes y valida el archivo exportado.
   - `prefstore.ts` tiene las preferencias vigentes: `prefs()`, `setPrefs` y `onPrefsChange`. No importa nada de la interfaz, así que `theme.ts` puede leer el tema al cargar, antes de que exista el editor.
-  - `prefsui.ts` arma el diálogo (Ver › Preferencias…, Ctrl+,). El botón del tema, el de la entrada precargada y el de la vista de memoria cambian la misma preferencia que el diálogo.
+  - `prefsui.ts` arma el diálogo, Ver › Configuración… (Ctrl+,), con toda la configuración del entorno en secciones: Apariencia (tema, tamaño de letra, modo proyector), Editor (sangría) y Ejecución (límite de tiempo, entrada precargada, limpiar la terminal, vista de memoria, y el modo de ejecución como texto). La barra de herramientas ya no tiene el tema ni el límite; el modo de ejecución (`#run-mode`) está en la barra de estado. Ver › Tema oscuro, el botón de la entrada precargada y el de la vista de memoria cambian la misma preferencia que el diálogo.
 
   Detalles:
   - El tema `sistema` sigue a `prefers-color-scheme` también con la página abierta.

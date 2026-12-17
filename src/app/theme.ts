@@ -39,7 +39,6 @@ const darkBlocks = Blockly.Theme.defineTheme('hijitus-dark', {
 });
 export const blocksTheme = (t: Theme) => (t === 'dark' ? darkBlocks : Blockly.Themes.Classic);
 
-export const themeButton = document.getElementById('theme') as HTMLButtonElement;
 const others: ((ext: Extension) => void)[] = [];
 
 /** Otro editor de CodeMirror que sigue el tema (el de las pruebas propias). */
@@ -54,15 +53,15 @@ export function applyTheme(t: Theme) {
   view.dispatch({ effects: editorTheme.reconfigure(themeExtension()) });
   for (const f of others) f(themeExtension());
   ws.setTheme(blocksTheme(t));
-  themeButton.setAttribute('aria-pressed', String(t === 'dark'));
 }
 
-/** Conecta el botón del tema. */
+/** Ver › Tema oscuro: elige un tema fijo; volver a seguir al sistema es desde Configuración. */
+export function toggleTheme() {
+  setPrefs({ tema: theme === 'dark' ? 'claro' : 'oscuro' });
+}
+
+/** Sigue a la preferencia y, con `sistema`, al tema del sistema. */
 export function initTheme() {
-  // El botón elige un tema fijo; volver a seguir al sistema es desde Preferencias.
-  themeButton.addEventListener('click', () => setPrefs({ tema: theme === 'dark' ? 'claro' : 'oscuro' }));
   onPrefsChange((p) => applyTheme(resolveTheme(p.tema, systemDark.matches)));
   systemDark.addEventListener('change', () => applyTheme(resolveTheme(prefs().tema, systemDark.matches)));
-  // Botón de alternar: el nombre es fijo ("Tema oscuro") y aria-pressed dice si está activo.
-  themeButton.setAttribute('aria-pressed', String(theme === 'dark'));
 }
