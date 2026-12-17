@@ -5,7 +5,7 @@
  * exportar e importar. La lectura y la validación están en `prefs.ts`.
  */
 import { ask, el } from './dialogs.js';
-import { exportPrefs, importPrefs, unitOf, type Prefs } from './prefs.js';
+import { exportPrefs, importPrefs, TAMANOS, unitOf, type Prefs } from './prefs.js';
 import { onPrefsChange, prefs, setPrefs } from './prefstore.js';
 import { setDefaultIndent } from '../sync/generate.js';
 import { refreshIndentUnit } from './editor.js';
@@ -61,6 +61,11 @@ export async function showPrefs() {
   memoria.id = 'pref-memoria';
   const limpiar = checkbox(prefs().limpiarConsola);
   limpiar.id = 'pref-limpiar';
+  const tamano = el('select');
+  tamano.id = 'pref-tamano';
+  const tamanos: number[] = [...TAMANOS];
+  if (!tamanos.includes(prefs().tamanoLetra)) tamanos.push(prefs().tamanoLetra);
+  for (const t of tamanos.sort((a, b) => a - b)) tamano.append(new Option(`${t} %${t === 100 ? ' (normal)' : ''}`, String(t), false, t === prefs().tamanoLetra));
   const limite = el('select');
   limite.id = 'pref-limite';
   for (const o of watchdogSelect.options) limite.append(new Option(o.text, o.value, false, o.selected));
@@ -71,6 +76,7 @@ export async function showPrefs() {
     entradaPrecargada: precargada.checked,
     vistaMemoria: memoria.checked,
     limpiarConsola: limpiar.checked,
+    tamanoLetra: Number(tamano.value),
   });
   const fill = (p: Prefs) => {
     tema.value = p.tema;
@@ -78,6 +84,8 @@ export async function showPrefs() {
     precargada.checked = p.entradaPrecargada;
     memoria.checked = p.vistaMemoria;
     limpiar.checked = p.limpiarConsola;
+    if (![...tamano.options].some((o) => o.value === String(p.tamanoLetra))) tamano.append(new Option(`${p.tamanoLetra} %`, String(p.tamanoLetra)));
+    tamano.value = String(p.tamanoLetra);
   };
 
   const message = el('p', '', 'pref-msg');
@@ -116,6 +124,7 @@ export async function showPrefs() {
 
   const body = [
     row('Tema', tema),
+    row('Tamaño de letra', tamano, 'Del código, los bloques, la terminal y las variables. También con Ctrl+= y Ctrl+-; el zoom del navegador va aparte.'),
     row('Sangría de los archivos nuevos', sangria, 'Un archivo que ya tiene bloques sangrados conserva la suya.'),
     row('Límite de tiempo', limite, 'Vale para esta sesión, como el de la barra; no se exporta.'),
     row('Entrada precargada', precargada),

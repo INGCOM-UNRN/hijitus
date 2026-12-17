@@ -1459,7 +1459,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - Se abre con Ctrl+?. En un teclado en inglés eso es Ctrl+Shift+/, que en el texto convierte en borrador: ahí gana el borrador.
   - `test/shortcuts.test.ts` verifica que cada atajo de un ítem aparece y que no hay otros, y que las teclas sin menú tienen quién las atienda. `ide.e2e` compara la ayuda con lo que muestran los menús.
 
-#### M98 · Tamaño de letra único y modo proyector
+#### M98 · Tamaño de letra único y modo proyector ✅
 
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+= y Ctrl+- agrandan y achican juntos el editor, los bloques (zoom de Blockly), la
@@ -1471,7 +1471,12 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - el modo proyector pasa axe-core y vuelve a la disposición anterior al salir;
   - lo prueban pantallas.e2e y a11y.e2e;
   - el tamaño es una preferencia más del diálogo de M99 (`prefs.ts`), y se exporta con las demás.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - La preferencia `tamanoLetra` (`prefs.ts`) va en el diálogo de M99 y se exporta con las demás. Escala, con `--escala`, el texto, la terminal, la entrada, las variables, las expresiones vigiladas y el valor sobre el texto. Los bloques se escalan con `ws.scale`, conservando el zoom que puso el alumno.
+  - Ctrl+= (o Ctrl++), Ctrl+- y Ctrl+0 recorren los escalones de 70 % a 250 %. Ver tiene los mismos ítems. El zoom del navegador queda aparte, con Ctrl+rueda o su menú.
+  - Ver › Modo proyector (`vista.ts`) suma alto contraste en ambos temas y deja código y bloques arriba y la terminal abajo. Los demás paneles se ocultan con `dock.setOnly`. Al salir vuelve la disposición de antes, también si se recargó la página en el medio.
+  - Pruebas: `pantallas.e2e` (escala, recarga, diálogo, proyector y vuelta) y `a11y.e2e` (axe WCAG A/AA en ambos temas con letra grande).
+  - axe encontró que el área del código no tenía nombre accesible: ahora tiene `aria-label`.
 
 #### M99 · Preferencias en un diálogo ✅
 

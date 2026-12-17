@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: Ctrl+= y Ctrl+- agrandan y achican juntos el código, los bloques, la terminal y las variables (también en Preferencias), y Ver › Modo proyector deja solo código, bloques y terminal, con alto contraste
 - **interfaz**: un clic en la barra de estado (o en «Avisos») muestra los últimos 20 avisos con su hora; los errores quedan aunque otro aviso los tape
 - **menús**: paleta de comandos (Ctrl+Shift+P o F1): buscar y ejecutar cualquier acción de los menús con el teclado
 - **ayuda**: Ayuda › Atajos de teclado se abre con Ctrl+? y lista los atajos de cada menú, siempre al día con los menús
@@ -76,6 +77,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 ### Corregido
 
 - **paneles**: si se mueven todos los paneles de abajo (o de cualquier lugar) a otro grupo, los que quedan ocupan el espacio libre
+- **accesibilidad**: el área del código tiene nombre para el lector de pantalla
 - **apunte**: mientras se descarga una página, el panel muestra que está cargando, y el apunte se carga también al abrir su pestaña con el teclado
 - **terminal**: todos los botones del panel (Ir al final, Repetir, Copiar salida, Descargar, Guardar…) tienen la misma apariencia; antes algunos se veían como botones del sistema
 - **bloques**: editar un bloque de una función con docstring ya no borra la línea en blanco que lo separaba del cuerpo

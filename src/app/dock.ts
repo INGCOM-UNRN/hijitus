@@ -70,6 +70,7 @@ export class Dock {
   private readonly tabs = new Map<PanelId, HTMLButtonElement>();
   private readonly wrappers = new Map<PanelId, HTMLElement>();
   private readonly available = new Set<PanelId>();
+  private only: ReadonlySet<PanelId> | null = null;
   /** El elemento de cada grupo, por sus paneles (activar o cambiar tamaños crea grupos nuevos, con los mismos paneles). */
   private readonly groupEls = new Map<string, HTMLElement>();
   /** Se llama después de cada cambio de la disposición (para que los paneles se acomoden). */
@@ -136,6 +137,20 @@ export class Dock {
     else this.update();
   }
 
+  /**
+   * M98 (modo proyector): solo se ven estos paneles; los demás quedan como no
+   * disponibles hasta `setOnly(null)`. No se guarda: lo recuerda quien lo pide.
+   */
+  setOnly(ids: readonly PanelId[] | null) {
+    this.only = ids ? new Set(ids) : null;
+    this.render();
+  }
+
+  /** Disponible y, en el modo proyector, entre los que se ven. */
+  private usable(id: PanelId): boolean {
+    return this.available.has(id) && (!this.only || this.only.has(id));
+  }
+
   /** Vuelve a la disposición por omisión. */
   reset() {
     this.setLayout(this.defaults());
@@ -183,7 +198,7 @@ export class Dock {
   // ------------------------------------------------------------------ dibujo
 
   private groupShown(g: Group): boolean {
-    return g.panels.some((p) => this.available.has(p));
+    return g.panels.some((p) => this.usable(p));
   }
 
   private nodeShown(n: Node): boolean {
@@ -194,9 +209,9 @@ export class Dock {
 
   /** El panel que se ve en el grupo: el activo, o el primero disponible. */
   private shownPanel(g: Group): PanelId | undefined {
-    return this.available.has(g.active)
+    return this.usable(g.active)
       ? g.active
-      : g.panels.find((p) => this.available.has(p));
+      : g.panels.find((p) => this.usable(p));
   }
 
   /** Arma la estructura de nuevo (después de mover un panel). Los paneles se mueven, no se recrean. */
@@ -260,7 +275,7 @@ export class Dock {
       for (const p of g.panels) {
         const tab = this.tabs.get(p)!;
         const on = p === front;
-        tab.hidden = !this.available.has(p);
+        tab.hidden = !this.usable(p);
         tab.setAttribute("aria-selected", String(on));
         tab.tabIndex = on ? 0 : -1;
         this.wrappers.get(p)!.hidden = !on;
@@ -512,7 +527,7 @@ export class Dock {
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const g = groupOf(this.root, id)!;
-    const list = g.panels.filter((p) => this.available.has(p));
+    const list = g.panels.filter((p) => this.usable(p));
     const i = list.indexOf(id);
     const to =
       e.key === "ArrowRight"

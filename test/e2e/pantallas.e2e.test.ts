@@ -86,4 +86,77 @@ describe('pantallas chicas', () => {
     expect(await etiquetaVisible()).toBe(true);
     expect(errors).toEqual([]);
   });
+
+  it('Ctrl+= y Ctrl+- cambian juntos el texto, los bloques, la terminal y las variables, y se recuerda (M98)', { timeout: 120_000 }, async () => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    const medir = () =>
+      page.evaluate(() => {
+        const px = (sel: string) => Number.parseFloat(getComputedStyle(document.querySelector(sel)!).fontSize);
+        return { texto: px('#text .cm-editor'), terminal: px('#console-out'), variables: px('#vars'), bloques: (window as any).__hijitus.ws.scale as number, dpr: devicePixelRatio };
+      });
+    const antes = await medir();
+    await page.evaluate(() => (window as any).__hijitus.view.focus());
+    await page.keyboard.press('Control+=');
+    await page.keyboard.press('Control+=');
+    const grande = await medir();
+    // 100 → 110 → 125 %.
+    expect(grande.texto).toBeCloseTo(antes.texto * 1.25, 1);
+    expect(grande.terminal).toBeCloseTo(antes.terminal * 1.25, 1);
+    expect(grande.variables).toBeCloseTo(antes.variables * 1.25, 1);
+    expect(grande.bloques).toBeCloseTo(antes.bloques * 1.25, 3);
+    // El zoom del navegador no se tocó.
+    expect(grande.dpr).toBe(antes.dpr);
+    expect(await page.locator('#status').innerText()).toBe('Tamaño de letra: 125 %.');
+    // Es una preferencia: se ve en el diálogo y sigue al recargar.
+    const guardado = await page.evaluate(() => JSON.parse(localStorage.getItem('hijitus-preferencias')!).tamanoLetra);
+    expect(guardado).toBe(125);
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+    const despues = await medir();
+    expect(despues.texto).toBeCloseTo(grande.texto, 1);
+    expect(despues.bloques).toBeCloseTo(grande.bloques, 3);
+    await page.keyboard.press('Control+,');
+    expect(await page.locator('#pref-tamano').inputValue()).toBe('125');
+    await page.selectOption('#pref-tamano', '90');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--escala').trim() === '0.9');
+    expect((await medir()).texto).toBeCloseTo(antes.texto * 0.9, 1);
+    await page.keyboard.press('Control+-');
+    expect((await medir()).texto).toBeCloseTo(antes.texto * 0.8, 1);
+    await page.keyboard.press('Control+0');
+    const normal = await medir();
+    expect(normal.texto).toBeCloseTo(antes.texto, 1);
+    expect(normal.bloques).toBeCloseTo(antes.bloques, 3);
+    expect(errors).toEqual([]);
+  });
+
+  it('el modo proyector deja solo código, bloques y terminal, y al salir vuelve la disposición de antes (M98)', { timeout: 120_000 }, async () => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    const tabsVisibles = () => page.evaluate(() => [...document.querySelectorAll('.dock-tab')].filter((t) => (t as HTMLElement).offsetParent !== null).map((t) => t.id).sort());
+    const layout = () => page.evaluate(() => JSON.stringify((window as any).__hijitus.layout()));
+    const antes = await layout();
+    const proyector = async () => {
+      await page.locator('#menubar .menu-top', { hasText: /^Ver$/ }).click();
+      await page.locator('[role="menu"]:visible [role="menuitemcheckbox"]', { hasText: 'Modo proyector' }).click();
+    };
+    await proyector();
+    expect(await page.evaluate(() => document.body.classList.contains('proyector'))).toBe(true);
+    expect(await tabsVisibles()).toEqual(['tab-bloques', 'tab-editor', 'tab-terminal']);
+    // Los tres a la vista a la vez, y con alto contraste.
+    for (const id of ['#panel-editor', '#panel-bloques', '#panel-terminal']) expect(await page.locator(id).isVisible()).toBe(true);
+    expect(await page.evaluate(() => getComputedStyle(document.body).color)).toBe('rgb(0, 0, 0)');
+    // El menú lo muestra marcado; al recargar sigue.
+    await page.locator('#menubar .menu-top', { hasText: /^Ver$/ }).click();
+    expect(await page.locator('[role="menu"]:visible [role="menuitemcheckbox"]', { hasText: 'Modo proyector' }).getAttribute('aria-checked')).toBe('true');
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 60_000 });
+    expect(await tabsVisibles()).toEqual(['tab-bloques', 'tab-editor', 'tab-terminal']);
+    // Al salir, todo como antes.
+    await proyector();
+    expect(await page.evaluate(() => document.body.classList.contains('proyector'))).toBe(false);
+    expect(await layout()).toBe(antes);
+    expect(await tabsVisibles()).toContain('tab-vars');
+    expect(errors).toEqual([]);
+  });
 });

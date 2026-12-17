@@ -458,6 +458,8 @@ export function editorExtensions(): Extension[] {
     runMarks,
     syncFromEditor,
     editorTheme.of(theme === 'dark' ? accessibleDark : []),
+    // Nombre accesible del área de texto, y foco explícito (axe: el desplazable tiene algo enfocable).
+    EditorView.contentAttributes.of({ 'aria-label': 'Código del programa', tabindex: '0' }),
   ];
 }
 

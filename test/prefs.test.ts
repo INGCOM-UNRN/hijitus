@@ -8,6 +8,8 @@ import {
   loadPrefs,
   PREFS_KEY,
   resolveTheme,
+  siguienteTamano,
+  TAMANOS,
   unitOf,
   type Prefs,
 } from '../src/app/prefs.js';
@@ -65,7 +67,7 @@ describe('loadPrefs', () => {
 });
 
 describe('exportar e importar', () => {
-  const mine: Prefs = { tema: 'oscuro', entradaPrecargada: true, vistaMemoria: false, sangria: 'tab', limpiarConsola: false };
+  const mine: Prefs = { tema: 'oscuro', entradaPrecargada: true, vistaMemoria: false, sangria: 'tab', limpiarConsola: false, tamanoLetra: 150 };
 
   it('lo exportado se importa igual', () => {
     const text = exportPrefs(mine);
@@ -86,6 +88,7 @@ describe('exportar e importar', () => {
     ['clave desconocida', JSON.stringify({ hijitus: 'preferencias', formato: 1, tamaño: 14 }), /«tamaño» no es una preferencia/],
     ['valor inválido', JSON.stringify({ hijitus: 'preferencias', formato: 1, tema: 'oscuro', sangria: '8' }), /«sangria» no puede valer "8"/],
     ['tipo inválido', JSON.stringify({ hijitus: 'preferencias', formato: 1, limpiarConsola: 'sí' }), /«limpiarConsola»/],
+    ['tamaño fuera de rango', JSON.stringify({ hijitus: 'preferencias', formato: 1, tamanoLetra: 900 }), /«tamanoLetra» no puede valer 900/],
   ])('rechaza un archivo inválido sin tocar nada: %s', (_, text, error) => {
     const current = structuredClone(mine);
     const r = importPrefs(text, current);
@@ -97,6 +100,16 @@ describe('exportar e importar', () => {
 
 describe('ayudas', () => {
   afterEach(() => setDefaultIndent(INDENT));
+
+  it('el tamaño de letra sube y baja por los escalones, y en la punta se queda (M98)', () => {
+    expect(siguienteTamano(100, 1)).toBe(110);
+    expect(siguienteTamano(100, -1)).toBe(90);
+    expect(siguienteTamano(105, 1)).toBe(110);
+    expect(siguienteTamano(105, -1)).toBe(100);
+    expect(siguienteTamano(TAMANOS[0], -1)).toBe(TAMANOS[0]);
+    expect(siguienteTamano(250, 1)).toBe(250);
+    expect(loadPrefs(memoryStore({ [PREFS_KEY]: JSON.stringify({ tamanoLetra: 12.5 }) })).tamanoLetra).toBe(100);
+  });
 
   it('unitOf y resolveTheme', () => {
     expect([unitOf('4'), unitOf('2'), unitOf('tab')]).toEqual(['    ', '  ', '\t']);

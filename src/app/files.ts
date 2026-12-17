@@ -594,7 +594,7 @@ export async function showDataHelp() {
     [
       'Qué se guarda',
       'Tus proyectos y sus archivos, el historial de versiones de cada archivo (hasta 50), la posición de los bloques, ' +
-        'dónde quedó el cursor en cada archivo, tus pruebas, el avance en las guías y tus preferencias (tema, paneles, entrada precargada, límite de tiempo, los últimos bloques que usaste). ' +
+        'dónde quedó el cursor en cada archivo, tus pruebas, el avance en las guías y tus preferencias (tema, tamaño de letra, paneles, entrada precargada, límite de tiempo, los últimos bloques que usaste). ' +
         'Si entregaste una guía, también el nombre y el legajo que escribiste.',
     ],
     [

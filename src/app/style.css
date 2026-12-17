@@ -1,6 +1,8 @@
 :root {
   color-scheme: light;
   --bg: #f6f7f9;
+  /* M98: el tamaño de letra del editor, la terminal y el inspector (Ctrl+= y Ctrl+-). */
+  --escala: 1;
   --fg: #1d2430;
   --muted: #5b6573;
   --border: #d5dae1;
@@ -43,6 +45,41 @@
   --destello: #ffd54f;
   --go: #57d364;
   --step: #61afef;
+}
+/* M98: modo proyector, con alto contraste (los mismos colores, más extremos). */
+:root:has(body.proyector) {
+  --bg: #ffffff;
+  --fg: #000000;
+  --muted: #2b2f36;
+  --border: #000000;
+  --panel: #ffffff;
+  --button: #ffffff;
+  --button-hover: #dde6f3;
+  --error: #9a0f0f;
+  --warn: #6b4400;
+  --step: #0b3f84;
+  --go: #0b5c22;
+  --indent-guide: rgba(0, 0, 0, 0.35);
+}
+:root[data-theme='dark']:has(body.proyector) {
+  --bg: #000000;
+  --fg: #ffffff;
+  --muted: #d6dbe3;
+  --border: #ffffff;
+  --panel: #000000;
+  --button: #000000;
+  --button-hover: #26303d;
+  --error: #ffb4ab;
+  --warn: #ffd99a;
+  --step: #8cc8ff;
+  --go: #7dea88;
+  --indent-guide: rgba(255, 255, 255, 0.4);
+}
+body.proyector .cm-editor .cm-cursor {
+  border-left-width: 3px;
+}
+body.proyector .dock-tab[aria-selected='true'] {
+  font-weight: 700;
 }
 * {
   box-sizing: border-box;
@@ -261,7 +298,7 @@ main {
   margin: 0;
   padding: 0.4rem 0.6rem;
   overflow: auto;
-  font: 13px/1.4 ui-monospace, monospace;
+  font: calc(13px * var(--escala))/1.4 ui-monospace, monospace;
   white-space: pre-wrap;
 }
 /* M79: los bloques cerrados que no se ven no se arman ni se pintan. */
@@ -346,7 +383,7 @@ main {
   gap: 0.4rem;
   padding: 0.25rem 0.6rem;
   border-top: 1px solid #333a44;
-  font: 13px ui-monospace, monospace;
+  font: calc(13px * var(--escala)) ui-monospace, monospace;
 }
 #repl-prompt {
   color: #9aa4b2;
@@ -443,7 +480,7 @@ main {
 #console-input {
   padding: 0.3rem 0.6rem;
   border-top: 1px solid #333a44;
-  font: 13px ui-monospace, monospace;
+  font: calc(13px * var(--escala)) ui-monospace, monospace;
 }
 #console-input input {
   font: inherit;
@@ -451,7 +488,7 @@ main {
 }
 #vars {
   padding: 0.4rem 0.6rem;
-  font: 13px/1.5 ui-monospace, monospace;
+  font: calc(13px * var(--escala))/1.5 ui-monospace, monospace;
 }
 #vars .frame {
   font-weight: 600;
@@ -488,14 +525,14 @@ main {
 .watch-form input {
   flex: 1;
   min-width: 0;
-  font: 12px/1.4 ui-monospace, monospace;
+  font: calc(12px * var(--escala))/1.4 ui-monospace, monospace;
 }
 .watch-msg:empty {
   display: none;
 }
 .watch-msg {
   margin: 0.2rem 0 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--escala));
 }
 .watch-msg.err,
 .watch-error .watch-text {
@@ -505,7 +542,7 @@ main {
   list-style: none;
   margin: 0.2rem 0 0;
   padding: 0;
-  font: 12px/1.5 ui-monospace, monospace;
+  font: calc(12px * var(--escala))/1.5 ui-monospace, monospace;
 }
 .watch {
   display: flex;
@@ -547,7 +584,7 @@ main {
 /* M83: el valor de un nombre al pasar el mouse en una pausa. */
 .cm-tooltip.cm-tooltip-hover .cm-pause-value {
   padding: 0.15rem 0.45rem;
-  font: 12px/1.4 ui-monospace, monospace;
+  font: calc(12px * var(--escala))/1.4 ui-monospace, monospace;
   white-space: pre-wrap;
   max-width: 40rem;
 }
@@ -563,7 +600,7 @@ main {
   padding: 0 0.3rem;
   border: 1px solid var(--badge-border);
   border-radius: 3px;
-  font: 11px system-ui, sans-serif;
+  font: calc(11px * var(--escala)) system-ui, sans-serif;
   color: var(--fg);
 }
 /* Ejecutar y Depurar llevan texto y borde: son las acciones principales. */
@@ -864,7 +901,7 @@ body.session #text .cm-editor {
 }
 #text .cm-editor {
   height: 100%;
-  font-size: 14px;
+  font-size: calc(14px * var(--escala));
 }
 /* Pestañas de archivos del proyecto */
 .file-bar {
@@ -1296,7 +1333,7 @@ footer .warn {
   min-width: 0;
 }
 #preload {
-  font: 13px ui-monospace, monospace;
+  font: calc(13px * var(--escala)) ui-monospace, monospace;
   resize: vertical;
 }
 .mode a {

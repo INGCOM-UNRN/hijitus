@@ -5,8 +5,8 @@
  * está en `prefstore.ts` y el diálogo en `prefsui.ts`.
  *
  * El límite de tiempo no está acá: SPEC §5 lo hace configurable por sesión, y
- * se guarda en `sessionStorage` (`ejecucion.ts`). El tamaño de letra llega con
- * M98.
+ * se guarda en `sessionStorage` (`ejecucion.ts`). El tamaño de letra (M98) es
+ * un porcentaje: el del editor, la terminal, el inspector y el zoom de los bloques.
  */
 
 export type Tema = 'sistema' | 'claro' | 'oscuro';
@@ -19,6 +19,17 @@ export interface Prefs {
   vistaMemoria: boolean;
   sangria: Sangria;
   limpiarConsola: boolean;
+  /** Tamaño de letra, en porcentaje (M98). */
+  tamanoLetra: number;
+}
+
+/** Los tamaños de letra que recorren Ctrl+= y Ctrl+- (M98). */
+export const TAMANOS = [70, 80, 90, 100, 110, 125, 150, 175, 200, 250] as const;
+
+/** El tamaño que sigue a `actual` hacia arriba (`+1`) o hacia abajo (`-1`); en la punta, el mismo. */
+export function siguienteTamano(actual: number, dir: 1 | -1): number {
+  if (dir > 0) return TAMANOS.find((t) => t > actual) ?? actual;
+  return [...TAMANOS].reverse().find((t) => t < actual) ?? actual;
 }
 
 export const PREFS_KEY = 'hijitus-preferencias';
@@ -29,6 +40,7 @@ export const DEFAULT_PREFS: Readonly<Prefs> = {
   vistaMemoria: false,
   sangria: '4',
   limpiarConsola: true,
+  tamanoLetra: 100,
 };
 
 /** Las claves sueltas de antes de M99, que `loadPrefs` migra y borra. */
@@ -39,6 +51,7 @@ const oneOf =
   (v: unknown): v is T =>
     typeof v === 'string' && (xs as string[]).includes(v);
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const isTamano = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= TAMANOS[0] && v <= TAMANOS[TAMANOS.length - 1]!;
 
 const VALID: { [K in keyof Prefs]: (v: unknown) => v is Prefs[K] } = {
   tema: oneOf<Tema>('sistema', 'claro', 'oscuro'),
@@ -46,6 +59,7 @@ const VALID: { [K in keyof Prefs]: (v: unknown) => v is Prefs[K] } = {
   vistaMemoria: isBool,
   sangria: oneOf<Sangria>('4', '2', 'tab'),
   limpiarConsola: isBool,
+  tamanoLetra: isTamano,
 };
 
 const KEYS = Object.keys(VALID) as (keyof Prefs)[];

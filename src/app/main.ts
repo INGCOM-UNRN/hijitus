@@ -35,6 +35,7 @@ import { external, initRun, markEditorReady, runner, runtimePromise } from './ej
 import { initConsigna } from './consignaui.js';
 import { initApunte, openApunte } from './apunte_ui.js';
 import { initStatusLog } from './statusui.js';
+import { initVista } from './vista.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
@@ -158,6 +159,7 @@ initMenus();
 initTabs();
 initHistorial();
 initStatusLog();
+initVista();
 
 // Aviso antes de cerrar si hay una ejecución en curso o un guardado pendiente (M46).
 window.addEventListener('beforeunload', (e) => {
@@ -212,6 +214,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     runner: () => runner,
     openApunte,
     applyLayoutProfile,
+    layout: () => dock.layout(),
     layoutProfile: () => detectLayoutProfile(dock.layout()),
     runtimePromise,
     detectEnv,
