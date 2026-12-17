@@ -48,7 +48,7 @@ export function setConsigna(md: string, opts: { show?: boolean; save?: boolean; 
     base = undefined;
   }
   if (md.trim()) {
-    consignaEl.replaceChildren(renderMarkdown(body, document, base ? { base } : {}));
+    consignaEl.replaceChildren(renderMarkdown(body, document, { ...(base ? { base } : {}), onEntrada: (t) => r.usePreload(t) }));
     setupPistas();
   } else consignaMessage('No hay consigna. Se carga desde Archivo › Abrir consigna, o con un enlace que la traiga.');
   showConsignaLinks(meta);

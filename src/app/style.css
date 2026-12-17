@@ -1467,6 +1467,30 @@ footer .warn {
   padding: 0;
   font-size: 13px;
 }
+/* M94: la entrada de un ejemplo, con su botón para precargarla. */
+.consigna .md-entrada-fig {
+  margin: 0.5rem 0;
+}
+.consigna .md-entrada-fig figcaption {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.consigna .md-entrada-fig pre {
+  margin: 0.2rem 0;
+}
+.consigna .md-entrada-usar {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+.consigna .md-entrada-usar:hover {
+  background: var(--button-hover);
+}
 .consigna blockquote {
   border-left: 3px solid var(--border);
   padding-left: 0.8rem;

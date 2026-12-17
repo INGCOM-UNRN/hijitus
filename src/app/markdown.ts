@@ -7,7 +7,8 @@
  * `textContent`; un HTML escrito en la consigna se ve como texto.
  *
  * Subconjunto: títulos `#`, párrafos, `**negrita**`, `*cursiva*`,
- * `~~tachado~~`, `código`, bloques con ``` (los de Python se colorean),
+ * `~~tachado~~`, `código`, bloques con ``` (los de Python se colorean; los
+ * ` ```entrada ` llevan el botón «Usar como entrada precargada», M94),
  * listas con viñetas y numeradas (anidadas por sangría), citas `>`, línea
  * horizontal, tablas estilo GitHub y enlaces. Un enlace solo se activa con
  * http, https o mailto.
@@ -426,12 +427,18 @@ export function pistaNumber(summary: Inline[]): number | null {
 export interface RenderOptions {
   /** Dirección contra la que se resuelven las imágenes (la de la consigna). */
   base?: string;
+  /**
+   * M94: un bloque ` ```entrada ` (la entrada de un ejemplo) lleva el botón
+   * «Usar como entrada precargada», que llama a esto con su texto.
+   */
+  onEntrada?: (texto: string) => void;
 }
 
 /** Convierte la consigna en nodos del DOM (nunca con innerHTML). */
 export function renderMarkdown(src: string, doc: Document = document, opts: RenderOptions = {}): DocumentFragment {
   const frag = doc.createDocumentFragment();
   const ctx: Ctx = { doc, page: doc.location?.href ?? 'about:blank', base: opts.base ?? doc.location?.href ?? 'about:blank' };
+  if (opts.onEntrada) ctx.onEntrada = opts.onEntrada;
   for (const b of parseMarkdown(src)) frag.append(block(b, ctx));
   return frag;
 }
@@ -440,6 +447,7 @@ interface Ctx {
   doc: Document;
   page: string;
   base: string;
+  onEntrada?: (texto: string) => void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, children: (Node | string)[] = []): HTMLElementTagNameMap[K] {
@@ -523,7 +531,22 @@ function block(b: Block, ctx: Ctx): Node {
           }
         });
       } else code.textContent = b.text;
-      return el(doc, 'pre', [code]);
+      const pre = el(doc, 'pre', [code]);
+      if (b.lang !== 'entrada') return pre;
+      // M94: la entrada de un ejemplo, con el botón que la precarga.
+      pre.className = 'md-entrada';
+      const fig = el(doc, 'figure', [el(doc, 'figcaption', ['Entrada del ejemplo']), pre]);
+      fig.className = 'md-entrada-fig';
+      const usar = ctx.onEntrada;
+      if (usar) {
+        const btn = el(doc, 'button', ['Usar como entrada precargada']);
+        btn.type = 'button';
+        btn.className = 'md-entrada-usar';
+        btn.title = 'Que los input() lean estas líneas al ejecutar';
+        btn.addEventListener('click', () => usar(b.text));
+        fig.append(btn);
+      }
+      return fig;
     }
     case 'table': {
       const cell = (tag: 'th' | 'td', xs: Inline[], k: number) => {

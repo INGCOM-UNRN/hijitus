@@ -1030,6 +1030,18 @@ export class Runner {
     return true;
   }
 
+  /**
+   * M94: `texto` pasa a ser la entrada precargada (el ejemplo de la
+   * consigna), que queda activada y a la vista en la terminal.
+   */
+  usePreload(texto: string) {
+    this.preload.value = texto.replace(/\r\n/g, '\n').replace(/\n$/, '');
+    if (!this.usesPreload()) setPrefs({ entradaPrecargada: true });
+    this.updatePreload();
+    this.d.showPanel('terminal');
+    this.print('(La entrada precargada es el ejemplo de la consigna: Ejecutar la usa en los input().)\n', 'note');
+  }
+
   /** ¿`input()` lee de la entrada precargada? En el Modo C siempre. */
   private usesPreload(): boolean {
     return this.rt?.env === 'C' || this.preloadOn;

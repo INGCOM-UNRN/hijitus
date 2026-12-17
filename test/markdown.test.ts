@@ -18,6 +18,11 @@ describe('consignas en Markdown', () => {
     ]);
   });
 
+  it('un bloque ```entrada es código con el lenguaje entrada (M94)', () => {
+    expect(parseMarkdown('```entrada\n3\n4\n```')).toEqual([{ t: 'code', lang: 'entrada', text: '3\n4' }]);
+    expect(parseMarkdown('```Entrada\n5\n```')).toEqual([{ t: 'code', lang: 'entrada', text: '5' }]);
+  });
+
   it('código en línea y en bloque, con el lenguaje', () => {
     expect(parseInline('usá `print(x * 2)` acá')).toEqual([
       { t: 'text', v: 'usá ' },

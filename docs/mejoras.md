@@ -1402,7 +1402,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - El resumen va en un botón propio del pie (`#casos-resumen`), no en `#status`: la sincronización reescribe el estado a cada rato y lo taparía. Muestra los resultados de esta sesión para el archivo activo, igual que la pestaña, y avisa si el programa cambió desde la prueba. Un clic abre la pestaña Pruebas.
   - e2e en `pruebas.e2e`.
 
-#### M94 · Copiar el ejemplo de la consigna a la entrada
+#### M94 · Copiar el ejemplo de la consigna a la entrada ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un bloque de código de la consigna marcado como entrada (por ejemplo, ` ```entrada `) tiene
@@ -1411,7 +1411,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   primero con deckard (es interfaz pública: AGENTS.md).
 - **Hecho cuando:** el botón activa la entrada precargada con ese texto, y una consigna sin ese
   bloque no cambia (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha, con el formato propuesto del lado de hijitus.
+  - Un bloque ` ```entrada ` de la consigna se ve como «Entrada del ejemplo», con el botón «Usar como entrada precargada» (`renderMarkdown` con `onEntrada`, sin `innerHTML`). El botón activa la entrada precargada con ese texto, la muestra en la terminal y lo avisa (`Runner.usePreload`).
+  - El formato está en `docs/banco-ejercicios.md` §4.3 como propuesto: falta que deckard lo adopte en los ejercicios. Es un agregado, y otro visor lo muestra como un bloque de código común.
+  - Una consigna sin ese bloque no cambia. Lo prueban `markdown.test` y `share.e2e` (precargar y ejecutar).
 
 #### M95 · Recordar el cursor y el desplazamiento por archivo
 

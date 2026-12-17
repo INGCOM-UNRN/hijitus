@@ -73,6 +73,8 @@ describe('enlaces y consignas', () => {
     expect(await page.locator('#consigna strong').innerText()).toBe('el doble');
     expect(await page.locator('#consigna pre .hz-fn').first().innerText()).toBe('int');
     expect(await page.locator('#consigna td').allInnerTexts()).toEqual(['3', '6']);
+    // Sin un bloque ```entrada, no hay botón de entrada precargada (M94).
+    expect(await page.locator('#consigna .md-entrada-usar').count()).toBe(0);
     // El fragmento se limpia: recargar no pisa lo que se escriba después.
     expect(await page.evaluate(() => location.hash)).toBe('');
     // El programa va en un archivo nuevo del proyecto: lo que había sigue en su pestaña.
@@ -85,6 +87,28 @@ describe('enlaces y consignas', () => {
     expect(await page.locator('#consigna').innerText()).toContain('No hay consigna');
     await page.click('#file-tabs [role="tab"]:text-is("compartido.py")');
     await page.waitForFunction(() => document.querySelector('#consigna h2')?.textContent === 'Doble');
+  });
+
+  it('el ejemplo de entrada de la consigna se usa como entrada precargada (M94)', { timeout: 120_000 }, async () => {
+    const consigna = '# Suma\n\nLeé dos números y mostrá la suma.\n\n```entrada\n3\n4\n```\n\nSalida: `7`.';
+    await page.evaluate((h) => (location.hash = h), await shareHash({ codigo: 'a = int(input())\nb = int(input())\nprint(a + b)\n', consigna }));
+    await page.waitForFunction(() => document.querySelector('#consigna h2')?.textContent === 'Suma');
+    await page.click('#trust');
+    expect(await page.locator('#consigna .md-entrada-fig figcaption').innerText()).toBe('Entrada del ejemplo');
+    expect(await page.locator('#consigna .md-entrada-fig pre').innerText()).toBe('3\n4');
+    expect(await page.locator('#preload-toggle').getAttribute('aria-pressed')).toBe('false');
+    await page.click('#consigna .md-entrada-usar');
+    expect(await page.locator('#preload-toggle').getAttribute('aria-pressed')).toBe('true');
+    expect(await page.locator('#preload').inputValue()).toBe('3\n4');
+    expect(await page.locator('#preload-row').isVisible()).toBe(true);
+    // Ejecutar lee la entrada precargada.
+    await page.waitForFunction(() => (window as any).__hijitus.runner().state === 'idle', null, { timeout: 90_000 });
+    await page.click('#btn-run');
+    await page.waitForFunction(() => document.getElementById('console-out')!.textContent!.includes('7\n'), null, { timeout: 30_000 });
+    await page.waitForFunction(() => (window as any).__hijitus.runner().state === 'idle');
+    // Se deja como estaba, para las pruebas que siguen.
+    await page.click('#preload-toggle');
+    expect(await page.locator('#preload-toggle').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('un enlace en texto plano, pegado en la misma pestaña', async () => {

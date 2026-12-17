@@ -249,6 +249,16 @@ entrega: https://campusbimodal.unrn.edu.ar/mod/assign/view.php?id=1228009   # op
 - **Cabecera del panel:** el título y los enlaces «Ver en el sitio» y «Ver en el repositorio», que pasan por `safeHref`.
 - **Pistas progresivas:** `<details>`/`<summary>`, la única etiqueta HTML que se acepta. Se abren de a una («Ver pista 2»), y se registra cuántas se vieron (viaja en la entrega, §6).
 - **Imágenes** (los SVG de dibu): `https` o del mismo origen, resueltas contra la dirección de la consigna y cargadas con `crossorigin`.
+- **Entrada de un ejemplo (M94, propuesto):** un bloque de código con la marca `entrada` se muestra como «Entrada del ejemplo», con el botón «Usar como entrada precargada». El botón activa la entrada precargada con esas líneas, una por cada `input()`. Una consigna sin ese bloque no cambia, y otro visor de Markdown lo muestra como un bloque de código común:
+
+  ````markdown
+  ```entrada
+  3
+  4
+  ```
+  ````
+
+  Falta acordarlo con deckard: hoy los ejercicios no lo escriben. Es un agregado (nadie lo usa todavía), así que adoptarlo no rompe nada.
 
 ### 4.4 Probar casos
 
