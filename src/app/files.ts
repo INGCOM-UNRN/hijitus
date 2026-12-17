@@ -258,6 +258,8 @@ export function rememberCursor() {
   const sel = view.state.selection.main;
   const block = view.lineBlockAtHeight(Math.max(0, view.scrollDOM.scrollTop - view.documentPadding.top));
   const top = view.state.doc.lineAt(Math.min(block.from, view.state.doc.length)).number;
+  // Arriba de todo y sin nada guardado: es como abrirlo por primera vez, no hace falta escribir.
+  if (sel.anchor === 0 && sel.head === 0 && top === 1 && !loadCursores(localStorage).has(shownKey)) return;
   saveCursor(localStorage, shownKey, { anchor: sel.anchor, head: sel.head, top });
 }
 
