@@ -70,6 +70,8 @@ export interface StatusPart {
 export interface SyncHooks {
   /** Un mensaje en la barra de estado (el error de sintaxis). */
   status(parts: StatusPart[]): void;
+  /** Un error de sintaxis persistente, en la línea `line` (la barra de estado lleva a ella, M107). */
+  syntaxError(line: number): void;
   /** Los bloques quedan atenuados (error de sintaxis o programa grande), o vuelven. */
   dim(on: boolean): void;
   /** El aviso de programa grande: los bloques no siguen al texto hasta sincronizar a mano. */
@@ -394,6 +396,7 @@ export class SyncController {
       const first = r.errors[0]!;
       const line = view.state.doc.lineAt(Math.min(first.from, view.state.doc.length)).number;
       const why = r.issues.find((i) => i.range.from === first.from)?.message;
+      this.hooks.syntaxError(line);
       this.hooks.status([
         {
           text: `Error de sintaxis en la línea ${line}${why ? `: ${why}` : ''} Los bloques quedan en solo lectura hasta corregirlo.`,

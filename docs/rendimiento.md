@@ -15,6 +15,7 @@ Cada métrica sigue la definición "desde → hasta" de la tabla de §6.1:
 
 - **Editor usable / Pyodide listo:** tiempo desde la navegación (`performance.now()` de la página) hasta que el texto y los bloques son editables, o hasta que "Ejecutar" queda habilitado. La primera visita arranca sin caché; la visita con caché es una recarga con el Service Worker activo.
 - **Texto → bloques:** desde el fin del debounce hasta los bloques dibujados, en un programa de 316 líneas, con 40 ediciones de una línea (`--samples`). Se toma el p95.
+- **La barra de estado:** el benchmark abre la página con `?perf=1`, que hace que el aviso de cada sincronización traiga sus milisegundos y el detalle del redibujo (M107; sin ese parámetro el aviso es solo «Sincronizado · N sentencias»).
 - **Bloques → texto:** desde que llega el evento de Blockly hasta que CodeMirror aplicó la transacción, con 40 ediciones de un campo. Se mide dentro de la app (`profile().blocks`). Se toma el p95. Incluye el re-parseo de la edición anterior si todavía no había terminado (`re-parseo pendiente` en el perfil).
 
 Antes eran 15 y 20 muestras: con 15, el p95 era la muestra más lenta, y una sola pausa de recolección de basura decidía el resultado. Con 40, el p95 es la 38.ª. `--profile` muestra todas las muestras y el desglose de las tres peores.

@@ -1216,7 +1216,6 @@ body.session #text .cm-editor {
   gap: 1.5rem;
 }
 #manual-sync {
-  margin-left: auto;
   font: inherit;
   padding: 0 0.6rem;
   border: 1px solid var(--border);
@@ -1228,15 +1227,90 @@ body.session #text .cm-editor {
 #manual-sync[hidden] {
   display: none;
 }
+/* M107: una sola fila. El aviso se corta con «…» (entero en Avisos) y los lugares fijos van a la derecha. */
 footer {
-  padding: 0.3rem 1rem;
+  padding: 0.2rem 0.6rem 0.2rem 1rem;
   border-top: 1px solid var(--border);
   font-size: 0.85rem;
   color: var(--muted);
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 1.5rem;
+  align-items: center;
+  gap: 0.2rem 1rem;
   min-width: 0;
+  container: pie / inline-size;
+}
+footer > #status {
+  flex: 1 1 auto;
+  min-width: 3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+footer > * {
+  flex: none;
+}
+.sb-right {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  margin-left: auto;
+  min-width: 0;
+}
+.sb-right > .mode {
+  max-width: 16rem;
+  padding: 0 0.4rem;
+}
+.sb-item {
+  font: inherit;
+  white-space: nowrap;
+  padding: 0.05rem 0.45rem;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.sb-item:hover:not(:disabled) {
+  background: var(--button-hover);
+  color: var(--fg);
+}
+.sb-item:disabled {
+  cursor: default;
+}
+.sb-item:focus-visible {
+  outline: 2px solid var(--step);
+  outline-offset: -2px;
+}
+.sb-sync.ok {
+  color: var(--muted);
+}
+.sb-sync.error {
+  color: var(--error);
+}
+.sb-sync.warn {
+  color: var(--warn);
+}
+/* Lo menos importante se va primero. */
+@container pie (max-width: 56rem) {
+  footer .version {
+    display: none;
+  }
+}
+@container pie (max-width: 46rem) {
+  .sb-right > .mode,
+  .sb-indent {
+    display: none;
+  }
+}
+@container pie (max-width: 34rem) {
+  .sb-lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 /* M100: los últimos avisos de la barra de estado. */
 footer {
@@ -1328,7 +1402,6 @@ footer .casos-pie.desactualizado {
   color: var(--muted);
 }
 footer .version {
-  margin-left: auto;
   white-space: nowrap;
 }
 footer .error {

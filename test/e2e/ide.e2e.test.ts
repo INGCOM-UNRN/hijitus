@@ -442,6 +442,58 @@ describe('barra de menús y herramientas', () => {
     expect(errors).toEqual([]);
   });
 
+  it('la barra de estado tiene lugares fijos: sincronización, línea y columna, sangría, modo y versión (M107)', async () => {
+    const posIs = (t: string) => page.waitForFunction((x) => document.getElementById('sb-pos')!.textContent === x, t, { timeout: 5_000 });
+    await setText('x = 1\nif x:\n    print("ñandú 🐍", x)\n');
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado · 3 sentencias'), null, { timeout: 30_000 });
+    // El aviso es corto: sin tiempos ni redibujo (eso va con ?perf=1).
+    const aviso = await page.locator('#status').innerText();
+    expect(aviso).toMatch(/^Sincronizado · 3 sentencias/);
+    expect(aviso).not.toMatch(/ ms|redibujo/);
+    expect(await page.locator('#sb-sync').innerText()).toBe('✓ Bloques');
+    expect(await page.locator('#sb-sync').isDisabled()).toBe(true);
+    expect(await page.locator('#sb-indent').innerText()).toBe('4 espacios');
+    expect(await page.locator('#run-mode').getAttribute('title')).toContain('Modo A');
+    // La columna cuenta caracteres (🐍 es uno, aunque en UTF-16 ocupa dos) y no está en la región que se anuncia.
+    await page.evaluate(() => { const v = (window as any).__hijitus.view; v.dispatch({ selection: { anchor: v.state.doc.toString().indexOf('x)') } }); });
+    await posIs('Lín 3, Col 22');
+    expect(await page.evaluate(() => document.getElementById('sb-pos')!.closest('[role=status], [aria-live]'))).toBeNull();
+    // Ir a la línea: desde la barra y con Ctrl+G, también con línea:columna.
+    await page.click('#sb-pos');
+    await page.locator('#ask-field').fill('2');
+    await page.keyboard.press('Enter');
+    await posIs('Lín 2, Col 1');
+    await page.keyboard.press('Control+g');
+    await page.locator('#ask-field').fill('3:5');
+    await page.keyboard.press('Enter');
+    await posIs('Lín 3, Col 5');
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(true);
+    // Un borrador: lo cuenta, y un clic lleva a él.
+    await setText('x = 1\n# [borrador] y = 2\nprint(x)\n');
+    await page.waitForFunction(() => document.getElementById('sb-sync')!.textContent === '◌ 1 borrador');
+    await page.evaluate(() => (window as any).__hijitus.view.dispatch({ selection: { anchor: 0 } }));
+    await page.click('#sb-sync');
+    await posIs('Lín 2, Col 1');
+    // Un error de sintaxis: ✖ con la línea, y un clic lleva a ella.
+    await setText('x = 1\n\nif x\n    pass\n');
+    await page.waitForFunction(() => document.getElementById('sb-sync')!.textContent!.startsWith('✖'), null, { timeout: 30_000 });
+    expect(await page.locator('#sb-sync').innerText()).toBe('✖ Error en la línea 3');
+    await page.click('#sb-sync');
+    await posIs('Lín 3, Col 1');
+    await setText('x = 1\n');
+    await page.waitForFunction(() => document.getElementById('sb-sync')!.textContent === '✓ Bloques', null, { timeout: 30_000 });
+    // La sangría abre Configuración y la versión, Acerca de.
+    await page.click('#sb-indent');
+    await page.locator('#ask-dialog[open] #pref-sangria').waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !(document.getElementById('ask-dialog') as HTMLDialogElement).open);
+    await page.click('#version');
+    await page.locator('#help-dialog').waitFor({ state: 'visible' });
+    expect(await page.locator('#help-dialog tr', { hasText: 'Versión' }).count()).toBe(1);
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+  });
+
   it('la versión SemVer se ve en la barra de estado y en Ayuda › Acerca de hijitus', async () => {
     const { version } = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { version: string };
     // En desarrollo no es el código del tag: lleva el commit como metadato de build.

@@ -58,6 +58,9 @@ describe('pantallas chicas', () => {
     it(`a ${width} px: nada fuera del viewport`, async () => {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForTimeout(100);
+      // M107: la barra de estado, en una sola fila.
+      const filasPie = await page.evaluate(() => new Set([...document.querySelectorAll('footer > :not([hidden]):not(.status-log), .sb-right > *')].filter((e) => (e as HTMLElement).offsetWidth > 1).map((e) => { const r = e.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); })).size);
+      expect(filasPie, 'filas del pie').toBe(1);
       const f = await fuera();
       expect(f.out).toEqual([]);
       expect(f.scroll).toBe(f.vw);

@@ -95,6 +95,13 @@ export const MODE_TEXT = {
   J: 'Modo J (JSPI, en evaluación)',
 };
 
+/** Qué significa cada modo, para el `title` de la barra de estado (M107). */
+const MODE_HINT = {
+  A: 'Modo A: la ejecución completa, con paso a paso y entrada mientras corre el programa.',
+  B: 'Modo B: el navegador no deja compartir memoria con el programa; la entrada y el paso a paso pasan por un intermediario y son un poco más lentos.',
+  J: 'Modo J: JSPI, una forma nueva de esperar la entrada que se está evaluando (?jspi=1).',
+} as const;
+
 export const buttons = {
   run: document.getElementById('btn-run') as HTMLButtonElement,
   debug: document.getElementById('btn-debug') as HTMLButtonElement,
@@ -127,6 +134,7 @@ function onRunState(s: RunState) {
   renderTabs();
   modeLabel.textContent = s === 'unavailable' ? 'Ejecución no disponible' : s === 'loading' ? 'Cargando Python…' : env ? MODE_TEXT[env] : '';
   if (env === 'C') modeLabel.title = modeCHint();
+  else if (env) modeLabel.title = MODE_HINT[env];
   else modeLabel.removeAttribute('title');
   // Embebido en un LMS sin Modo A: se ofrece abrir en pestaña nueva (§3.2).
   if (env && env !== 'A' && window.top !== window) {

@@ -272,8 +272,13 @@
       <span id="indent-warn" class="warn" hidden><span>La sangría mezcla tabulaciones y espacios.</span><button type="button"></button></span>
       <button id="manual-sync" type="button" hidden>Sincronizar bloques</button>
       <button id="casos-resumen" class="casos-pie" type="button" title="Ver el detalle en la pestaña Pruebas" hidden></button>
-      <span id="run-mode" class="mode"></span>
-      <span id="version" class="version"></span>
+      <span class="sb-right">
+        <button id="sb-sync" class="sb-item sb-sync" type="button"></button>
+        <button id="sb-pos" class="sb-item sb-pos" type="button">Lín 1, Col 1</button>
+        <button id="sb-indent" class="sb-item sb-indent" type="button">4 espacios</button>
+        <span id="run-mode" class="mode"></span>
+        <button id="version" class="sb-item version" type="button" title="Acerca de hijitus"></button>
+      </span>
     </footer>
     <script type="module" src="/src/app/main.ts"></script>
   </body>

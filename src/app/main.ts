@@ -22,7 +22,7 @@ import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { byteColToUtf16, Cmd } from '../runtime/protocol.js';
 import { Dock } from './dock.js';
 import { getLayoutProfile, detectLayoutProfile } from './layoutprofiles.js';
-import { initPrefs } from './prefsui.js';
+import { initPrefs, showPrefs } from './prefsui.js';
 import { initTheme, type Theme } from './theme.js';
 import { setPrefs } from './prefstore.js';
 import { editorExtensions, initEditor, refreshIndentWarn, refreshNames, reserved } from './editor.js';
@@ -37,10 +37,11 @@ import { initApunte, openApunte } from './apunte_ui.js';
 import { initStatusLog } from './statusui.js';
 import { initVista } from './vista.js';
 import { initActividad } from './actividad.js';
+import { contarApartes, initStatusBar, refreshIndent, refreshPos, setSync } from './statusbar.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
-import { applyLayoutProfile, initMenus } from './menus.js';
+import { applyLayoutProfile, initMenus, showAbout } from './menus.js';
 
 // ------------------------------------------------------------------ paneles (antes que nada: mueven los elementos)
 
@@ -96,13 +97,19 @@ function goToStmt(id: string) {
 }
 const outline = new Outline(byId('esquema'), goToStmt);
 
+const PERF = new URLSearchParams(location.search).get('perf') === '1';
+
 function report(ms: number, divergences: number) {
   outline.update(outlineOf(ctl.model));
   const n = allStmts(ctl.model.body).length;
   const r = ctl.renderer.lastStats();
+  // M107: el aviso, corto; los tiempos y el redibujo, solo con ?perf=1 (el benchmark los lee).
   const parts: { text: string; cls?: string }[] = [
-    { text: `Sincronizado · ${n} sentencias · ${ms.toFixed(1)} ms (redibujo: ${r.created} nuevos, ${r.patched} actualizados, ${r.reused} reutilizados)` },
+    { text: PERF ? `Sincronizado · ${n} sentencias · ${ms.toFixed(1)} ms (redibujo: ${r.created} nuevos, ${r.patched} actualizados, ${r.reused} reutilizados)` : `Sincronizado · ${n} sentencias` },
   ];
+  setSync(contarApartes(ctl.model.body, (pos) => view.state.doc.lineAt(Math.min(pos, view.state.doc.length)).number));
+  refreshPos();
+  refreshIndent();
   if (divergences)
     parts.push({
       text: `${divergences} sentencia(s) que Tree-sitter y CPython agrupan distinto quedaron como texto (ver bugs/tree_sitter.md).`,
@@ -124,8 +131,10 @@ const ctl = new SyncController(
   {
     status: (parts) => status(parts, { rutina: true }),
     dim: (on) => byId('blocks').classList.toggle('sync-error', on),
+    syntaxError: (line) => setSync({ kind: 'error', line }),
     stale(on) {
       manualSync.hidden = !on;
+      if (on) setSync({ kind: 'grande' });
       if (on)
         status([{ text: `El programa tiene más de ${LIVE_SYNC_MAX_LINES} líneas: los bloques no se actualizan mientras escribís.`, cls: 'warn' }], { rutina: true });
     },
@@ -162,6 +171,7 @@ initHistorial();
 initStatusLog();
 initVista();
 initActividad();
+initStatusBar(view, { syncNow: () => ctl.syncNow(), prefs: () => void showPrefs(), about: showAbout });
 
 // Aviso antes de cerrar si hay una ejecución en curso o un guardado pendiente (M46).
 window.addEventListener('beforeunload', (e) => {

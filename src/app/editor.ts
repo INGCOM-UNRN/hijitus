@@ -28,6 +28,7 @@ import {
   type Edit,
 } from './textcmds.js';
 import { INDENT, indentUnit } from '../sync/generate.js';
+import { askGoToLine, refreshPos } from './statusbar.js';
 import { badIdentifier, definitionOf, FREE, frameOf, nameAt, occurrences, scopeKey, stmtAt, type NameContext } from './names.js';
 import { editorTheme, theme } from './theme.js';
 import { applyFoldsToBlocks, foldFromBlocks, refreshBreakpointMarks, selectBlockAt } from './canvas.js';
@@ -396,6 +397,14 @@ export const textCommands: Extension = [
       { key: 'Shift-Tab', run: holeCommand(-1) },
       { key: 'F12', run: (v) => goToDefinition(v.state.selection.main.head) },
       { key: 'F2', run: renameAtCursor },
+      // M107: Ir a la línea con el diálogo de hijitus (el searchKeymap de basicSetup lo usa para «buscar siguiente»).
+      {
+        key: 'Mod-g',
+        run: (v) => {
+          void askGoToLine(v);
+          return true;
+        },
+      },
     ]),
   ),
   Prec.highest(
@@ -434,6 +443,8 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
   // M95: el cursor y el desplazamiento, para después de recargar.
   if (u.selectionSet || u.viewportChanged) scheduleCursorSave();
+  // M107: «Lín, Col» de la barra de estado.
+  if (u.selectionSet || u.docChanged) refreshPos();
   if (u.transactions.some((tr) => !tr.annotation(foldFromBlocks) && tr.effects.some((e) => e.is(foldEffect) || e.is(unfoldEffect))))
     applyFoldsToBlocks();
   if (u.transactions.some(changesBreakpoints)) {

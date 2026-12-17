@@ -2,6 +2,7 @@
  * La barra de menús y la de herramientas (M17), y los atajos globales.
  */
 import { showPrefs } from './prefsui.js';
+import { askGoToLine } from './statusbar.js';
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { minimalChange } from '../sync/print.js';
 import { dock, status, view, ws } from './ctx.js';
@@ -87,6 +88,20 @@ function showPalette() {
 }
 
 /** Arma los menús y conecta la barra de herramientas y los atajos globales. */
+/** Ayuda › Acerca de hijitus (también desde la versión de la barra de estado, M107). */
+export function showAbout() {
+  showHelp(
+    'hijitus',
+    [
+      ['Qué es', 'Un IDE de Python con texto y bloques sincronizados'],
+      ['Versión', VERSION],
+      ['Python', runner?.pythonVersion ?? 'cargando…'],
+      ['Modo', runner?.env ? MODE_TEXT[runner.env] : '—'],
+    ],
+    'El texto es la fuente de verdad: los bloques se derivan de él, y todo lo que se arma con bloques es Python válido.',
+  );
+}
+
 export function initMenus() {
   formatButton.addEventListener('click', async () => {
     const text = view.state.doc.toString();
@@ -159,6 +174,8 @@ export function initMenus() {
         { label: 'Rehacer', shortcut: 'Ctrl+Y', ...viaButton(redoButton) },
         'sep',
         { label: 'Formatear', shortcut: 'Shift+Alt+F', ...viaButton(formatButton) },
+        'sep',
+        { label: 'Ir a la línea…', shortcut: 'Ctrl+G', ayuda: 'Llevar el cursor a una línea (o línea:columna) del texto', action: () => void askGoToLine(view) },
         'sep',
         {
           label: 'Convertir en borrador o volver',
@@ -234,20 +251,7 @@ export function initMenus() {
         { label: 'Restablecer los paneles', action: () => dock.reset() },
         { label: 'Tus datos en este navegador…', action: () => void showDataHelp() },
         { label: 'Borrar todos mis datos…', action: () => void eraseEverything() },
-        {
-          label: 'Acerca de hijitus',
-          action: () =>
-            showHelp(
-              'hijitus',
-              [
-                ['Qué es', 'Un IDE de Python con texto y bloques sincronizados'],
-                ['Versión', VERSION],
-                ['Python', runner?.pythonVersion ?? 'cargando…'],
-                ['Modo', runner?.env ? MODE_TEXT[runner.env] : '—'],
-              ],
-              'El texto es la fuente de verdad: los bloques se derivan de él, y todo lo que se arma con bloques es Python válido.',
-            ),
-        },
+        { label: 'Acerca de hijitus', action: showAbout },
       ],
     },
   ];
@@ -267,6 +271,10 @@ export function initMenus() {
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       openInput.click();
+    } else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyG') {
+      // M107: Ir a la línea (el navegador lo usa para «buscar siguiente», que hijitus no necesita).
+      e.preventDefault();
+      void askGoToLine(view);
     } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
       downloadButton.click();

@@ -47,7 +47,8 @@ async function main() {
     server.stdout.on('data', (d) => {
       out += d;
       const m = /http:\/\/[\d.]+:\d+\//.exec(out);
-      if (m) res(m[0]);
+      // ?perf=1: la barra de estado muestra los tiempos de cada sincronización (M107).
+      if (m) res(`${m[0]}?perf=1`);
     });
     server.on('exit', (c) => rej(new Error(`hijitus-serve terminó (${c})`)));
   });

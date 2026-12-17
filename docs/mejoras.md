@@ -1665,7 +1665,7 @@ Origen: revisión de la interfaz después de la barra de actividad, los paneles 
 diálogo de configuración (diciembre de 2026), con capturas a 1300, 820 y 390 px. Son fricciones de
 toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cita.
 
-#### M107 · Barra de estado con lugares fijos
+#### M107 · Barra de estado con lugares fijos ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** hoy la barra de estado es un solo texto que cambia a cada tecla. Por ejemplo, «Sincronizado ·
@@ -1690,7 +1690,18 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
     (fuera de la región `status`);
   - el benchmark de §6.1 no empeora;
   - lo prueban `pantallas.e2e` y `a11y.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `src/app/statusbar.ts`: a la izquierda queda el aviso (`#status`), y a la derecha, `.sb-right`, cada lugar con su acción:
+    - la sincronización (`#sb-sync`): «✓ Bloques», o «◌ 1 borrador · 2 opacos», que lleva al primero, o «✖ Error en la línea N», que lleva a ella, o «⏸ Bloques en pausa», que sincroniza;
+    - «Lín, Col» (`#sb-pos`): la columna cuenta caracteres, no unidades UTF-16, y abre Ir a la línea;
+    - la sangría del archivo (`#sb-indent`): abre Configuración;
+    - el modo (`#run-mode`), con un `title` que lo explica, y la versión (`#version`), que abre Acerca de.
+  - Nuevo: Editar › Ir a la línea… (Ctrl+G). Acepta línea o línea:columna. En el editor gana sobre el «buscar siguiente» del `searchKeymap` de `basicSetup`.
+  - El aviso de la sincronización es «Sincronizado · N sentencias». Los milisegundos y el redibujo van solo con `?perf=1`, que es lo que lee `tools/bench.mjs`.
+  - El controlador avisa el error de sintaxis con un gancho nuevo, `syntaxError(line)`.
+  - El pie es un contenedor (`pie`): debajo de 56rem se va la versión, debajo de 46rem el modo y la sangría, y debajo de 34rem la sincronización queda solo con el ícono (el texto sigue para el lector de pantalla).
+  - Desvío: no hay «⟳ sincronizando», porque parpadearía a cada tecla.
+  - Lo prueban `ide.e2e` (M107) y `pantallas.e2e` (el pie en una fila, de 1024 a 320 px).
 
 #### M108 · El título de la pestaña del navegador dice qué pasa
 
