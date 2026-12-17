@@ -36,6 +36,7 @@ import { initConsigna } from './consignaui.js';
 import { initApunte, openApunte } from './apunte_ui.js';
 import { initStatusLog } from './statusui.js';
 import { initVista } from './vista.js';
+import { initActividad } from './actividad.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
@@ -160,6 +161,7 @@ initTabs();
 initHistorial();
 initStatusLog();
 initVista();
+initActividad();
 
 // Aviso antes de cerrar si hay una ejecución en curso o un guardado pendiente (M46).
 window.addEventListener('beforeunload', (e) => {

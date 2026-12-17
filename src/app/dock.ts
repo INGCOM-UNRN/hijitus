@@ -12,7 +12,10 @@
  * - Teclado: ←/→ entre las pestañas de un grupo, Alt+Mayús+flecha mueve el
  *   panel al grupo vecino (o abre uno nuevo a ese lado), y los divisores se
  *   mueven con las flechas.
- * - La disposición se guarda en `localStorage`.
+ * - Un panel se cierra con la × de su grupo o con Supr en su pestaña: queda
+ *   en su lugar, oculto, y `show` (la barra de actividad, o quien lo necesite)
+ *   lo vuelve a abrir ahí.
+ * - La disposición y los paneles cerrados se guardan en `localStorage`.
  */
 import {
   activate,
@@ -75,6 +78,9 @@ export class Dock {
   private readonly groupEls = new Map<string, HTMLElement>();
   /** Se llama después de cada cambio de la disposición (para que los paneles se acomoden). */
   onChange: (() => void) | null = null;
+  private readonly listeners = new Set<() => void>();
+  /** Los paneles cerrados: siguen en la disposición, ocultos, hasta que se abren. */
+  private readonly closed = new Set<PanelId>();
 
   constructor(
     private readonly container: HTMLElement,
@@ -92,7 +98,7 @@ export class Dock {
       tab.className = "dock-tab";
       tab.setAttribute("role", "tab");
       tab.textContent = s.title;
-      tab.title = `${s.title} (arrastrá la pestaña para mover el panel; Alt+Mayús+flecha lo mueve con el teclado)`;
+      tab.title = `${s.title} (arrastrá la pestaña para mover el panel; Alt+Mayús+flecha lo mueve con el teclado; Supr lo cierra)`;
       const wrap = document.createElement("div");
       wrap.id = `panel-${s.id}`;
       wrap.className = "dock-panel";
@@ -106,7 +112,46 @@ export class Dock {
       this.wireTab(s.id, tab);
     }
     this.root = this.load() ?? defaults();
+    this.loadClosed();
     this.render();
+  }
+
+  /** Avisa de cada cambio de la disposición, de lo que se ve o de lo cerrado (la barra de actividad). */
+  subscribe(f: () => void) {
+    this.listeners.add(f);
+  }
+
+  private changed() {
+    this.onChange?.();
+    for (const f of this.listeners) f();
+  }
+
+  /** Los paneles, en el orden en que se registraron. */
+  panels(): { id: PanelId; title: string }[] {
+    return [...this.specs.values()].map((s) => ({ id: s.id, title: s.title }));
+  }
+
+  /** Tiene sentido ahora (la guía, las pruebas) y, en el modo proyector, está entre los que se ven. */
+  isAvailable(id: PanelId): boolean {
+    return this.available.has(id) && (!this.only || this.only.has(id));
+  }
+
+  isOpen(id: PanelId): boolean {
+    return !this.closed.has(id);
+  }
+
+  /** Cierra el panel (queda en su lugar, oculto). El foco pasa a la pestaña que queda al frente. */
+  close(id: PanelId) {
+    if (!this.specs.has(id) || this.closed.has(id)) return;
+    const hadFocus = this.wrappers.get(id)?.contains(document.activeElement) || this.tabs.get(id) === document.activeElement;
+    this.closed.add(id);
+    this.saveClosed();
+    this.render();
+    if (hadFocus) {
+      const g = groupOf(this.root, id);
+      const front = g && this.groupShown(g) ? this.shownPanel(g) : undefined;
+      if (front) this.tabs.get(front)!.focus();
+    }
   }
 
   // ------------------------------------------------------------------ API
@@ -115,7 +160,11 @@ export class Dock {
   show(id: PanelId) {
     if (!this.specs.has(id)) return;
     this.root = activate(this.root, id);
-    this.update();
+    // Uno cerrado se vuelve a abrir donde estaba.
+    if (this.closed.delete(id)) {
+      this.saveClosed();
+      this.render();
+    } else this.update();
     this.save();
   }
 
@@ -146,9 +195,9 @@ export class Dock {
     this.render();
   }
 
-  /** Disponible y, en el modo proyector, entre los que se ven. */
+  /** Disponible, abierto y, en el modo proyector, entre los que se ven. */
   private usable(id: PanelId): boolean {
-    return this.available.has(id) && (!this.only || this.only.has(id));
+    return this.isAvailable(id) && !this.closed.has(id);
   }
 
   /** Vuelve a la disposición por omisión. */
@@ -159,6 +208,9 @@ export class Dock {
   /** Aplica una disposición completa (p. ej. un perfil de ventanas) y la guarda. */
   setLayout(node: Node) {
     this.root = node;
+    // Una disposición completa (un perfil, la de siempre) se ve entera.
+    this.closed.clear();
+    this.saveClosed();
     this.save();
     this.render();
   }
@@ -184,6 +236,24 @@ export class Dock {
       return raw ? parseLayout(JSON.parse(raw), [...this.specs.keys()]) : null;
     } catch {
       return null;
+    }
+  }
+
+  private loadClosed() {
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(`${this.storageKey}-cerrados`) ?? '[]');
+      if (Array.isArray(raw)) for (const id of raw) if (this.specs.has(id as PanelId)) this.closed.add(id as PanelId);
+    } catch {
+      // Lo guardado no vale: todos abiertos.
+    }
+  }
+
+  private saveClosed() {
+    try {
+      if (this.closed.size) localStorage.setItem(`${this.storageKey}-cerrados`, JSON.stringify([...this.closed]));
+      else localStorage.removeItem(`${this.storageKey}-cerrados`);
+    } catch {
+      // Sin espacio: vale solo en esta sesión.
     }
   }
 
@@ -227,7 +297,7 @@ export class Dock {
       document.contains(focused)
     )
       focused.focus({ preventScroll: true });
-    this.onChange?.();
+    this.changed();
   }
 
   private build(n: Node, path: number[]): HTMLElement {
@@ -244,7 +314,19 @@ export class Dock {
         bar.append(this.tabs.get(p)!);
         body.append(this.wrappers.get(p)!);
       }
-      g.append(bar, body);
+      // La × cierra el panel que se ve (afuera de la lista de pestañas, que solo tiene pestañas).
+      const head = document.createElement("div");
+      head.className = "dock-head";
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "dock-close";
+      x.textContent = "×";
+      x.addEventListener("click", () => {
+        const front = this.shownPanel(groupOf(this.root, n.panels[0]!)!);
+        if (front) this.close(front);
+      });
+      head.append(bar, x);
+      g.append(head, body);
       this.groupEls.set(key(n), g);
       return g;
     }
@@ -272,6 +354,12 @@ export class Dock {
       const el = this.groupEls.get(key(g));
       if (el) el.hidden = !this.groupShown(g);
       const front = this.shownPanel(g);
+      const x = el?.querySelector<HTMLButtonElement>(":scope > .dock-head > .dock-close");
+      if (x && front) {
+        const title = this.specs.get(front)!.title;
+        x.setAttribute("aria-label", `Cerrar ${title}`);
+        x.title = `Cerrar ${title} (se vuelve a abrir desde la barra de la izquierda)`;
+      }
       for (const p of g.panels) {
         const tab = this.tabs.get(p)!;
         const on = p === front;
@@ -281,7 +369,7 @@ export class Dock {
         this.wrappers.get(p)!.hidden = !on;
       }
     }
-    this.onChange?.();
+    this.changed();
   }
 
   // ------------------------------------------------------------------ divisores
@@ -337,7 +425,7 @@ export class Dock {
             Math.max(1, length)) *
           shownTotal;
         apply(resize(start, path, i, j, d));
-        this.onChange?.();
+        this.changed();
       };
       const end = () => {
         sep.removeEventListener("pointermove", move);
@@ -362,7 +450,7 @@ export class Dock {
         resize(this.root, path, i, j, e.key === more ? KEY_STEP : -KEY_STEP),
       );
       this.save();
-      this.onChange?.();
+      this.changed();
     });
     return sep;
   }
@@ -526,6 +614,11 @@ export class Dock {
       return;
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Delete") {
+      e.preventDefault();
+      this.close(id);
+      return;
+    }
     const g = groupOf(this.root, id)!;
     const list = g.panels.filter((p) => this.usable(p));
     const i = list.indexOf(id);

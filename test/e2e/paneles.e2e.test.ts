@@ -173,6 +173,87 @@ describe('paneles reorganizables', () => {
     await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
   });
 
+  it('la barra de actividad abre, cierra y trae al frente los paneles; la × y Supr los cierran', async () => {
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    const pressed = (id: string) => page.getAttribute(`#ab-${id}`, 'aria-pressed');
+    const cerrados = () => page.evaluate(() => JSON.parse(localStorage.getItem('hijitus-paneles-cerrados') ?? '[]'));
+    // Un botón por panel; la guía, sin guía, no aparece.
+    expect(await page.locator('#ab-panels .ab-btn:visible').count()).toBe(10);
+    expect(await page.locator('#ab-guia').isVisible()).toBe(false);
+    for (const id of ['editor', 'bloques', 'terminal', 'vars']) expect(await pressed(id)).toBe('true');
+    // La terminal se ve: el botón la cierra, y Variables (al lado) ocupa su lugar.
+    const antes = await box('#vars');
+    await page.click('#ab-terminal');
+    expect(await page.locator('#console').isVisible()).toBe(false);
+    expect(await page.locator('#tab-terminal').isVisible()).toBe(false);
+    expect(await pressed('terminal')).toBe('false');
+    expect(await cerrados()).toEqual(['terminal']);
+    expect((await box('#vars')).width).toBeGreaterThan(antes.width + 50);
+    // Otra vez: vuelve a su lugar, al frente.
+    await page.click('#ab-terminal');
+    expect(await page.locator('#console').isVisible()).toBe(true);
+    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Apunte', 'Consigna', 'Pruebas', 'Variables', 'Lienzo', 'Esquema', 'Historial']]);
+    // El lienzo está detrás de Variables: el botón lo trae al frente, no lo cierra.
+    await page.click('#ab-lienzo');
+    expect(await page.locator('#tab-lienzo').getAttribute('aria-selected')).toBe('true');
+    expect(await pressed('lienzo')).toBe('true');
+    // La × del grupo cierra el que se ve, y el foco no se pierde.
+    const x = page.locator('.dock-group', { has: page.locator('#tab-lienzo') }).locator('.dock-close');
+    expect(await x.getAttribute('aria-label')).toBe('Cerrar Lienzo');
+    await x.click();
+    expect(await page.locator('#tab-lienzo').isVisible()).toBe(false);
+    expect(await pressed('lienzo')).toBe('false');
+    // Supr en una pestaña también.
+    await page.focus('#tab-esquema');
+    await page.keyboard.press('Delete');
+    expect(await page.locator('#tab-esquema').isVisible()).toBe(false);
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('tab');
+    // Se recuerda al recargar.
+    await page.reload();
+    await synced();
+    expect((await cerrados()).sort()).toEqual(['esquema', 'lienzo']);
+    expect(await page.locator('#tab-lienzo').isVisible()).toBe(false);
+    // Un programa que dibuja vuelve a abrir el lienzo, donde estaba.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'import lienzo\nlienzo.rect(10, 10, 50, 50)\n' } });
+    });
+    await synced();
+    await page.waitForFunction(() => !(document.getElementById('btn-run') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.click('#btn-run');
+    await page.waitForFunction(() => document.getElementById('tab-lienzo')!.getAttribute('aria-selected') === 'true', null, { timeout: 60_000 });
+    expect(await page.locator('#lienzo').isVisible()).toBe(true);
+    expect(await pressed('lienzo')).toBe('true');
+    // Restablecer los paneles abre todo.
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    expect(await cerrados()).toEqual([]);
+    expect(await page.locator('#tab-esquema').isVisible()).toBe(true);
+  });
+
+  it('la barra de actividad se maneja con el teclado: un solo Tab, y flechas', async () => {
+    await page.focus('#explorer-toggle');
+    expect(await page.locator('#activity-bar .ab-btn[tabindex="0"]').count()).toBe(1);
+    await page.keyboard.press('ArrowDown');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('project-btn');
+    await page.keyboard.press('End');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('ab-config');
+    await page.keyboard.press('ArrowDown');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('explorer-toggle');
+    // Explorador muestra y oculta los archivos del proyecto.
+    const visible = await page.locator('#explorer').isVisible();
+    await page.keyboard.press('Enter');
+    expect(await page.locator('#explorer').isVisible()).toBe(!visible);
+    expect(await page.getAttribute('#explorer-toggle', 'aria-pressed')).toBe(String(!visible));
+    await page.keyboard.press('Enter');
+    // Configuración abre el diálogo.
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.locator('#ask-dialog[open] #pref-tema').waitFor();
+    await page.keyboard.press('Escape');
+  });
+
   it('sin errores de página', () => {
     expect(errors).toEqual([]);
   });

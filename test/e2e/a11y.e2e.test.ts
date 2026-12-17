@@ -75,6 +75,21 @@ describe('accesibilidad', () => {
     }
   });
 
+  it('la barra de actividad y la × de los paneles: nombres accesibles y axe en ambos temas', async () => {
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.waitForTimeout(200);
+      const r = await page.evaluate(async () => {
+        const res = await (window as any).axe.run(['#activity-bar', '#explorer', '.dock-head'], { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });
+        return res.violations.flatMap((v: any) => v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')} — ${n.any[0]?.message ?? v.help}`)) as string[];
+      });
+      expect(r, t).toEqual([]);
+    }
+    expect(await page.getByRole('button', { name: 'Terminal', exact: true }).getAttribute('aria-pressed')).toBe('true');
+    expect(await page.getByRole('button', { name: 'Cerrar Terminal' }).count()).toBe(1);
+    expect(await page.getByRole('toolbar', { name: 'Vistas y paneles' }).count()).toBe(1);
+  });
+
   it('el modo proyector pasa axe-core en ambos temas, también con la letra grande (M98)', { timeout: 120_000 }, async () => {
     const toggle = async () => {
       await page.locator('#menubar .menu-top', { hasText: /^Ver$/ }).click();

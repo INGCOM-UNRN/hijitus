@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: barra de actividad a la izquierda, como la de VS Code: el explorador de archivos y los proyectos son un botón cada uno, cada panel tiene el suyo para abrirlo, cerrarlo o traerlo al frente, y abajo está la configuración
+- **paneles**: los paneles se pueden cerrar con la × de su grupo o con Supr en su pestaña, y se vuelven a abrir donde estaban
 - **archivos**: el archivo descargado lleva arriba un comentario con la fecha y la hora de la descarga
 - **interfaz**: Ctrl+= y Ctrl+- agrandan y achican juntos el código, los bloques, la terminal y las variables (también en Preferencias), y Ver › Modo proyector deja solo código, bloques y terminal, con alto contraste
 - **interfaz**: un clic en la barra de estado (o en «Avisos») muestra los últimos 20 avisos con su hora; los errores quedan aunque otro aviso los tape

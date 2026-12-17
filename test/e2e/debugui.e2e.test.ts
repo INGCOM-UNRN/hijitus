@@ -774,8 +774,9 @@ describe('ejecución desde la interfaz', () => {
     let b = await balloons();
     expect(b.map((x) => x.text).sort()).toEqual(['i = 0', 'total = 0']);
     for (const x of b) expect(x, x.text!).toMatchObject({ over: true, covers: false, mouse: 'none' });
-    // Al desplazar el lienzo, los globos siguen a sus bloques.
-    await page.evaluate(() => (window as any).__hijitus.ws.scroll((window as any).__hijitus.ws.scrollX + 30, (window as any).__hijitus.ws.scrollY + 20));
+    // Al desplazar el lienzo, los globos siguen a sus bloques (hacia la izquierda: a la derecha, el último
+    // bloque de la fila puede salir del lienzo, y un globo que no entra no se muestra).
+    await page.evaluate(() => (window as any).__hijitus.ws.scroll((window as any).__hijitus.ws.scrollX - 30, (window as any).__hijitus.ws.scrollY + 20));
     await page.waitForTimeout(150);
     // (Blockly puede acotar el desplazamiento: lo que importa es que cada globo siga sobre su bloque.)
     const moved = await balloons();

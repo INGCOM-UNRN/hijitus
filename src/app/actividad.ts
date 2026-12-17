@@ -1,0 +1,119 @@
+/**
+ * Barra de actividad, a la izquierda, como la de VS Code.
+ *
+ * - Explorador muestra u oculta los archivos del proyecto (`tabs.ts`), y
+ *   Proyectos abre la lista de proyectos.
+ * - Un botón por panel: si está cerrado lo abre; si se ve, lo cierra; si está
+ *   abierto pero detrás de otra pestaña, lo trae al frente. `aria-pressed`
+ *   dice si está abierto. Los que no tienen sentido ahora (la guía sin guía,
+ *   los que oculta el modo proyector) no aparecen.
+ * - Abajo, Configuración (el diálogo de `prefsui.ts`).
+ *
+ * Es una barra de herramientas vertical: un solo botón alcanzable con Tab, y
+ * las flechas (y Inicio/Fin) recorren los demás.
+ */
+import { dock } from './ctx.js';
+import type { PanelId } from './docklayout.js';
+import { showPrefs } from './prefsui.js';
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** Trazos de 24×24 (sin relleno), uno por ícono. */
+const ICONOS: Record<string, string> = {
+  explorador: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5',
+  proyectos: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  configuracion:
+    'M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6 M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3 M5.3 5.3l2.1 2.1 M16.6 16.6l2.1 2.1 M5.3 18.7l2.1-2.1 M16.6 7.4l2.1-2.1',
+  editor: 'M9 7l-5 5 5 5 M15 7l5 5-5 5',
+  bloques: 'M4 4h8v3h2v-3h6v6H4z M4 14h12v6H4z',
+  terminal: 'M3 5h18v14H3z M7 10l3 2-3 2 M12 15h5',
+  apunte: 'M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2a2 2 0 0 0 2 2h14',
+  guia: 'M9 6h11 M9 12h11 M9 18h11 M4 6h1 M4 12h1 M4 18h1',
+  consigna: 'M6 3h9l4 4v14H6z M9 11h7 M9 15h7',
+  casos: 'M4 12l5 5L20 6',
+  vars: 'M4 8l6 8 M10 8l-6 8 M13 10h7 M13 14h7',
+  lienzo: 'M4 4h16v11H4z M8 20l4-5 4 5',
+  esquema: 'M5 5h6 M8 5v14 M8 12h9 M8 19h9',
+  historial: 'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0 M12 7v5l3 2',
+};
+
+function icono(nombre: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('ab-ico');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', ICONOS[nombre] ?? '');
+  svg.append(path);
+  return svg;
+}
+
+const list = () => document.querySelector<HTMLElement>('#activity-bar .ab-list')!;
+const buttons = () => [...list().querySelectorAll<HTMLButtonElement>('.ab-btn')].filter((b) => !b.hidden);
+
+/** Un botón por panel. */
+function panelButton(id: PanelId, title: string): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'ab-btn';
+  b.id = `ab-${id}`;
+  b.dataset.panel = id;
+  b.append(icono(id));
+  const sr = document.createElement('span');
+  sr.className = 'sr-only';
+  sr.textContent = title;
+  b.append(sr);
+  b.addEventListener('click', () => {
+    if (!dock.isOpen(id) || !dock.isShown(id)) dock.show(id);
+    else dock.close(id);
+  });
+  return b;
+}
+
+/** `aria-pressed`, el título y si se ve cada botón, según el dock. */
+function refresh() {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#ab-panels .ab-btn')) {
+    const id = b.dataset.panel as PanelId;
+    const title = b.textContent ?? '';
+    const open = dock.isOpen(id);
+    const front = open && dock.isShown(id);
+    b.hidden = !dock.isAvailable(id);
+    b.setAttribute('aria-pressed', String(open));
+    b.classList.toggle('al-frente', front);
+    b.title = `${title}: ${!open ? 'abrir' : front ? 'cerrar' : 'traer al frente'}`;
+  }
+  // El que se alcanza con Tab sigue siendo uno solo, y visible.
+  const all = buttons();
+  if (!all.some((x) => x.tabIndex === 0)) all[0]!.tabIndex = 0;
+}
+
+export function initActividad() {
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#activity-bar [data-icono]')) b.prepend(icono(b.dataset.icono!));
+  const panels = document.getElementById('ab-panels')!;
+  panels.append(...dock.panels().map((p) => panelButton(p.id, p.title)));
+  for (const b of list().querySelectorAll<HTMLButtonElement>('.ab-btn')) b.tabIndex = -1;
+  document.getElementById('explorer-toggle')!.tabIndex = 0;
+  document.getElementById('ab-config')!.addEventListener('click', () => void showPrefs());
+
+  // Barra de herramientas vertical: flechas, Inicio y Fin.
+  list().addEventListener('keydown', (e) => {
+    const all = buttons();
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (i < 0) return;
+    const to =
+      e.key === 'ArrowDown' ? (i + 1) % all.length : e.key === 'ArrowUp' ? (i - 1 + all.length) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    for (const b of all) b.tabIndex = -1;
+    all[to]!.tabIndex = 0;
+    all[to]!.focus();
+  });
+  list().addEventListener('focusin', (e) => {
+    const t = e.target as HTMLElement;
+    if (!t.classList.contains('ab-btn')) return;
+    for (const b of buttons()) b.tabIndex = b === t ? 0 : -1;
+  });
+
+  dock.subscribe(refresh);
+  refresh();
+}

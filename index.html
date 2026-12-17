@@ -112,25 +112,34 @@
         </span>
       </div>
     </header>
-    <main id="dock">
+    <div class="workbench">
+      <nav id="activity-bar" class="activity-bar" aria-label="Barra de actividad">
+        <div class="ab-list" role="toolbar" aria-orientation="vertical" aria-label="Vistas y paneles">
+          <button id="explorer-toggle" class="ab-btn" type="button" data-icono="explorador" aria-controls="explorer" aria-pressed="true" title="Explorador: los archivos del proyecto"><span class="sr-only">Explorador</span></button>
+          <button id="project-btn" class="ab-btn" type="button" data-icono="proyectos" title="Proyectos: cambiar, crear o renombrar"><span class="sr-only">Proyectos: </span><span id="project-name" class="sr-only">Mi proyecto</span></button>
+          <div class="ab-sep" role="separator"></div>
+          <div id="ab-panels" class="ab-panels" role="group" aria-label="Paneles"></div>
+          <span class="ab-spacer"></span>
+          <button id="ab-config" class="ab-btn" type="button" data-icono="configuracion" title="Configuración (Ctrl+,)"><span class="sr-only">Configuración</span></button>
+        </div>
+      </nav>
+      <aside id="explorer" class="explorer" aria-labelledby="explorer-title">
+        <h2 id="explorer-title" class="explorer-title">Proyecto</h2>
+        <button id="explorer-project" class="explorer-project" type="button" title="Cambiar de proyecto, crear o renombrar"></button>
+        <ul id="explorer-files" class="explorer-files" aria-label="Archivos"></ul>
+        <div class="explorer-actions">
+          <button id="explorer-new" type="button">+ Nuevo archivo</button>
+          <button id="explorer-open" type="button">Abrir .py…</button>
+          <button id="explorer-new-project" type="button">Nuevo proyecto…</button>
+        </div>
+      </aside>
+      <main id="dock">
       <section id="text" aria-label="Código Python">
         <div class="file-bar">
-          <button id="explorer-toggle" class="explorer-toggle" type="button" aria-controls="explorer" aria-pressed="true" title="Mostrar u ocultar los archivos del proyecto" aria-label="Archivos del proyecto">☰</button>
-          <button id="project-btn" class="project-btn" type="button" title="Proyectos…"><span id="project-name">Mi proyecto</span> ▾</button>
           <div id="file-tabs" class="file-tabs" role="tablist" aria-label="Archivos del proyecto"></div>
           <button id="file-new" class="file-new" type="button" title="Nuevo archivo (Ctrl+Alt+N)" aria-label="Nuevo archivo">+</button>
         </div>
         <div class="text-body">
-          <aside id="explorer" class="explorer" aria-labelledby="explorer-title">
-            <h2 id="explorer-title" class="explorer-title">Proyecto</h2>
-            <button id="explorer-project" class="explorer-project" type="button" title="Cambiar de proyecto, crear o renombrar"></button>
-            <ul id="explorer-files" class="explorer-files" aria-label="Archivos"></ul>
-            <div class="explorer-actions">
-              <button id="explorer-new" type="button">+ Nuevo archivo</button>
-              <button id="explorer-open" type="button">Abrir .py…</button>
-              <button id="explorer-new-project" type="button">Nuevo proyecto…</button>
-            </div>
-          </aside>
           <div id="editor-panel" class="editor-panel" role="tabpanel"></div>
         </div>
       </section>
@@ -227,6 +236,7 @@
       <section id="historial" class="historial" aria-label="Historial de versiones"></section>
       <div id="lienzo-wrap"><div class="lienzo-capas"><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas><canvas id="lienzo-tortugas" width="400" height="300" aria-hidden="true"></canvas></div></div>
     </main>
+    </div>
     <dialog id="help-dialog" aria-labelledby="help-title">
       <h2 id="help-title"></h2>
       <div id="help-body"></div>
