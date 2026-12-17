@@ -396,12 +396,15 @@ async function compareWithMySolution(slug: string, ejId: string, solCode: string
   if (!dlg.open) dlg.showModal();
 }
 
-function showStatusMessage(text: string, isError = false, retry?: () => void) {
+/** Un error en lugar de la página, con «Reintentar» si se puede. */
+function showError(text: string, retry?: () => void) {
   const body = el('apunte-body');
   if (!body) return;
   body.replaceChildren();
+  body.removeAttribute('aria-busy');
   const p = document.createElement('p');
-  p.className = isError ? 'apunte-error' : 'apunte-loading';
+  p.className = 'apunte-error';
+  p.setAttribute('role', 'alert');
   p.textContent = text;
   body.append(p);
   if (retry) {
@@ -414,30 +417,60 @@ function showStatusMessage(text: string, isError = false, retry?: () => void) {
   }
 }
 
+/** Cargas de página en curso: solo la última muestra su resultado. */
+let loadToken = 0;
+/** Hay una carga en curso (para no empezar otra al mostrarse el panel). */
+let loadingPage = false;
+
+/** Mientras se descarga y arma la página: un indicador que gira, anunciado al lector de pantalla. */
+function showLoading(titulo?: string) {
+  const body = el('apunte-body');
+  if (!body) return;
+  const box = document.createElement('div');
+  box.className = 'apunte-loading';
+  box.setAttribute('role', 'status');
+  const spin = document.createElement('span');
+  spin.className = 'apunte-spinner';
+  spin.setAttribute('aria-hidden', 'true');
+  const msg = document.createElement('span');
+  msg.textContent = titulo ? `Cargando «${titulo}»…` : 'Cargando el apunte…';
+  box.append(spin, msg);
+  body.replaceChildren(box);
+  body.setAttribute('aria-busy', 'true');
+}
+
 async function loadPage(slug: string, ancla = '', restoreScroll?: number) {
-  showStatusMessage('Cargando apunte…');
+  const token = ++loadToken;
+  const stale = () => token !== loadToken;
+  loadingPage = true;
+  showLoading(indiceCache?.paginas.find((p) => p.slug === slug)?.titulo);
   try {
     const indice = await ensureIndice();
+    if (stale()) return;
     const meta = indice.paginas.find((p) => p.slug === slug) ?? indice.paginas[0];
     if (!meta) {
-      showStatusMessage('El índice del apunte no contiene páginas.', true);
+      showError('El índice del apunte no contiene páginas.');
       return;
     }
     let pagina = paginasCache.get(meta.slug);
     if (!pagina) {
+      showLoading(meta.titulo);
       pagina = await fetchJson<ApuntePagina>(meta.archivo);
       const err = checkApunteVersion(pagina?.version);
       if (err) throw new Error(err);
       paginasCache.set(meta.slug, pagina);
+      if (stale()) return;
     }
 
     currentSlug = meta.slug;
     await refreshApunteProgress();
+    if (stale()) return;
     updateNavButtons(indice, meta.slug);
     renderToc(pagina);
 
     const body = el('apunte-body');
     if (!body) return;
+    body.removeAttribute('aria-busy');
     body.replaceChildren(
       renderApuntePagina(pagina, indice, baseUrl(), document, {
         onNavigate: (p, a) => void loadPage(p, a),
@@ -474,10 +507,13 @@ async function loadPage(slug: string, ancla = '', restoreScroll?: number) {
     }
     savePosition(meta.slug, ancla, body.scrollTop);
   } catch (e) {
-    showStatusMessage(`No se pudo cargar el apunte: ${(e as Error).message}`, true, () => {
+    if (stale()) return;
+    showError(`No se pudo cargar el apunte: ${(e as Error).message}`, () => {
       indiceCache = null;
       void loadPage(slug, ancla);
     });
+  } finally {
+    if (!stale()) loadingPage = false;
   }
 }
 
@@ -585,11 +621,14 @@ export function initApunte() {
     scrollTimer = setTimeout(() => savePosition(currentSlug, '', body.scrollTop), 300);
   });
 
-  // Cargar automáticamente al hacer clic en la pestaña del panel Apunte por primera vez.
-  document.addEventListener('click', (e) => {
-    const tab = (e.target as HTMLElement | null)?.closest?.('#tab-apunte');
-    if (tab && !currentSlug) void openApunte();
-  });
+  // Cargar automáticamente la primera vez que el panel se ve: con un clic o el teclado en su
+  // pestaña, o porque la disposición guardada ya lo mostraba al abrir la página.
+  const wrap = el('apunte-wrap');
+  if (wrap && typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => {
+      if (!currentSlug && !loadingPage && wrap.offsetWidth > 0 && wrap.offsetHeight > 0) void openApunte();
+    }).observe(wrap);
+  }
 
   // Refrescar progreso (○ → ◐) cuando el estudiante escribe código en el proyecto «Apunte».
   window.addEventListener('hijitus:saved', () => {

@@ -247,6 +247,36 @@ describe('panel Apunte', () => {
     await page.locator('#help-dialog button', { hasText: 'Cerrar' }).click();
   });
 
+  it('mientras descarga una página muestra que está cargando, y una carga vieja no pisa la nueva', async () => {
+    // Una página nueva (sin nada en caché), con la red lenta para «Funciones». Sin Service
+    // Worker: lo que él pide no pasa por `route`.
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
+    const p = await ctx.newPage();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    await p.route('**/paginas/funciones.json', async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await p.goto(`${server.resolvedUrls!.local[0]!}#apunte=funciones`);
+    const loading = p.locator('#apunte-body .apunte-loading[role="status"]');
+    await loading.waitFor({ state: 'visible', timeout: 60_000 });
+    // Primero baja el índice; con él, el indicador ya dice qué capítulo carga.
+    await p.waitForFunction(() => document.querySelector('#apunte-body .apunte-loading')?.textContent === 'Cargando «5. Funciones»…');
+    expect(await p.getAttribute('#apunte-body', 'aria-busy')).toBe('true');
+    expect(await loading.locator('.apunte-spinner').isVisible()).toBe(true);
+    // Mientras tanto se elige otro capítulo: ese es el que queda, aunque «Funciones» llegue después.
+    await p.selectOption('#apunte-select', 'lazos');
+    await p.waitForSelector('#apunte-body h1');
+    expect(await p.locator('#apunte-body h1').textContent()).toBe('3. Lazos');
+    release();
+    await p.waitForTimeout(500);
+    expect(await p.locator('#apunte-body h1').textContent()).toBe('3. Lazos');
+    expect(await p.getAttribute('#apunte-body', 'aria-busy')).toBeNull();
+    expect(await p.locator('#apunte-body .apunte-loading').count()).toBe(0);
+    await ctx.close();
+  });
+
   it('cumple contraste WCAG AA en tema claro y oscuro', async () => {
     await page.click('#tab-apunte');
     for (const t of ['light', 'dark']) {

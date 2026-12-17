@@ -74,6 +74,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Corregido
 
+- **apunte**: mientras se descarga una página, el panel muestra que está cargando, y el apunte se carga también al abrir su pestaña con el teclado
 - **terminal**: todos los botones del panel (Ir al final, Repetir, Copiar salida, Descargar, Guardar…) tienen la misma apariencia; antes algunos se veían como botones del sistema
 - **bloques**: editar un bloque de una función con docstring ya no borra la línea en blanco que lo separaba del cuerpo
 - **ejecución**: el tiempo de ejecución a veces contaba la espera de un `input()` que venía después de un `time.sleep`

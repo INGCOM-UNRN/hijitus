@@ -2859,8 +2859,38 @@ body.history-view #blocks .hijitus-active-header {
   font-weight: 600;
 }
 
+/* Mientras carga una página: aparece después de un instante (si ya estaba, no parpadea). */
 .apunte-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1.5rem 0;
   color: var(--muted);
+  animation: apunte-aparece 0.2s ease-in 0.15s both;
+}
+.apunte-spinner {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  border: 2px solid var(--border);
+  border-top-color: var(--step);
+  border-radius: 50%;
+  animation: apunte-gira 0.8s linear infinite;
+}
+@keyframes apunte-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes apunte-aparece {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .apunte-spinner {
+    animation-duration: 2.4s;
+  }
 }
 
 /* Modo lectura: expande el panel Apunte a toda la ventana sin Fullscreen API (Q2). */
