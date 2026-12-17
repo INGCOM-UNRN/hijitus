@@ -75,6 +75,29 @@ describe('accesibilidad', () => {
     }
   });
 
+  it('la paleta de comandos: patrón combobox de ARIA, sin violaciones de axe en ambos temas (M96)', async () => {
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.keyboard.press('F1');
+      await page.locator('#cmd-palette').waitFor({ state: 'visible' });
+      await page.keyboard.type('ejecutar');
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(200);
+      const r = await page.evaluate(async () => {
+        const res = await (window as any).axe.run('#cmd-palette');
+        return res.violations.flatMap((v: any) => v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')} — ${n.any[0]?.message ?? v.help}`)) as string[];
+      });
+      expect(r, t).toEqual([]);
+      const combo = await page.evaluate(() => {
+        const i = document.getElementById('cmd-input')!;
+        const active = document.getElementById(i.getAttribute('aria-activedescendant')!);
+        return { focused: document.activeElement === i, expanded: i.getAttribute('aria-expanded'), controls: i.getAttribute('aria-controls'), active: active?.getAttribute('role'), selected: active?.getAttribute('aria-selected') };
+      });
+      expect(combo).toEqual({ focused: true, expanded: 'true', controls: 'cmd-list', active: 'option', selected: 'true' });
+      await page.keyboard.press('Escape');
+    }
+  });
+
   it('el buscador de la paleta: nombre accesible, contraste AA y las flechas llevan a los resultados (M61)', async () => {
     const field = page.locator('#palette-search');
     expect(await field.getAttribute('aria-label')).toMatch(/Buscar bloques/);

@@ -10,6 +10,7 @@ import { showHelp, showShortcuts } from './dialogs.js';
 import { formatPython } from './format.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { shortcutHelp } from './shortcuts.js';
+import { openPalette } from './commands.js';
 import { activeFile, neighbor, openFiles } from './project.js';
 import { theme, themeButton } from './theme.js';
 import { draftCommand } from './editor.js';
@@ -77,6 +78,11 @@ export let menuModel: Menu[] = [];
 /** Ayuda › Atajos de teclado, armada desde los menús (M97). */
 export function showShortcutHelp() {
   showShortcuts(shortcutHelp(menuModel));
+}
+
+/** La paleta de comandos (M96), con todo lo de los menús menos ella misma. */
+function showPalette() {
+  openPalette(menuModel, (it) => it.action === showPalette);
 }
 
 /** Arma los menús y conecta la barra de herramientas y los atajos globales. */
@@ -167,6 +173,7 @@ export function initMenus() {
     {
       label: 'Ver',
       items: [
+        { label: 'Paleta de comandos…', shortcut: 'Ctrl+Shift+P o F1', ayuda: 'Paleta de comandos: buscar y ejecutar cualquier acción de los menús', action: showPalette },
         { label: 'Preferencias…', shortcut: 'Ctrl+,', action: () => void showPrefs() },
         { label: 'Tema oscuro', action: () => themeButton.click(), checked: () => theme === 'dark' },
         { label: 'Archivos del proyecto', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
@@ -270,6 +277,9 @@ export function initMenus() {
     } else if (e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyB') {
       e.preventDefault();
       toggleTextBlocks();
+    } else if ((mod && e.shiftKey && !e.altKey && e.code === 'KeyP') || (e.key === 'F1' && !mod && !e.shiftKey && !e.altKey)) {
+      e.preventDefault();
+      showPalette();
     } else if (mod && !e.altKey && e.key === '?' && !e.defaultPrevented) {
       // M97. En un teclado en inglés es Ctrl+Shift+/: en el texto, ese es el borrador (ya atendido).
       e.preventDefault();

@@ -346,6 +346,53 @@ describe('barra de menús y herramientas', () => {
     expect(await state()).toBe('idle');
     expect(errors).toEqual([]);
   });
+  it('paleta de comandos: todas las acciones de los menús, con el teclado (M96)', async () => {
+    await page.evaluate(() => (window as any).__hijitus.view.focus());
+    await page.keyboard.press('Control+Shift+P');
+    const dlg = page.locator('#cmd-palette');
+    await dlg.waitFor({ state: 'visible' });
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('cmd-input');
+    expect(await page.getAttribute('#cmd-input', 'role')).toBe('combobox');
+    // Todas las acciones de los menús (menos la paleta misma), con su atajo.
+    const menuItems = await page.evaluate(() =>
+      [...document.querySelectorAll('#menubar [role^="menuitem"] .menu-label')].map((l) => l.textContent).filter((t) => t !== 'Paleta de comandos…'),
+    );
+    const options = page.locator('#cmd-list [role="option"]');
+    expect(await page.locator('#cmd-list .cmd-label').allInnerTexts()).toEqual(menuItems);
+    expect(await options.filter({ hasText: 'Ejecutar / Continuar' }).locator('.menu-key').innerText()).toBe('F5');
+    // Sin ejecución, Paso está deshabilitado: se ve así, y Enter no hace nada.
+    await page.keyboard.type('paso');
+    // Primero lo que empieza con lo buscado.
+    const found = await page.locator('#cmd-list .cmd-label').allInnerTexts();
+    expect(found.slice(0, 3)).toEqual(['Paso', 'Paso atrás (solo la vista)', 'Paso adelante (solo la vista)']);
+    expect(found).toContain('Depurar paso a paso');
+    expect(await options.first().getAttribute('aria-disabled')).toBe('true');
+    expect(await page.getAttribute('#cmd-input', 'aria-activedescendant')).toBe(await options.first().getAttribute('id'));
+    await page.keyboard.press('Enter');
+    expect(await dlg.isVisible()).toBe(true);
+    expect(await page.locator('#cmd-live').innerText()).toMatch(/«Paso» no está disponible/);
+    // Escape cierra y el foco vuelve al texto.
+    await page.keyboard.press('Escape');
+    expect(await dlg.isVisible()).toBe(false);
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.cm-editor'))).toBe(true);
+    // F1 también la abre; sin tildes, flechas y Enter ejecutan.
+    const pressed = () => page.getAttribute('#mem-toggle', 'aria-pressed');
+    const before = await pressed();
+    await page.keyboard.press('F1');
+    await dlg.waitFor({ state: 'visible' });
+    await page.keyboard.type('memoria');
+    expect(await page.locator('#cmd-list .cmd-label').allInnerTexts()).toEqual(['Vista de memoria']);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    expect(await dlg.isVisible()).toBe(false);
+    expect(await pressed()).not.toBe(before);
+    // Y con el ratón.
+    await page.keyboard.press('Control+Shift+P');
+    await page.keyboard.type('vista de mem');
+    await page.click('#cmd-list [role="option"]');
+    expect(await pressed()).toBe(before);
+    expect(errors).toEqual([]);
+  });
   it('la versión SemVer se ve en la barra de estado y en Ayuda › Acerca de hijitus', async () => {
     const { version } = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { version: string };
     // En desarrollo no es el código del tag: lleva el commit como metadato de build.

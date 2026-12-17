@@ -932,6 +932,74 @@ body.session #text .cm-editor {
   content: ' ●';
   color: var(--go);
 }
+/* Paleta de comandos (M96) */
+#cmd-palette {
+  width: min(36rem, calc(100vw - 2rem));
+  margin-top: 12vh;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+#cmd-input {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  padding: 0.6rem 0.8rem;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+}
+#cmd-input:focus-visible {
+  outline: 2px solid var(--step);
+  outline-offset: -2px;
+}
+#cmd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.3rem 0;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+#cmd-list [role='option'] {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  padding: 0.3rem 0.9rem 0.3rem 1.6rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  position: relative;
+}
+#cmd-list [aria-selected='true'] {
+  background: var(--button-hover);
+  outline: 1px solid var(--step);
+  outline-offset: -1px;
+}
+#cmd-list [aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+#cmd-list [aria-checked='true']::before {
+  content: '✓';
+  position: absolute;
+  left: 0.55rem;
+}
+.cmd-menu {
+  color: var(--muted);
+}
+.cmd-label {
+  flex: 1;
+}
+.cmd-live {
+  margin: 0;
+  padding: 0.3rem 0.9rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+}
 /* Diálogo para pedir un dato (nombre de archivo, confirmaciones) */
 #ask-dialog {
   min-width: 24rem;

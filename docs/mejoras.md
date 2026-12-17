@@ -1431,7 +1431,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 
 ### Calidad de vida: general
 
-#### M96 · Paleta de comandos
+#### M96 · Paleta de comandos ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+Shift+P abre una lista filtrable con todas las acciones de los menús, con su atajo.
@@ -1440,7 +1440,11 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - toda acción de los menús está, y una deshabilitada se ve deshabilitada;
   - se maneja solo con el teclado (patrón `combobox` de ARIA, a11y.e2e);
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `src/app/commands.ts` arma la lista desde los mismos `Menu` que la barra (`menuModel` de `menus.ts`). `filterCommands` es pura (`test/commands.test.ts`): busca sin tildes en el menú, el nombre y el atajo, y pone primero lo que empieza con la búsqueda.
+  - Se abre con Ver › Paleta de comandos, Ctrl+Shift+P o F1. F1 se agregó porque Firefox no deja tomar Ctrl+Shift+P (es la ventana privada).
+  - Es un diálogo modal con el patrón `combobox`. Una acción deshabilitada se ve deshabilitada y Enter solo avisa que no está disponible.
+  - Pruebas: `ide.e2e` (todas las acciones de los menús, teclado y ratón) y `a11y.e2e` (axe y los atributos del combobox, en ambos temas).
 
 #### M97 · Atajos generados desde los menús ✅
 
