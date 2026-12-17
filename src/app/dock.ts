@@ -51,6 +51,19 @@ type Target =
   | { kind: "group"; panel: PanelId; zone: Zone; rect: DOMRect }
   | { kind: "edge"; side: Side; rect: DOMRect };
 
+/**
+ * El lugar de cada hijo de una división: su fracción entre los que se ven.
+ * Con `flex-grow`, si los que se ven suman menos de 1 el navegador deja libre
+ * el resto, así que un grupo oculto (p. ej. con solo paneles no disponibles)
+ * dejaba un hueco en lugar de cederle el lugar a sus vecinos.
+ */
+function setFlex(kids: HTMLElement[], sizes: readonly number[]) {
+  const total = kids.reduce((a, k, i) => a + (k.hidden ? 0 : (sizes[i] ?? 0)), 0) || 1;
+  kids.forEach((k, i) => {
+    k.style.flex = `${(sizes[i] ?? 0) / total} 1 0`;
+  });
+}
+
 export class Dock {
   private root: Node;
   private readonly specs = new Map<PanelId, PanelSpec>();
@@ -225,10 +238,10 @@ export class Dock {
     s.dataset.dir = n.dir;
     const kids = n.children.map((c, i) => {
       const k = this.build(c, [...path, i]);
-      k.style.flex = `${n.sizes[i]} 1 0`;
       k.hidden = !this.nodeShown(c);
       return k;
     });
+    setFlex(kids, n.sizes);
     const shown = n.children.map((_, i) => i).filter((i) => !kids[i]!.hidden);
     kids.forEach((k, i) => {
       const at = shown.indexOf(i);
@@ -283,8 +296,7 @@ export class Dock {
     const apply = (root: Node) => {
       this.root = root;
       const sizes = sizesNow();
-      kids[i]!.style.flex = `${sizes[i]} 1 0`;
-      kids[j]!.style.flex = `${sizes[j]} 1 0`;
+      setFlex(kids, sizes);
       sep.setAttribute(
         "aria-valuenow",
         String(Math.round((100 * sizes[i]!) / (sizes[i]! + sizes[j]!))),

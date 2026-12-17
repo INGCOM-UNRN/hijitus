@@ -75,6 +75,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Corregido
 
+- **paneles**: si se mueven todos los paneles de abajo (o de cualquier lugar) a otro grupo, los que quedan ocupan el espacio libre
 - **apunte**: mientras se descarga una página, el panel muestra que está cargando, y el apunte se carga también al abrir su pestaña con el teclado
 - **terminal**: todos los botones del panel (Ir al final, Repetir, Copiar salida, Descargar, Guardar…) tienen la misma apariencia; antes algunos se veían como botones del sistema
 - **bloques**: editar un bloque de una función con docstring ya no borra la línea en blanco que lo separaba del cuerpo

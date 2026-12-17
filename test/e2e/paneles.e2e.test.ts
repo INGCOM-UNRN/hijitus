@@ -53,7 +53,7 @@ afterAll(async () => {
 
 describe('paneles reorganizables', () => {
   it('la disposición por omisión: código y bloques arriba, terminal y lo demás abajo', async () => {
-    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Consigna', 'Pruebas', 'Variables', 'Lienzo', 'Esquema']]);
+    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Apunte', 'Consigna', 'Pruebas', 'Variables', 'Lienzo', 'Esquema', 'Historial']]);
     expect(await page.locator('#tab-vars').getAttribute('aria-selected')).toBe('true');
     expect(await page.locator('#vars').isVisible()).toBe(true);
     expect(await page.locator('#lienzo').isVisible()).toBe(false);
@@ -62,7 +62,7 @@ describe('paneles reorganizables', () => {
   it('arrastrar el lienzo sobre los bloques lo superpone como pestaña', async () => {
     const b = await box('#blocks');
     await drag('lienzo', b.x + b.width / 2, b.y + b.height / 2);
-    expect(await groups()).toEqual([['Código'], ['Bloques', 'Lienzo'], ['Terminal'], ['Consigna', 'Pruebas', 'Variables', 'Esquema']]);
+    expect(await groups()).toEqual([['Código'], ['Bloques', 'Lienzo'], ['Terminal'], ['Apunte', 'Consigna', 'Pruebas', 'Variables', 'Esquema', 'Historial']]);
     expect(await page.locator('#lienzo').isVisible()).toBe(true);
     expect(await page.locator('#blocks').isVisible()).toBe(false);
     // Clic en la pestaña: vuelven los bloques, con su espacio de trabajo intacto.
@@ -74,7 +74,7 @@ describe('paneles reorganizables', () => {
   it('soltar en el borde de un grupo lo divide; la terminal al lado del código', async () => {
     const t = await box('#text');
     await drag('terminal', t.x + t.width - 10, t.y + t.height / 2);
-    expect(await layout()).toEqual(['col', ['row', 'editor*', 'terminal*', 'bloques*|lienzo'], 'guia|consigna|casos|vars*|esquema']);
+    expect(await layout()).toEqual(['col', ['row', 'editor*', 'terminal*', 'bloques*|lienzo'], 'apunte|guia|consigna|casos|vars*|esquema|historial']);
     // Los dos se ven a la vez, uno al lado del otro.
     const a = await box('#text');
     const c = await box('#console');
@@ -103,7 +103,7 @@ describe('paneles reorganizables', () => {
     // El lienzo pasa al grupo de abajo (Variables).
     await page.keyboard.press('Alt+Shift+ArrowDown');
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('tab-lienzo');
-    expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Pruebas', 'Variables', 'Esquema', 'Lienzo']);
+    expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Apunte', 'Pruebas', 'Variables', 'Esquema', 'Historial', 'Lienzo']);
   });
 
   it('los divisores cambian el tamaño, con el mouse y con el teclado', async () => {
@@ -132,10 +132,10 @@ describe('paneles reorganizables', () => {
     await page.reload();
     await synced();
     expect(await layout()).toEqual(saved);
-    expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Pruebas', 'Variables', 'Esquema', 'Lienzo']);
+    expect((await groups()).find((g) => g.includes('Lienzo'))).toEqual(['Apunte', 'Pruebas', 'Variables', 'Esquema', 'Historial', 'Lienzo']);
     await page.click('#menubar >> text="Ayuda"');
     await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
-    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Consigna', 'Pruebas', 'Variables', 'Lienzo', 'Esquema']]);
+    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Apunte', 'Consigna', 'Pruebas', 'Variables', 'Lienzo', 'Esquema', 'Historial']]);
   });
 
   it('Ejecutar un dibujo trae el lienzo al frente, esté donde esté', async () => {
@@ -151,6 +151,26 @@ describe('paneles reorganizables', () => {
     await page.click('#btn-run');
     await page.waitForFunction(() => document.getElementById('tab-lienzo')!.getAttribute('aria-selected') === 'true', null, { timeout: 60_000 });
     expect(await page.locator('#lienzo').isVisible()).toBe(true);
+  });
+
+  it('si se mueven todos los paneles de abajo, los de arriba ocupan su lugar', async () => {
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    // Los de abajo, uno por uno hacia arriba con el teclado (los que no están disponibles quedan, ocultos).
+    for (const id of ['terminal', 'apunte', 'guia', 'consigna', 'casos', 'vars', 'lienzo', 'esquema', 'historial']) {
+      const tab = page.locator(`#tab-${id}`);
+      if (!(await tab.isVisible())) continue;
+      await tab.focus();
+      await page.keyboard.press('Alt+Shift+ArrowUp');
+    }
+    // Ya no queda nada visible abajo: lo de arriba llega hasta el pie.
+    const dock = await box('.dock');
+    const visibles = await page.evaluate(() =>
+      [...document.querySelectorAll('.dock-group')].filter((g) => (g as HTMLElement).offsetParent !== null).map((g) => g.getBoundingClientRect().bottom),
+    );
+    expect(Math.max(...visibles)).toBeGreaterThan(dock.y + dock.height - 2);
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
   });
 
   it('sin errores de página', () => {
