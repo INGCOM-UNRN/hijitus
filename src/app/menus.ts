@@ -187,7 +187,7 @@ export function initMenus() {
       items: [
         { label: 'Ejecutar / Continuar', shortcut: 'F5', ...viaButton(buttons.run) },
         { label: 'Depurar paso a paso', ...viaButton(buttons.debug) },
-        { label: 'Probar casos', ...viaButton(buttons.casos), enabled: () => !buttons.casos.disabled && !buttons.casos.hidden },
+        { label: 'Probar casos', shortcut: 'Ctrl+Shift+Enter', ...viaButton(buttons.casos), enabled: () => !buttons.casos.disabled && !buttons.casos.hidden },
         'sep',
         { label: 'Paso', shortcut: 'F10', ...viaButton(buttons.over) },
         { label: 'Entrar', shortcut: 'F11', ...viaButton(buttons.into) },

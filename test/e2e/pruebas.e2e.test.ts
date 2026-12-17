@@ -188,4 +188,31 @@ describe('pruebas propias en YAML', () => {
     expect(await page.locator('#casos details', { hasText: 'por líneas' }).locator('mark').count()).toBe(0);
     expect(errors).toEqual([]);
   });
+
+  it('Ctrl+Shift+Enter prueba los casos, y el pie dice cuántos pasaron; un clic lleva a Pruebas (M93)', { timeout: 120_000 }, async () => {
+    await setText('print("par")\nprint("fin")\n');
+    await synced();
+    await page.click('#tab-vars');
+    await page.evaluate(() => (window as any).__hijitus.view.focus());
+    await page.keyboard.press('Control+Shift+Enter');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '2 de 2 pruebas bien', null, { timeout: 60_000 });
+    // El atajo no escribió nada en el texto.
+    expect(await page.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toBe('print("par")\nprint("fin")\n');
+    expect(await page.locator('#casos-resumen').innerText()).toBe('✔ 2/2 casos');
+    await setText('print("par ")\nprint("fin")\n');
+    await synced();
+    await page.keyboard.press('Control+Shift+Enter');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 2 pruebas bien', null, { timeout: 60_000 });
+    expect(await page.locator('#casos-resumen').innerText()).toBe('✘ 1/2 casos');
+    // El clic en el pie lleva a la pestaña Pruebas.
+    await page.click('#tab-vars');
+    expect(await page.locator('#tab-casos').getAttribute('aria-selected')).toBe('false');
+    await page.click('#casos-resumen');
+    expect(await page.locator('#tab-casos').getAttribute('aria-selected')).toBe('true');
+    // El menú muestra el atajo.
+    await page.click('#menubar >> text="Ejecutar"');
+    expect(await page.locator('[role="menu"]:visible').innerText()).toContain('Ctrl+Shift+Enter');
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+  });
 });

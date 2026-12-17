@@ -1059,6 +1059,22 @@ footer {
   gap: 0.2rem 1.5rem;
   min-width: 0;
 }
+/* M93: el resumen de la última prueba, que lleva a la pestaña Pruebas. */
+footer .casos-pie {
+  font: inherit;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: none;
+  color: var(--error);
+  cursor: pointer;
+}
+footer .casos-pie.todos {
+  color: var(--go);
+}
+footer .casos-pie.desactualizado {
+  color: var(--muted);
+}
 footer .version {
   margin-left: auto;
   white-space: nowrap;

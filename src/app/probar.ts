@@ -92,6 +92,22 @@ function updateEjercicio(clave: string, cambios: Partial<Ejercicio>) {
 /** sha256 del código de la última prueba de cada archivo (en esta sesión), para avisar si cambió. */
 const probadoSha = new Map<string, string>();
 
+const resumenPie = document.getElementById('casos-resumen') as HTMLButtonElement;
+
+/**
+ * M93: «4/5 casos» en el pie, con lo mismo que la pestaña Pruebas: los
+ * resultados de este archivo en esta sesión. Sin resultados, no se muestra.
+ */
+function showResumenPie(rs: ResultadoCaso[] | undefined, desactualizado = false) {
+  resumenPie.hidden = !rs;
+  if (!rs) return;
+  const bien = rs.filter((x) => x.veredicto === 'ok').length;
+  resumenPie.textContent = `${bien === rs.length ? '✔' : '✘'} ${bien}/${rs.length} ${rs.length === 1 ? 'caso' : 'casos'}${desactualizado ? ' (cambiaste el programa)' : ''}`;
+  resumenPie.classList.toggle('todos', bien === rs.length);
+  resumenPie.classList.toggle('desactualizado', desactualizado);
+  resumenPie.setAttribute('aria-label', `${bien} de ${rs.length} pruebas bien${desactualizado ? ', de antes del último cambio' : ''}. Ver el detalle en la pestaña Pruebas`);
+}
+
 /** El botón: en un archivo que resuelve un ejercicio del banco o que tiene pruebas propias. */
 export async function refreshCasos() {
   const f = activeFile(workspace);
@@ -100,6 +116,7 @@ export async function refreshCasos() {
   const propias = (f.pruebas ?? '').trim() !== '';
   buttons.casos.hidden = !e && !propias;
   const rs = casosResults.get(f.clave);
+  if (!rs) showResumenPie(undefined);
   if (!rs) {
     const p = e?.probado;
     renderCasos(casosEl, {
@@ -116,7 +133,10 @@ export async function refreshCasos() {
   const clave = f.clave;
   const sha = probadoSha.get(clave) ?? e?.probado?.sha256;
   const desactualizado = sha !== (await sha256(await fileText(f)));
-  if (activeFile(workspace).clave === clave) renderCasos(casosEl, { resultados: rs, desactualizado });
+  if (activeFile(workspace).clave === clave) {
+    renderCasos(casosEl, { resultados: rs, desactualizado });
+    showResumenPie(rs, desactualizado);
+  }
 }
 
 async function probarCasos() {
@@ -254,4 +274,5 @@ export function initProbar() {
   });
 
   buttons.casos.addEventListener('click', () => void probarCasos());
+  resumenPie.addEventListener('click', () => r.showTab('casos'));
 }

@@ -250,6 +250,14 @@ export function initRun() {
         if (runToHere()) e.preventDefault();
         return;
       }
+      if (k === 'Enter' && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
+        // M93: Probar casos, si el archivo tiene pruebas.
+        if (buttons.casos.hidden || buttons.casos.disabled) return;
+        e.preventDefault();
+        e.stopPropagation();
+        buttons.casos.click();
+        return;
+      }
       if (k === 'F5' && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
         // M76: repetir la última ejecución con la misma entrada.
         e.preventDefault();

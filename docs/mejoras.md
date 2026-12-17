@@ -1389,7 +1389,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - Los casos de verificación siguen sin mostrar la salida.
   - e2e en `pruebas.e2e` (un espacio de más con `comparar: exacto`); se ajustaron `banco.e2e` y la de M37.
 
-#### M93 · Atajo de Probar casos y resumen en la barra
+#### M93 · Atajo de Probar casos y resumen en la barra ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+Shift+Enter corre Probar casos, y al terminar la barra de estado dice «4/5 casos»
@@ -1397,7 +1397,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Dónde:** `main.ts`, `casosui.ts`.
 - **Hecho cuando:** el atajo figura en el menú y en la lista de atajos, y el resumen coincide con la
   pestaña Pruebas (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - Ctrl+Shift+Enter corre Probar casos si el archivo tiene pruebas (del ejercicio o propias); figura en Ejecutar y en Ayuda › Atajos de teclado.
+  - El resumen va en un botón propio del pie (`#casos-resumen`), no en `#status`: la sincronización reescribe el estado a cada rato y lo taparía. Muestra los resultados de esta sesión para el archivo activo, igual que la pestaña, y avisa si el programa cambió desde la prueba. Un clic abre la pestaña Pruebas.
+  - e2e en `pruebas.e2e`.
 
 #### M94 · Copiar el ejemplo de la consigna a la entrada
 
