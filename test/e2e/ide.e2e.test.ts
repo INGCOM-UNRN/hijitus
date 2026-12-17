@@ -393,6 +393,54 @@ describe('barra de menús y herramientas', () => {
     expect(await pressed()).toBe(before);
     expect(errors).toEqual([]);
   });
+  it('un clic en la barra de estado muestra los últimos avisos, con los errores aunque otro los tape (M100)', async () => {
+    const synced = () => page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 30_000 });
+    // Un error al formatear, que después tapa la sincronización.
+    await setText('x = (\n');
+    await page.click('#format');
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('No se puede formatear'), null, { timeout: 60_000 });
+    await setText('x = 1\n');
+    await synced();
+    expect(await page.locator('#status').innerText()).not.toMatch(/formatear/);
+    // La lista: una región log, con la hora y el error marcado.
+    const panel = page.locator('#status-log');
+    expect(await panel.isVisible()).toBe(false);
+    await page.click('#status');
+    await panel.waitFor({ state: 'visible' });
+    expect(await page.getAttribute('#status-log-toggle', 'aria-expanded')).toBe('true');
+    expect(await page.getAttribute('#status-log-region', 'role')).toBe('log');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('status-log');
+    const error = page.locator('#status-log-list li.status-log-error', { hasText: 'No se puede formatear' });
+    expect(await error.count()).toBe(1);
+    expect(await error.locator('time').innerText()).toMatch(/^\d\d:\d\d:\d\d$/);
+    expect(await error.textContent()).toMatch(/\d Error: No se puede formatear/);
+    // Lo de rutina de la sincronización no se guarda.
+    expect(await page.locator('#status-log-list li', { hasText: 'Sincronizado' }).count()).toBe(0);
+    expect(await page.locator('#status-log-list li').count()).toBeLessThanOrEqual(20);
+    // Un aviso nuevo con la lista abierta se agrega al final, sin rehacer los demás.
+    const first = await page.locator('#status-log-list li').first().evaluate((li) => ((li as any).__marca = 1));
+    expect(first).toBe(1);
+    await page.evaluate(() => document.getElementById('format')!.click());
+    await page.waitForFunction(() => document.querySelector('#status-log-list li:last-child')?.textContent?.includes('Formateando'));
+    expect(await panel.isVisible()).toBe(true);
+    await page.mouse.click(5, 300);
+    expect(await page.locator('#status-log-list li').first().evaluate((li) => (li as any).__marca)).toBe(1);
+    // El clic en Formatear la cerró (un clic afuera la cierra). Se abre de nuevo; Escape la cierra
+    // y el foco va al botón «Avisos», que también la abre.
+    expect(await panel.isVisible()).toBe(false);
+    await page.click('#status');
+    await panel.waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    expect(await panel.isVisible()).toBe(false);
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('status-log-toggle');
+    await page.keyboard.press('Enter');
+    await panel.waitFor({ state: 'visible' });
+    // Un clic afuera la cierra.
+    await page.mouse.click(5, 300);
+    expect(await panel.isVisible()).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
   it('la versión SemVer se ve en la barra de estado y en Ayuda › Acerca de hijitus', async () => {
     const { version } = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { version: string };
     // En desarrollo no es el código del tag: lleva el commit como metadato de build.

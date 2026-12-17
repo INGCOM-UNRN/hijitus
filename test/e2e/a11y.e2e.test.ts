@@ -75,6 +75,24 @@ describe('accesibilidad', () => {
     }
   });
 
+  it('los últimos avisos de la barra de estado: región log, sin violaciones de axe en ambos temas (M100)', async () => {
+    await page.evaluate(() => (window as any).__hijitus.status([{ text: 'Un error de prueba', cls: 'error' }]));
+    await page.evaluate(() => (window as any).__hijitus.status([{ text: 'Una advertencia de prueba', cls: 'warn' }]));
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.click('#status-log-toggle');
+      await page.locator('#status-log').waitFor({ state: 'visible' });
+      await page.waitForTimeout(200);
+      const r = await page.evaluate(async () => {
+        const res = await (window as any).axe.run('#status-log');
+        return res.violations.flatMap((v: any) => v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')} — ${n.any[0]?.message ?? v.help}`)) as string[];
+      });
+      expect(r, t).toEqual([]);
+      expect(await page.getAttribute('#status-log-region', 'role')).toBe('log');
+      await page.keyboard.press('Escape');
+    }
+  });
+
   it('la paleta de comandos: patrón combobox de ARIA, sin violaciones de axe en ambos temas (M96)', async () => {
     for (const t of ['light', 'dark']) {
       await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);

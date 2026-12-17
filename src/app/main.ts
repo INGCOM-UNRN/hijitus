@@ -34,6 +34,7 @@ import { editorPanel, initTabs } from './tabs.js';
 import { external, initRun, markEditorReady, runner, runtimePromise } from './ejecucion.js';
 import { initConsigna } from './consignaui.js';
 import { initApunte, openApunte } from './apunte_ui.js';
+import { initStatusLog } from './statusui.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
@@ -107,7 +108,7 @@ function report(ms: number, divergences: number) {
     });
   if (hasReserved(view.state, reserved)) parts.push({ text: RESERVED_MESSAGE, cls: 'warn' });
   if (saveState) parts.push({ text: saveState === 'guardado' ? 'Guardado en este navegador' : saveState });
-  status(parts);
+  status(parts, { rutina: true });
 }
 
 // ------------------------------------------------------------------ Blockly y la sincronización
@@ -119,12 +120,12 @@ const ctl = new SyncController(
   view,
   ws,
   {
-    status,
+    status: (parts) => status(parts, { rutina: true }),
     dim: (on) => byId('blocks').classList.toggle('sync-error', on),
     stale(on) {
       manualSync.hidden = !on;
       if (on)
-        status([{ text: `El programa tiene más de ${LIVE_SYNC_MAX_LINES} líneas: los bloques no se actualizan mientras escribís.`, cls: 'warn' }]);
+        status([{ text: `El programa tiene más de ${LIVE_SYNC_MAX_LINES} líneas: los bloques no se actualizan mientras escribís.`, cls: 'warn' }], { rutina: true });
     },
     report,
     decorate: () => refreshBreakpointMarks(),
@@ -156,6 +157,7 @@ initGuias();
 initMenus();
 initTabs();
 initHistorial();
+initStatusLog();
 
 // Aviso antes de cerrar si hay una ejecución en curso o un guardado pendiente (M46).
 window.addEventListener('beforeunload', (e) => {
@@ -199,6 +201,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     versions: () => storage?.versions(workspace.activo) ?? Promise.resolve([]),
     project: () => structuredClone(workspace),
     isExternal: () => external,
+    status,
     setTheme: (t: Theme) => setPrefs({ tema: t === 'dark' ? 'oscuro' : 'claro' }),
     setBreakpoint: (line: number, on = true, cond?: string) => setBreakpoint(view, line, on, cond),
     breakpoints: () => breakpointLines(view.state),

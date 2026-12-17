@@ -1496,7 +1496,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
       nuevo. Así, cerrar con Escape y volver a abrir dejaba el segundo diálogo sin efecto. La e2e lo
       reproduce cerrando y abriendo en la misma tarea.
 
-#### M100 · Historial de mensajes de estado
+#### M100 · Historial de mensajes de estado ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un clic en la barra de estado muestra los últimos 20 avisos con su hora. Hoy un aviso se
@@ -1504,7 +1504,12 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Dónde:** `main.ts` (`status`).
 - **Hecho cuando:** los avisos de error quedan en la lista aunque el siguiente los tape, y la lista
   se lee con lector de pantalla (región `log`) (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - Todo `status()` queda en `statusLog` (`statuslog.ts`, puro, `test/statuslog.test.ts`), con su hora y su nivel. Un aviso repetido suma «(n veces)».
+  - De lo que la sincronización informa a cada tecla solo quedan las advertencias y los errores, y el último reemplaza al anterior.
+  - Como mucho 20: al pasarse, se va el aviso más viejo que no es un error.
+  - Un clic en la barra de estado, o en «Avisos», abre la lista (`statusui.ts`). Es una región `log` que se actualiza sin rehacer lo anterior.
+  - e2e: `ide.e2e` (un error que tapa la sincronización sigue en la lista; teclado y clic afuera) y `a11y.e2e` (axe en ambos temas).
 
 ### Apunte integrado y perfiles de vista
 

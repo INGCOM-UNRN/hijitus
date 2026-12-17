@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: un clic en la barra de estado (o en «Avisos») muestra los últimos 20 avisos con su hora; los errores quedan aunque otro aviso los tape
 - **menús**: paleta de comandos (Ctrl+Shift+P o F1): buscar y ejecutar cualquier acción de los menús con el teclado
 - **ayuda**: Ayuda › Atajos de teclado se abre con Ctrl+? y lista los atajos de cada menú, siempre al día con los menús
 - **archivos**: al volver a un archivo, o al recargar la página, el cursor, la selección y el desplazamiento del texto quedan donde estaban

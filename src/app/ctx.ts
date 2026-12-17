@@ -8,6 +8,7 @@ import type * as Blockly from 'blockly/core';
 import type { EditorView } from '@codemirror/view';
 import type { StatusPart, SyncController } from './sync/controller.js';
 import type { Dock } from './dock.js';
+import { StatusLog } from './statuslog.js';
 
 export let view: EditorView;
 export let ws: Blockly.WorkspaceSvg;
@@ -26,8 +27,21 @@ export const byId = (id: string) => document.getElementById(id)!;
 
 export type { StatusPart };
 
-/** La barra de estado: cada parte en su `<span>` (nunca HTML). */
-export function status(parts: StatusPart[]) {
+/** Los últimos avisos de la barra (M100); `statusui.ts` los muestra. */
+export const statusLog = new StatusLog();
+let logChanged: (() => void) | null = null;
+
+/** Quién se entera cuando el historial de avisos cambia (uno solo: la lista de `statusui.ts`). */
+export function onStatusLog(f: () => void) {
+  logChanged = f;
+}
+
+/**
+ * La barra de estado: cada parte en su `<span>` (nunca HTML). Queda en el
+ * historial (M100); `rutina` es lo que la sincronización informa a cada tecla.
+ */
+export function status(parts: StatusPart[], opts: { rutina?: boolean } = {}) {
+  if (statusLog.push(parts, Date.now(), opts.rutina)) logChanged?.();
   byId('status').replaceChildren(
     ...parts.map((p) => {
       const s = document.createElement('span');
