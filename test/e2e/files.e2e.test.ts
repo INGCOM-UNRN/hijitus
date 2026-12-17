@@ -396,4 +396,51 @@ describe('migración', () => {
     expect(await p.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toBe(v2);
     await ctx.close();
   }, 60_000);
+
+  it('el cursor y el desplazamiento de cada archivo se recuerdan, también al recargar (M95)', { timeout: 120_000 }, async () => {
+    // Dos archivos propios, con Ctrl+Alt+N.
+    const [otro, este] = ['m95-otro.py', 'm95-este.py'];
+    for (const n of [otro, este]) {
+      await page.evaluate(() => (window as any).__hijitus.view.focus());
+      await page.keyboard.press('Control+Alt+N');
+      await answer(n);
+      await page.waitForFunction((x) => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === x, n);
+    }
+    await setText(Array.from({ length: 150 }, (_, i) => `x${i + 1} = ${i + 1}`).join('\n') + '\n');
+    await synced();
+    // El cursor en la línea 90, columna 3; arriba de todo, la línea 70.
+    await page.evaluate(() => {
+      const { view } = (window as any).__hijitus;
+      const l = view.state.doc.line(90);
+      view.dispatch({ selection: { anchor: l.from + 3 } });
+      view.dispatch({ effects: view.constructor.scrollIntoView(view.state.doc.line(70).from, { y: 'start' }) });
+    });
+    const where = () =>
+      page.evaluate(() => {
+        const { view } = (window as any).__hijitus;
+        const head = view.state.selection.main.head;
+        const line = view.state.doc.lineAt(head);
+        const top = view.state.doc.lineAt(view.lineBlockAtHeight(view.scrollDOM.scrollTop - view.documentPadding.top).from).number;
+        return { line: line.number, col: head - line.from, top };
+      });
+    await page.waitForTimeout(100);
+    const before = await where();
+    expect(before).toMatchObject({ line: 90, col: 3 });
+    expect(before.top).toBeGreaterThanOrEqual(69);
+    // Otro archivo y de vuelta: igual.
+    await clickTab(otro);
+    await clickTab(este);
+    await page.waitForTimeout(100);
+    expect(await where()).toEqual(before);
+    // Después de recargar: el mismo cursor y la misma línea arriba.
+    await page.waitForTimeout(2600); // guardado automático del texto
+    await page.reload();
+    await synced();
+    expect(await activeTab()).toBe(este);
+    await page.waitForTimeout(200);
+    const after = await where();
+    expect({ line: after.line, col: after.col }).toEqual({ line: 90, col: 3 });
+    expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
 });

@@ -29,7 +29,7 @@ import { editorExtensions, initEditor, refreshIndentWarn, refreshNames, reserved
 import { createBlocksWorkspace, flash, foldsAfterRender, initCanvas, refreshBreakpointMarks } from './canvas.js';
 import { initCanvasKeys } from './canvaskeys.js';
 import { initBlockCmds } from './blockcmds.js';
-import { busy, hasPendingSave, initFiles, openProject, SAMPLE, saveState, scheduleLayoutSave, storage, switchToken, syncWithLayout, workspace } from './files.js';
+import { busy, hasPendingSave, initFiles, openProject, rememberCursor, SAMPLE, saveState, scheduleLayoutSave, storage, switchToken, syncWithLayout, workspace } from './files.js';
 import { editorPanel, initTabs } from './tabs.js';
 import { external, initRun, markEditorReady, runner, runtimePromise } from './ejecucion.js';
 import { initConsigna } from './consignaui.js';
@@ -163,6 +163,9 @@ window.addEventListener('beforeunload', (e) => {
   e.preventDefault();
   e.returnValue = '';
 });
+
+// M95: al irse, el cursor de lo que se ve (si no, se guarda medio segundo después de moverlo).
+window.addEventListener('pagehide', () => rememberCursor());
 
 // ------------------------------------------------------------------ arranque
 

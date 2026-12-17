@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **archivos**: al volver a un archivo, o al recargar la página, el cursor, la selección y el desplazamiento del texto quedan donde estaban
 - **consigna**: un bloque ```` ```entrada ```` de la consigna tiene el botón «Usar como entrada precargada», que activa la entrada precargada con ese ejemplo
 - **pruebas**: Ctrl+Shift+Enter corre Probar casos, y el pie de la página dice cuántos pasaron («✔ 4/4 casos»); un clic lleva a la pestaña Pruebas
 - **pruebas**: en un caso que falla, las salidas muestran los espacios, las tabulaciones y los fines de línea (`·`, `→`, `↵`), y la marca empieza en la primera diferencia que cuenta según cómo se compara (un espacio al final de una línea no cuenta al comparar por líneas)

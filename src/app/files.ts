@@ -3,7 +3,9 @@
  * el archivo del editor, el guardado en IndexedDB (SPEC §2.6, §6.2) y los
  * diálogos de proyectos.
  */
-import { EditorState } from '@codemirror/state';
+import { EditorState, type StateEffect } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { clampCursor, loadCursores, saveCursor } from './cursores.js';
 import { accessibleDark } from './darktheme.js';
 import { requestPersistence, Storage, storageStatus } from './storage.js';
 import { eraseAll } from './datos.js';
@@ -244,9 +246,32 @@ export function editorStateOf(clave: string): EditorState | null {
   return clave === shownKey ? view.state : (fileStates.get(clave) ?? null);
 }
 
+/** M95: el desplazamiento de cada archivo en esta sesión (el cursor ya va en su `EditorState`). */
+const scrollSnapshots = new Map<string, StateEffect<unknown>>();
+let cursorTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** M95: guarda el cursor y la primera línea visible del archivo que se ve, para después de recargar. */
+export function rememberCursor() {
+  clearTimeout(cursorTimer);
+  cursorTimer = undefined;
+  if (!shownKey) return;
+  const sel = view.state.selection.main;
+  const block = view.lineBlockAtHeight(Math.max(0, view.scrollDOM.scrollTop - view.documentPadding.top));
+  const top = view.state.doc.lineAt(Math.min(block.from, view.state.doc.length)).number;
+  saveCursor(localStorage, shownKey, { anchor: sel.anchor, head: sel.head, top });
+}
+
+/** Lo mismo, medio segundo después de que el cursor o el desplazamiento dejan de cambiar. */
+export function scheduleCursorSave() {
+  clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(rememberCursor, 500);
+}
+
 /** Guarda en memoria el estado del archivo que se está mostrando. */
 function stash() {
   if (!shownKey) return;
+  scrollSnapshots.set(shownKey, view.scrollSnapshot());
+  rememberCursor();
   fileStates.set(shownKey, view.state);
   fileMeta.set(shownKey, { external, consigna, consignaUrl });
 }
@@ -262,16 +287,25 @@ async function loadActive(token: number, opts: { showConsigna?: boolean } = {}) 
   const key = workspace.activo;
   let st = fileStates.get(key);
   let meta = fileMeta.get(key);
+  // M95: un archivo que no se abrió en esta sesión vuelve al cursor y a la línea de la última vez.
+  let top: number | null = null;
   if (!st || !meta) {
     const saved = await storage?.loadProject(key).catch(() => null);
     if (token !== switchToken) return;
     // El primer archivo, sin nada guardado, muestra el ejemplo.
     const text = saved?.text ?? (key === LEGACY_KEY ? SAMPLE : '');
-    st = EditorState.create({ doc: text, extensions: editorExtensions() });
+    const doc = EditorState.create({ doc: text }).doc;
+    const c = loadCursores(localStorage).get(key);
+    const at = c ? clampCursor(c, doc.length, doc.lines) : null;
+    st = EditorState.create({ doc, extensions: editorExtensions(), ...(at ? { selection: { anchor: at.anchor, head: at.head } } : {}) });
+    top = at?.top ?? null;
     meta = { external: saved?.external ?? false, consigna: saved?.consigna ?? '', consignaUrl: saved?.consignaUrl ?? '' };
   }
   shownKey = key;
   view.setState(st);
+  const snap = scrollSnapshots.get(key);
+  if (snap && fileStates.get(key) === st) view.dispatch({ effects: snap });
+  else if (top !== null) view.dispatch({ effects: EditorView.scrollIntoView(st.doc.line(top).from, { y: 'start' }) });
   // El tema y la sangría preferida pudieron cambiar mientras el archivo no se veía.
   view.dispatch({ effects: editorTheme.reconfigure(theme === 'dark' ? accessibleDark : []) });
   refreshIndentUnit();
@@ -407,6 +441,7 @@ export async function deleteFile(clave = workspace.activo) {
   }
   fileStates.delete(clave);
   fileMeta.delete(clave);
+  scrollSnapshots.delete(clave);
   workspace = removeFile(workspace, clave);
   persistWorkspace();
   await storage?.deleteFile(clave).catch(() => {});
@@ -557,7 +592,7 @@ export async function showDataHelp() {
     [
       'Qué se guarda',
       'Tus proyectos y sus archivos, el historial de versiones de cada archivo (hasta 50), la posición de los bloques, ' +
-        'tus pruebas, el avance en las guías y tus preferencias (tema, paneles, entrada precargada, límite de tiempo, los últimos bloques que usaste). ' +
+        'dónde quedó el cursor en cada archivo, tus pruebas, el avance en las guías y tus preferencias (tema, paneles, entrada precargada, límite de tiempo, los últimos bloques que usaste). ' +
         'Si entregaste una guía, también el nombre y el legajo que escribiste.',
     ],
     [

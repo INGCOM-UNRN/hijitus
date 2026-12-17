@@ -1416,7 +1416,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - El formato está en `docs/banco-ejercicios.md` §4.3 como propuesto: falta que deckard lo adopte en los ejercicios. Es un agregado, y otro visor lo muestra como un bloque de código común.
   - Una consigna sin ese bloque no cambia. Lo prueban `markdown.test` y `share.e2e` (precargar y ejecutar).
 
-#### M95 · Recordar el cursor y el desplazamiento por archivo
+#### M95 · Recordar el cursor y el desplazamiento por archivo ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** al volver a un archivo (o recargar la página), el cursor, la selección y el desplazamiento
@@ -1424,7 +1424,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Dónde:** `main.ts` (`fileStates` ya conserva el estado en la sesión), `storage.ts` o
   `localStorage` para después de recargar.
 - **Hecho cuando:** después de recargar, el cursor está en la misma línea y columna (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - En la sesión, el cursor y la selección ya iban en el `EditorState` de cada archivo. Ahora el desplazamiento también se conserva (`view.scrollSnapshot()` al dejar el archivo).
+  - Para después de recargar, `cursores.ts` (puro, `test/cursores.test.ts`) guarda en `localStorage` (`hijitus-cursores`) la selección y la primera línea visible de los últimos 100 archivos, ajustadas si el texto cambió. Se escribe medio segundo después de mover el cursor o desplazarse, al cambiar de archivo y al irse de la página.
+  - Figura en Ayuda › Tus datos en este navegador. La e2e en `files.e2e` cambia de archivo y recarga.
 
 ### Calidad de vida: general
 

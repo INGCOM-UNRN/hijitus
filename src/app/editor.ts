@@ -32,7 +32,7 @@ import { badIdentifier, definitionOf, FREE, frameOf, nameAt, occurrences, scopeK
 import { editorTheme, theme } from './theme.js';
 import { applyFoldsToBlocks, foldFromBlocks, refreshBreakpointMarks, selectBlockAt } from './canvas.js';
 import { renameVariable } from './blockcmds.js';
-import { scheduleSave } from './files.js';
+import { scheduleCursorSave, scheduleSave } from './files.js';
 import { runner } from './ejecucion.js';
 import { refreshHistory } from './menus.js';
 
@@ -432,6 +432,8 @@ const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.transactions.length) refreshHistory();
   if (u.docChanged && !u.transactions.some((t) => t.annotation(fromBlocks))) ctl.onTextChange(u);
   if (u.selectionSet && !u.docChanged) selectBlockAt(u.state.selection.main.head);
+  // M95: el cursor y el desplazamiento, para después de recargar.
+  if (u.selectionSet || u.viewportChanged) scheduleCursorSave();
   if (u.transactions.some((tr) => !tr.annotation(foldFromBlocks) && tr.effects.some((e) => e.is(foldEffect) || e.is(unfoldEffect))))
     applyFoldsToBlocks();
   if (u.transactions.some(changesBreakpoints)) {
