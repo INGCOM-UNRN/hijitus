@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { casosDeFicha, comparar, diffSalida, esOpaca, huella, lineas, lineasEntrada, normalizar, veredicto, veredictoDe, type Modo } from '../src/app/casos.js';
+import { casosDeFicha, comparar, diffSalida, esOpaca, huella, lineas, lineasEntrada, normalizar, veredicto, veredictoDe, visibles, type Modo } from '../src/app/casos.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/conformidad-casos.json', import.meta.url), 'utf8')) as {
   huellas: { salida: string; comparar: Modo; normalizada: string; huella: string }[];
@@ -103,6 +103,7 @@ describe('comparación (deckard-python §3.2)', () => {
   it('diffSalida encuentra el primer carácter distinto y casos con huella son opacos (M37)', () => {
     expect(diffSalida('hola mundo', 'hola marte')).toEqual({
       desde: 6,
+      desdeObtenido: 6,
       esperadoComun: 'hola m',
       esperadoResto: 'undo',
       obtenidoComun: 'hola m',
@@ -110,6 +111,7 @@ describe('comparación (deckard-python §3.2)', () => {
     });
     expect(diffSalida('abc', 'abc')).toEqual({
       desde: -1,
+      desdeObtenido: -1,
       esperadoComun: 'abc',
       esperadoResto: '',
       obtenidoComun: 'abc',
@@ -117,6 +119,41 @@ describe('comparación (deckard-python §3.2)', () => {
     });
     expect(diffSalida('abc', 'abcd').desde).toBe(3);
     expect(esOpaca({ nombre: 'v', entrada: '', salida: '', huella: 'a'.repeat(64) })).toBe(true);
+  });
+
+  it('diffSalida marca la diferencia que cuenta en cada modo (M92)', () => {
+    // Exacto: un espacio de más al final de una línea es la diferencia.
+    const ex = diffSalida('par\nfin\n', 'par \nfin\n', 'exacto');
+    expect([ex.desde, ex.desdeObtenido, ex.obtenidoResto[0]]).toEqual([3, 3, ' ']);
+    // Por líneas no cuenta: la diferencia es la de la segunda línea, y en cada lado está en otro índice.
+    const li = diffSalida('par\nfin\n', 'par   \nfín\n', 'lineas');
+    expect([li.desde, li.desdeObtenido]).toEqual([5, 8]);
+    expect([li.esperadoResto[0], li.obtenidoResto[0]]).toEqual(['i', 'í']);
+    // Iguales por líneas aunque cambien los espacios del final: sin diferencia.
+    expect(diffSalida('a\nb', 'a  \nb\n\n', 'lineas').desde).toBe(-1);
+    // Una línea de menos: la marca va donde termina la más corta.
+    const menos = diffSalida('a\nb\n', 'a\n', 'lineas');
+    expect([menos.desde, menos.desdeObtenido, menos.esperadoResto]).toEqual([2, 2, 'b\n']);
+    const mas = diffSalida('a\n', 'a\nextra\n', 'lineas');
+    expect([mas.desde, mas.desdeObtenido, mas.obtenidoResto]).toEqual([2, 2, 'extra\n']);
+    // Números: 3.0 y 3 son iguales; la diferencia es la palabra siguiente.
+    const nu = diffSalida('total 3.0 7\n', 'total  3 8\n', 'numeros');
+    expect([nu.esperadoResto[0], nu.obtenidoResto[0]]).toEqual(['7', '8']);
+    expect([nu.desde, nu.desdeObtenido]).toEqual([10, 9]);
+    expect(diffSalida('3.0\n', '3\n', 'numeros').desde).toBe(-1);
+  });
+
+  it('visibles muestra los espacios, las tabulaciones y los fines de línea (M92)', () => {
+    expect(visibles('a  b\tc\n')).toEqual([
+      { texto: 'a', tipo: 'texto' },
+      { texto: '··', tipo: 'espacio' },
+      { texto: 'b', tipo: 'texto' },
+      { texto: '→', tipo: 'tab' },
+      { texto: 'c', tipo: 'texto' },
+      { texto: '↵\n', tipo: 'fin' },
+    ]);
+    expect(visibles('')).toEqual([]);
+    expect(visibles('ñandú 🐍').map((t) => t.texto).join('')).toBe('ñandú·🐍');
   });
 });
 

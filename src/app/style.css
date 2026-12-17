@@ -1844,6 +1844,15 @@ footer .warn {
   font-style: italic;
   opacity: 0.85;
 }
+/* M92: el primer carácter distinto, más marcado; y los invisibles, atenuados. */
+.caso-salida .diff-primero {
+  background: rgba(179, 38, 30, 0.45);
+  outline: 1px solid var(--error);
+  border-radius: 2px;
+}
+.caso-salida .inv {
+  color: var(--muted);
+}
 
 /* Paneles reorganizables (dock.ts): divisiones, grupos de pestañas y divisores. */
 .dock {

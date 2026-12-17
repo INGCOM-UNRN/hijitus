@@ -4,7 +4,7 @@
  * los de verificación, solo con el veredicto (deckard-python §3.4). Solo arma
  * el DOM, siempre con `textContent` (la salida es del programa del alumno).
  */
-import { diffSalida, esOpaca, TEXTO_VEREDICTO, type ResultadoCaso } from "./casos.js";
+import { diffSalida, esOpaca, TEXTO_VEREDICTO, visibles, type ResultadoCaso } from "./casos.js";
 
 export interface CasosView {
   /** Mensaje en lugar de la lista (descargando, sin casos, un error). */
@@ -25,11 +25,29 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
-/** Un bloque de texto que muestra el final de línea y la salida vacía. */
-function salida(titulo: string, texto: string, diffDesde?: number): HTMLElement {
+/**
+ * `texto` dentro de `into`. Con `invisibles` (M92), los espacios, las
+ * tabulaciones y los fines de línea se ven (`·`, `→`, `↵`), atenuados.
+ */
+function pintar(into: HTMLElement, texto: string, invisibles: boolean): void {
+  if (!invisibles) {
+    into.append(document.createTextNode(texto));
+    return;
+  }
+  for (const t of visibles(texto)) {
+    into.append(t.tipo === "texto" ? document.createTextNode(t.texto) : el("span", t.texto, `inv inv-${t.tipo}`));
+  }
+}
+
+/**
+ * Un bloque de texto que muestra el final de línea y la salida vacía. Desde
+ * `diffDesde`, marcado; el primer carácter distinto, más fuerte (M92).
+ */
+function salida(titulo: string, texto: string, diffDesde?: number, invisibles = false): HTMLElement {
   const fig = el("figure", undefined, "caso-salida");
   fig.append(el("figcaption", titulo));
   const pre = document.createElement("pre");
+  if (invisibles) pre.classList.add("con-invisibles");
   if (texto === "") {
     pre.classList.add("vacia");
     if (diffDesde !== undefined && diffDesde >= 0) {
@@ -38,17 +56,36 @@ function salida(titulo: string, texto: string, diffDesde?: number): HTMLElement 
       pre.textContent = "(nada)";
     }
   } else if (diffDesde !== undefined && diffDesde >= 0) {
-    pre.append(document.createTextNode(texto.slice(0, diffDesde)));
+    pintar(pre, texto.slice(0, diffDesde), invisibles);
     if (diffDesde < texto.length) {
-      pre.append(el("mark", texto.slice(diffDesde), "diff-desde"));
+      const m = el("mark", undefined, "diff-desde");
+      // El primer carácter (un par sustituto cuenta como uno).
+      const primero = String.fromCodePoint(texto.codePointAt(diffDesde)!);
+      const p = el("span", undefined, "diff-primero");
+      pintar(p, primero, invisibles);
+      m.append(p);
+      pintar(m, texto.slice(diffDesde + primero.length), invisibles);
+      pre.append(m);
     } else {
       pre.append(el("mark", " (fin)", "diff-desde diff-fin"));
     }
   } else {
-    pre.textContent = texto;
+    pintar(pre, texto, invisibles);
   }
   fig.append(pre);
   return fig;
+}
+
+/** Las dos salidas lado a lado; si el caso falló, con la diferencia y los invisibles a la vista (M92). */
+function comparacion(r: ResultadoCaso, esperada: [string, string], obtenida: [string, string], modo = r.modo ?? "lineas"): HTMLElement {
+  const cmp = el("div", undefined, "caso-comparacion");
+  if (r.veredicto !== "distinto") {
+    cmp.append(salida(esperada[0], esperada[1]), salida(obtenida[0], obtenida[1]));
+    return cmp;
+  }
+  const d = diffSalida(esperada[1], obtenida[1], modo);
+  cmp.append(salida(esperada[0], esperada[1], d.desde, true), salida(obtenida[0], obtenida[1], d.desdeObtenido, true));
+  return cmp;
 }
 
 function marca(r: ResultadoCaso): HTMLElement {
@@ -93,44 +130,18 @@ function lista(rs: ResultadoCaso[], palabra: string, primeroFallido?: ResultadoC
       cuerpo.append(salida("Llamada", f.texto));
       if (r.caso.entrada) cuerpo.append(salida("Entrada", r.caso.entrada));
       if (r.esperado !== undefined || r.obtenido !== undefined) {
-        const esp = r.esperado ?? "(no se compara)";
-        const obt = r.obtenido ?? "";
-        const desde =
-          r.veredicto === "distinto" && r.esperado !== undefined
-            ? diffSalida(esp, obt).desde
-            : undefined;
-        const cmp = el("div", undefined, "caso-comparacion");
-        cmp.append(
-          salida("Resultado esperado", esp, desde),
-          salida("Resultado de tu función", obt, desde),
+        // Los valores son `repr`: se comparan tal cual. Sin esperado, no hay diferencia que marcar.
+        const sin = r.esperado === undefined ? { ...r, veredicto: "ok" as const } : r;
+        cuerpo.append(
+          comparacion(sin, ["Resultado esperado", r.esperado ?? "(no se compara)"], ["Resultado de tu función", r.obtenido ?? ""], "exacto"),
         );
-        cuerpo.append(cmp);
       }
       if (r.caso.imprime) {
-        const imp = r.impresa ?? "";
-        const desde =
-          r.veredicto === "distinto"
-            ? diffSalida(r.caso.salida, imp).desde
-            : undefined;
-        const cmp = el("div", undefined, "caso-comparacion");
-        cmp.append(
-          salida("Lo que tiene que imprimir", r.caso.salida, desde),
-          salida("Lo que imprimió", imp, desde),
-        );
-        cuerpo.append(cmp);
+        cuerpo.append(comparacion(r, ["Lo que tiene que imprimir", r.caso.salida], ["Lo que imprimió", r.impresa ?? ""]));
       }
     } else {
       cuerpo.append(salida("Entrada", r.caso.entrada));
-      const desde =
-        r.veredicto === "distinto"
-          ? diffSalida(r.caso.salida, r.obtenida).desde
-          : undefined;
-      const cmp = el("div", undefined, "caso-comparacion");
-      cmp.append(
-        salida("Salida esperada", r.caso.salida, desde),
-        salida("Salida de tu programa", r.obtenida, desde),
-      );
-      cuerpo.append(cmp);
+      cuerpo.append(comparacion(r, ["Salida esperada", r.caso.salida], ["Salida de tu programa", r.obtenida]));
     }
     d.append(cuerpo);
     li.append(d);
@@ -175,6 +186,14 @@ export function renderCasos(root: HTMLElement, v: CasosView): void {
       "casos-nota",
     ),
   );
+  if (rs.some((r) => r.veredicto === "distinto" && !esOpaca(r.caso)))
+    parts.push(
+      el(
+        "p",
+        "En las salidas distintas, · es un espacio, → una tabulación y ↵ un fin de línea. Lo marcado es desde la primera diferencia.",
+        "casos-nota casos-leyenda",
+      ),
+    );
   const ejemplos = rs.filter((r) => !esOpaca(r.caso) && !r.caso.propia);
   const propias = rs.filter((r) => !esOpaca(r.caso) && r.caso.propia);
   const opacas = rs.filter((r) => esOpaca(r.caso));

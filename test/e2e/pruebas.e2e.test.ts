@@ -146,7 +146,12 @@ describe('pruebas propias en YAML', () => {
     expect(det).toContain('False');
     expect(await page.locator('#casos .caso-primero-fallido').count()).toBe(1);
     expect(await page.locator('#casos .caso-primero-fallido').innerText()).toContain('Primer fallo');
-    expect(await page.locator('#casos .caso-primero-fallido mark.diff-desde').first().innerText()).toBe('par\n');
+    // M92: desde la primera diferencia, con el primer carácter más marcado y el fin de línea visible.
+    expect(await page.locator('#casos .caso-primero-fallido mark.diff-desde').first().innerText()).toBe('par↵\n');
+    expect(await page.locator('#casos .caso-primero-fallido .diff-primero').first().innerText()).toBe('p');
+    // La opaca sigue sin mostrar la salida.
+    expect(await page.locator('.casos-lista.verificacion pre').count()).toBe(0);
+    expect(await page.locator('#casos .casos-leyenda').innerText()).toContain('· es un espacio');
   });
 
   it('se guardan con el archivo y viajan en el zip', { timeout: 300_000 }, async () => {
@@ -163,6 +168,24 @@ describe('pruebas propias en YAML', () => {
     const nombres = execFileSync('python3', ['-c', 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); print(z.namelist()); print(z.read("programa.pruebas.yaml").decode())', zip], { encoding: 'utf8' });
     expect(nombres).toContain("'programa.py', 'programa.pruebas.yaml'");
     expect(nombres).toContain('nombre: es_par con un par');
+    expect(errors).toEqual([]);
+  });
+  it('un espacio de más al final de una línea se ve marcado (M92)', { timeout: 120_000 }, async () => {
+    await setText('print("par ")\nprint("fin")\n');
+    await synced();
+    await setYaml('formato: 1\npruebas:\n  - nombre: exacta\n    salida: "par\\nfin\\n"\n    comparar: exacto\n  - nombre: por líneas\n    salida: "par\\nfin\\n"\n');
+    await page.waitForFunction(() => document.getElementById('pruebas-estado')!.textContent!.startsWith('2 pruebas'));
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 2 pruebas bien', null, { timeout: 60_000 });
+    const det = page.locator('#casos details', { hasText: 'exacta' });
+    const [esperada, obtenida] = await det.locator('.caso-salida pre').allInnerTexts().then((x) => x.slice(-2));
+    expect(esperada).toBe('par↵\nfin↵\n');
+    expect(obtenida).toBe('par·↵\nfin↵\n');
+    // La diferencia empieza en el espacio: en la esperada, el fin de línea; en la obtenida, el espacio.
+    expect(await det.locator('.caso-salida pre').last().locator('.diff-primero').innerText()).toBe('·');
+    expect(await det.locator('.caso-salida pre').nth(-2).locator('.diff-primero').innerText()).toBe('↵\n');
+    // La que compara por líneas pasa: un caso bien no marca nada.
+    expect(await page.locator('#casos details', { hasText: 'por líneas' }).locator('mark').count()).toBe(0);
     expect(errors).toEqual([]);
   });
 });

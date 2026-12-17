@@ -1372,7 +1372,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 
 ### Calidad de vida: ejercicios y pruebas
 
-#### M92 · Diferencias con caracteres invisibles
+#### M92 · Diferencias con caracteres invisibles ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cuando un caso falla, la salida esperada y la obtenida se muestran una al lado de la otra,
@@ -1383,7 +1383,11 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - un espacio de más al final de una línea se ve marcado;
   - los casos de verificación (con `huella`) siguen sin mostrar la salida;
   - lo prueban una unitaria del cálculo de diferencias y una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - En un caso distinto, las dos salidas muestran los espacios, las tabulaciones y los fines de línea (`·`, `→`, `↵`, atenuados), con una leyenda. La marca va desde la primera diferencia, y el primer carácter distinto se marca más fuerte.
+  - `diffSalida` ahora mira el modo de comparación y da una posición por lado: en `lineas` no cuentan los espacios del final (si no, marcaría uno que no es la causa) y en `numeros` busca la primera palabra distinta. `visibles` arma los tramos; los dos son puros (`test/casos.test.ts`).
+  - Los casos de verificación siguen sin mostrar la salida.
+  - e2e en `pruebas.e2e` (un espacio de más con `comparar: exacto`); se ajustaron `banco.e2e` y la de M37.
 
 #### M93 · Atajo de Probar casos y resumen en la barra
 

@@ -220,7 +220,8 @@ describe('ejercicios de un banco', () => {
     // El que falla queda abierto, con la salida vacía marcada (el mensaje de input() no cuenta).
     const impar = page.locator('#casos .caso-distinto');
     expect(await impar.locator('summary').innerText()).toContain('Caso 2: impar');
-    expect(await impar.locator('figure').allInnerTexts()).toEqual(['Entrada\n7\n', 'Salida esperada\nEs impar\n', 'Salida de tu programa\n(nada)']);
+    // Con los espacios y los fines de línea visibles (M92).
+    expect(await impar.locator('figure').allInnerTexts()).toEqual(['Entrada\n7\n', 'Salida esperada\nEs·impar↵\n', 'Salida de tu programa\n(nada)']);
     // La verificación dice que falla, sin la entrada ni la salida esperada.
     const v = page.locator('#casos .verificacion .caso');
     expect(await v.innerText()).toBe('✘negativo — salida distinta');

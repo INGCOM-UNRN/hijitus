@@ -75,6 +75,8 @@ export interface ResultadoCaso {
   obtenido?: string;
   esperado?: string;
   impresa?: string;
+  /** M92: el modo con el que se comparó, para marcar la diferencia que cuenta. */
+  modo?: Modo;
 }
 
 const TOLERANCIA = 1e-9;
@@ -314,33 +316,139 @@ export function casosDeFicha(
 }
 
 export interface DiffSalida {
-  /** Índice del primer carácter distinto, o `-1` si son idénticos. */
+  /** Índice del primer carácter distinto en la esperada, o `-1` si son iguales. */
   desde: number;
+  /**
+   * M92: el mismo lugar en la obtenida. Con `lineas` o `numeros` puede no ser
+   * `desde`: los espacios del final de una línea no cuentan.
+   */
+  desdeObtenido: number;
   esperadoComun: string;
   esperadoResto: string;
   obtenidoComun: string;
   obtenidoResto: string;
 }
 
-/** Parte dos salidas desde el primer carácter distinto (M37). */
-export function diffSalida(esperado: string, obtenido: string): DiffSalida {
-  const n = Math.min(esperado.length, obtenido.length);
+const partido = (esperado: string, obtenido: string, i: number, j: number): DiffSalida => ({
+  desde: i,
+  desdeObtenido: j,
+  esperadoComun: esperado.slice(0, i),
+  esperadoResto: esperado.slice(i),
+  obtenidoComun: obtenido.slice(0, j),
+  obtenidoResto: obtenido.slice(j),
+});
+
+/** Primer índice donde difieren `a` y `b` (el largo del más corto si uno empieza con el otro). */
+function primeraDiferencia(a: string, b: string): number {
+  const n = Math.min(a.length, b.length);
   let i = 0;
-  while (i < n && esperado[i] === obtenido[i]) i++;
-  if (i === esperado.length && i === obtenido.length) {
-    return {
-      desde: -1,
-      esperadoComun: esperado,
-      esperadoResto: "",
-      obtenidoComun: obtenido,
-      obtenidoResto: "",
-    };
+  while (i < n && a[i] === b[i]) i++;
+  return i;
+}
+
+/** Inicio de cada palabra de `l`, como las separa `str.split()`. */
+function iniciosDePalabras(l: string): number[] {
+  const out: number[] = [];
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: los mismos separadores que `partir`.
+  for (const m of l.matchAll(/[^\s\x1c-\x1f\x85]+/gu)) out.push(m.index);
+  return out;
+}
+
+/**
+ * Parte dos salidas desde la primera diferencia que cuenta en el modo (M37,
+ * M92). En `exacto`, el primer carácter distinto. En `lineas`, la primera
+ * línea distinta sin sus espacios del final, desde su primer carácter
+ * distinto. En `numeros`, la primera palabra distinta de esa línea (`3.0` y
+ * `3` son iguales). Sin diferencia que cuente, `desde` es `-1`.
+ */
+export function diffSalida(esperado: string, obtenido: string, modo: Modo = "exacto"): DiffSalida {
+  if (modo === "exacto") {
+    const i = primeraDiferencia(esperado, obtenido);
+    if (i === esperado.length && i === obtenido.length) return { ...partido(esperado, obtenido, i, i), desde: -1, desdeObtenido: -1 };
+    return partido(esperado, obtenido, i, i);
   }
-  return {
-    desde: i,
-    esperadoComun: esperado.slice(0, i),
-    esperadoResto: esperado.slice(i),
-    obtenidoComun: obtenido.slice(0, i),
-    obtenidoResto: obtenido.slice(i),
+  const a = esperado.split("\n");
+  const b = obtenido.split("\n");
+  const la = lineas(esperado);
+  const lb = lineas(obtenido);
+  // Dónde empieza la línea `k` de un texto partido en `ls` (el final si no la tiene).
+  const inicio = (ls: string[], k: number, total: number) => {
+    let at = 0;
+    for (let x = 0; x < k; x++) {
+      if (x >= ls.length) return total;
+      at += ls[x]!.length + 1;
+    }
+    return Math.min(at, total);
   };
+  for (let k = 0; k < Math.max(la.length, lb.length); k++) {
+    const x = la[k];
+    const y = lb[k];
+    const iguales = x !== undefined && y !== undefined && (modo === "lineas" ? x === y : comparar(x, y, "numeros"));
+    if (iguales) continue;
+    const ia = inicio(a, k, esperado.length);
+    const ib = inicio(b, k, obtenido.length);
+    // Una de las dos no tiene la línea: la marca va donde empezaría (o en el final).
+    if (x === undefined || y === undefined) return partido(esperado, obtenido, ia, ib);
+    let d: number;
+    let e: number;
+    if (modo === "numeros") {
+      const pa = partir(x);
+      const pb = partir(y);
+      let w = 0;
+      while (w < pa.length && w < pb.length && tokensIguales(pa[w]!, pb[w]!)) w++;
+      const sa = iniciosDePalabras(x);
+      const sb = iniciosDePalabras(y);
+      // La palabra distinta, desde su primer carácter distinto; o el final de la línea más corta.
+      const ta = sa[w] ?? x.length;
+      const tb = sb[w] ?? y.length;
+      const dentro = w < pa.length && w < pb.length ? primeraDiferencia(pa[w]!, pb[w]!) : 0;
+      d = ta + dentro;
+      e = tb + dentro;
+    } else {
+      d = primeraDiferencia(x, y);
+      e = d;
+    }
+    return partido(esperado, obtenido, ia + d, ib + e);
+  }
+  return { ...partido(esperado, obtenido, esperado.length, obtenido.length), desde: -1, desdeObtenido: -1 };
+}
+
+/** Un tramo de una salida para mostrar con los invisibles a la vista (M92). */
+export interface Tramo {
+  texto: string;
+  /** `espacio` (`·`), `tab` (`→`), `fin` (`↵`) o texto común. */
+  tipo: "texto" | "espacio" | "tab" | "fin";
+}
+
+/**
+ * La salida en tramos, con cada espacio como `·`, cada tabulación como `→` y
+ * cada fin de línea como `↵` (seguido del salto). Es lo que hace visible el
+ * clásico «pero sale igual» (M92).
+ */
+export function visibles(texto: string): Tramo[] {
+  const out: Tramo[] = [];
+  let buf = "";
+  const flush = () => {
+    if (buf) out.push({ texto: buf, tipo: "texto" });
+    buf = "";
+  };
+  for (const ch of texto) {
+    if (ch === " ") {
+      flush();
+      const last = out[out.length - 1];
+      if (last?.tipo === "espacio") last.texto += "·";
+      else out.push({ texto: "·", tipo: "espacio" });
+    } else if (ch === "\t") {
+      flush();
+      out.push({ texto: "→", tipo: "tab" });
+    } else if (ch === "\n") {
+      flush();
+      out.push({ texto: "↵\n", tipo: "fin" });
+    } else if (ch === "\r") {
+      flush();
+      out.push({ texto: "␍", tipo: "fin" });
+    } else buf += ch;
+  }
+  flush();
+  return out;
 }

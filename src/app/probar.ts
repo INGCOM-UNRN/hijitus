@@ -156,6 +156,7 @@ async function probarCasos() {
     void refreshCasos();
     return;
   }
+  for (const x of rs) x.modo ??= x.caso.comparar ?? comparar;
   casosResults.set(f.clave, rs);
   const sha = await sha256(texto);
   probadoSha.set(f.clave, sha);

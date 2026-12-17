@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **pruebas**: en un caso que falla, las salidas muestran los espacios, las tabulaciones y los fines de línea (`·`, `→`, `↵`), y la marca empieza en la primera diferencia que cuenta según cómo se compara (un espacio al final de una línea no cuenta al comparar por líneas)
 - **ui**: perfiles de disposición de ventanas en el menú «Ver» y con `Alt+1`–`Alt+5` (Inicial, Estudiar con el apunte, Practicar ejercicios, Depurar paso a paso, Solo código y terminal) para alternar rápido entre modos de trabajo
 - **apunte**: panel «Apunte» en el dock con el apunte del curso (contrato versionado `apunte-v1`), navegación por capítulos y secciones, búsqueda, glosario, modo lectura a pantalla completa, enlaces `#apunte=`, caché offline en el Service Worker, ejecución efímera/paso a paso/memoria/bloques de solo lectura/al editor en el proyecto «Apunte» y ejercicios con soluciones progresivas (`○` → `◐`) y comparación con diff
 - **bloques**: `class` tiene bloque propio, con sus métodos y atributos; `self.x` y `p.nombre` también, como valor y como destino de una asignación
