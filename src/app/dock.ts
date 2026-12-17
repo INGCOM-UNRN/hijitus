@@ -15,6 +15,10 @@
  * - Un panel se cierra con la × de su grupo o con Supr en su pestaña: queda
  *   en su lugar, oculto, y `show` (la barra de actividad, o quien lo necesite)
  *   lo vuelve a abrir ahí.
+ * - Maximizar (M109: doble clic en la pestaña, el botón ⤢ de su grupo o
+ *   Ctrl+Alt+M) muestra el grupo del panel en todo el lugar. Es un estado de
+ *   la vista: con clases (`.dock-max`, `.max-path`), sin tocar la disposición
+ *   ni lo guardado.
  * - La disposición y los paneles cerrados se guardan en `localStorage`.
  */
 import {
@@ -81,6 +85,8 @@ export class Dock {
   private readonly listeners = new Set<() => void>();
   /** Los paneles cerrados: siguen en la disposición, ocultos, hasta que se abren. */
   private readonly closed = new Set<PanelId>();
+  /** El panel cuyo grupo ocupa todo el lugar (M109), o ninguno. No se guarda. */
+  private max: PanelId | null = null;
 
   constructor(
     private readonly container: HTMLElement,
@@ -98,7 +104,7 @@ export class Dock {
       tab.className = "dock-tab";
       tab.setAttribute("role", "tab");
       tab.textContent = s.title;
-      tab.title = `${s.title} (arrastrá la pestaña para mover el panel; Alt+Mayús+flecha lo mueve con el teclado; Supr lo cierra)`;
+      tab.title = `${s.title} (arrastrá la pestaña para mover el panel; Alt+Mayús+flecha lo mueve con el teclado; doble clic lo maximiza; Supr lo cierra)`;
       const wrap = document.createElement("div");
       wrap.id = `panel-${s.id}`;
       wrap.className = "dock-panel";
@@ -168,12 +174,68 @@ export class Dock {
     this.save();
   }
 
-  /** ¿El panel está al frente (y su grupo se ve)? */
+  /** ¿El panel está al frente (y su grupo se ve, sin que lo tape uno maximizado)? */
   isShown(id: PanelId): boolean {
+    const g = groupOf(this.root, id)!;
     return (
       this.wrappers.get(id)?.hidden === false &&
-      this.groupEls.get(key(groupOf(this.root, id)!))?.hidden === false
+      this.groupEls.get(key(g))?.hidden === false &&
+      (this.max === null || groupOf(this.root, this.max) === g)
     );
+  }
+
+  /** El panel maximizado (su grupo ocupa todo el lugar), o null. */
+  maximized(): PanelId | null {
+    return this.max;
+  }
+
+  /** Muestra el grupo del panel en todo el lugar, con el panel al frente. */
+  maximize(id: PanelId) {
+    if (!this.specs.has(id)) return;
+    this.max = id;
+    this.show(id);
+    this.applyMax();
+    this.changed();
+  }
+
+  /** Vuelve a la disposición de siempre, con los tamaños de antes. */
+  restore() {
+    if (this.max === null) return;
+    this.max = null;
+    this.applyMax();
+    this.changed();
+  }
+
+  toggleMaximize(id: PanelId) {
+    if (this.max !== null && groupOf(this.root, this.max) === groupOf(this.root, id)) this.restore();
+    else this.maximize(id);
+  }
+
+  /** Marca el grupo maximizado y sus antecesores; lo demás lo oculta el CSS. */
+  private applyMax() {
+    const g = this.max === null ? null : groupOf(this.root, this.max);
+    // Un maximizado que ya no se ve (se cerró o dejó de estar disponible) se suelta.
+    if (g && !this.groupShown(g)) this.max = null;
+    for (const el of this.container.querySelectorAll('.max-path')) el.classList.remove('max-path');
+    this.container.classList.toggle('dock-max', this.max !== null);
+    if (this.max !== null) {
+      let el: HTMLElement | null = this.groupEls.get(key(g!)) ?? null;
+      while (el && el !== this.container) {
+        el.classList.add('max-path');
+        el = el.parentElement;
+      }
+    }
+    for (const [k, el] of this.groupEls) {
+      const b = el.querySelector<HTMLButtonElement>(':scope > .dock-head > .dock-max-btn');
+      if (!b) continue;
+      const on = this.max !== null && key(groupOf(this.root, this.max)!) === k;
+      b.setAttribute('aria-pressed', String(on));
+      b.textContent = on ? '⤡' : '⤢';
+      const front = this.shownPanel(groupOf(this.root, k.split('\0')[0]!)!);
+      const title = front ? this.specs.get(front)!.title : '';
+      b.setAttribute('aria-label', on ? `Restaurar ${title}` : `Maximizar ${title}`);
+      b.title = on ? 'Volver a la disposición (doble clic en la pestaña, Ctrl+Alt+M)' : `Maximizar ${title} (doble clic en la pestaña, Ctrl+Alt+M)`;
+    }
   }
 
   /** Muestra u oculta la pestaña de un panel que no siempre tiene sentido (la guía, las pruebas). */
@@ -208,8 +270,9 @@ export class Dock {
   /** Aplica una disposición completa (p. ej. un perfil de ventanas) y la guarda. */
   setLayout(node: Node) {
     this.root = node;
-    // Una disposición completa (un perfil, la de siempre) se ve entera.
+    // Una disposición completa (un perfil, la de siempre) se ve entera, sin maximizado.
     this.closed.clear();
+    this.max = null;
     this.saveClosed();
     this.save();
     this.render();
@@ -325,7 +388,15 @@ export class Dock {
         const front = this.shownPanel(groupOf(this.root, n.panels[0]!)!);
         if (front) this.close(front);
       });
-      head.append(bar, x);
+      // ⤢ maximiza el grupo (M109).
+      const m = document.createElement("button");
+      m.type = "button";
+      m.className = "dock-max-btn";
+      m.addEventListener("click", () => {
+        const front = this.shownPanel(groupOf(this.root, n.panels[0]!)!);
+        if (front) this.toggleMaximize(front);
+      });
+      head.append(bar, m, x);
       g.append(head, body);
       this.groupEls.set(key(n), g);
       return g;
@@ -369,6 +440,7 @@ export class Dock {
         this.wrappers.get(p)!.hidden = !on;
       }
     }
+    this.applyMax();
     this.changed();
   }
 
@@ -473,6 +545,7 @@ export class Dock {
       this.show(id);
     });
     tab.addEventListener("keydown", (e) => this.tabKey(id, e));
+    tab.addEventListener("dblclick", () => this.toggleMaximize(id));
     tab.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       const x0 = e.clientX;
@@ -617,6 +690,12 @@ export class Dock {
     if (e.key === "Delete") {
       e.preventDefault();
       this.close(id);
+      return;
+    }
+    // M109: Escape en una pestaña vuelve de un maximizado.
+    if (e.key === "Escape" && this.max !== null) {
+      e.preventDefault();
+      this.restore();
       return;
     }
     const g = groupOf(this.root, id)!;

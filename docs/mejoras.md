@@ -1724,7 +1724,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - lo prueba una e2e.
 - **Estado:** pendiente
 
-#### M109 · Maximizar un panel
+#### M109 · Maximizar un panel ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** doble clic en la pestaña de un panel, o el botón ⤢ de la cabecera del grupo (junto a la ×),
@@ -1743,7 +1743,14 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - el foco queda en el panel;
   - `localStorage` no cambia;
   - lo prueba `paneles.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - En `dock.ts`: `maximize(id)`, `restore()`, `toggleMaximize(id)` y `maximized()`. Es un estado de la vista, que no se guarda. `applyMax` marca con `.max-path` el grupo y las divisiones que lo contienen, y pone `.dock-max` en el contenedor; el CSS oculta lo demás y le da todo el lugar al camino marcado. Por eso la disposición, los tamaños y `localStorage` no cambian.
+  - Se maximiza con doble clic en la pestaña, con el botón ⤢ de la cabecera del grupo (`aria-pressed`, «Maximizar X» o «Restaurar X»), con Ver › Maximizar el panel o con Ctrl+Alt+M (el panel con el foco, o el código). Se vuelve con lo mismo, y con Escape en una pestaña.
+  - `isShown` cuenta como tapado a un panel fuera del grupo maximizado. En la barra de actividad, elegir uno de esos pasa el maximizado a él.
+  - `show` (por ejemplo, Ejecutar con la terminal) no saca del maximizado. Un maximizado que deja de verse se suelta, y `setLayout` también lo suelta.
+  - Desvío: el «Modo lectura» del apunte no pasó a ser maximizar. Cubre toda la ventana, incluidas las barras, como se decidió en M102 (Q2), y maximizar actúa solo dentro del lugar de los paneles. Quedan como dos cosas distintas.
+  - Escape vuelve solo desde las pestañas: en el editor, en los bloques o en la terminal, Escape ya tiene otros usos.
+  - Lo prueba `paneles.e2e` (M109).
 
 #### M110 · Pestañas que no entran en su grupo
 

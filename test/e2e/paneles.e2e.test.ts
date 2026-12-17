@@ -232,6 +232,54 @@ describe('paneles reorganizables', () => {
     expect(await page.locator('#tab-esquema').isVisible()).toBe(true);
   });
 
+  it('maximizar un panel: doble clic, ⤢, Escape y Ctrl+Alt+M, sin tocar la disposición guardada (M109)', async () => {
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    const guardado = await page.evaluate(() => localStorage.getItem('hijitus-paneles'));
+    const cajas = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.dock-group')].map((g) => { const r = g.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }));
+    const antes = await cajas();
+    const dock = await box('#dock');
+    // Doble clic en la pestaña: su grupo ocupa todo el lugar.
+    await page.dblclick('#tab-editor');
+    expect(await groups()).toEqual([['Código']]);
+    const ed = await box('#panel-editor');
+    expect(ed.width).toBeGreaterThan(dock.width - 4);
+    expect(ed.height).toBeGreaterThan(dock.height - 40);
+    const btn = page.locator('.dock-group', { has: page.locator('#tab-editor') }).locator('.dock-max-btn');
+    expect(await btn.getAttribute('aria-pressed')).toBe('true');
+    expect(await btn.getAttribute('aria-label')).toBe('Restaurar Código');
+    // La barra de actividad: la terminal está tapada; elegirla la maximiza a ella.
+    expect(await page.getAttribute('#ab-terminal', 'aria-pressed')).toBe('true');
+    await page.click('#ab-terminal');
+    expect(await groups()).toEqual([['Terminal']]);
+    // El ⤢ (ahora ⤡) vuelve, con los tamaños exactos de antes.
+    await page.locator('.dock-group', { has: page.locator('#tab-terminal') }).locator('.dock-max-btn').click();
+    expect(await groups()).toEqual([['Código'], ['Bloques'], ['Terminal'], ['Apunte', 'Consigna', 'Pruebas', 'Variables', 'Lienzo', 'Esquema', 'Historial']]);
+    expect(await cajas()).toEqual(antes);
+    // Escape en la pestaña también vuelve.
+    await page.locator('.dock-group', { has: page.locator('#tab-vars') }).locator('.dock-max-btn').click();
+    expect((await groups())[0]).toContain('Variables');
+    await page.focus('#tab-vars');
+    await page.keyboard.press('Escape');
+    expect((await groups()).length).toBe(4);
+    // Ctrl+Alt+M desde el editor maximiza el código; otra vez, vuelve.
+    await page.click('.cm-content');
+    await page.keyboard.press('Control+Alt+m');
+    expect(await groups()).toEqual([['Código']]);
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(true);
+    // Ejecutar no saca del maximizado (la terminal queda tapada).
+    await page.evaluate(() => (window as any).__hijitus.view.dispatch({ changes: { from: 0, to: (window as any).__hijitus.view.state.doc.length, insert: 'print(1)\n' } }));
+    await synced();
+    await page.waitForFunction(() => !(document.getElementById('btn-run') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    expect(await groups()).toEqual([['Código']]);
+    await page.keyboard.press('Control+Alt+m');
+    expect((await groups()).length).toBe(4);
+    // Nada de esto se guardó.
+    expect(await page.evaluate(() => localStorage.getItem('hijitus-paneles'))).toBe(guardado);
+  });
+
   it('la barra de actividad se maneja con el teclado: un solo Tab, y flechas', async () => {
     await page.focus('#explorer-toggle');
     expect(await page.locator('#activity-bar .ab-btn[tabindex="0"]').count()).toBe(1);

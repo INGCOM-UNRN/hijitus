@@ -88,6 +88,17 @@ function showPalette() {
 }
 
 /** Arma los menús y conecta la barra de herramientas y los atajos globales. */
+/** M109: maximiza el panel donde está el foco (o el del código), o vuelve si ya hay uno maximizado. */
+function toggleMaximizeHere() {
+  if (dock.maximized() !== null) {
+    dock.restore();
+    return;
+  }
+  const here = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.dock-panel')?.dataset.panel;
+  const tab = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.dock-tab')?.id.replace(/^tab-/, '');
+  dock.maximize(here ?? tab ?? 'editor');
+}
+
 /** Ayuda › Acerca de hijitus (también desde la versión de la barra de estado, M107). */
 export function showAbout() {
   showHelp(
@@ -213,6 +224,7 @@ export function initMenus() {
         { label: 'Variables', action: () => dock.show('vars') },
         { label: 'Lienzo', action: () => dock.show('lienzo') },
         { label: 'Restablecer los paneles', action: () => dock.reset() },
+        { label: 'Maximizar el panel', shortcut: 'Ctrl+Alt+M', ayuda: 'Maximizar el panel donde está el foco, o volver', action: toggleMaximizeHere, checked: () => dock.maximized() !== null },
         'sep',
         { label: 'Ir a la terminal', shortcut: 'Ctrl+`', action: () => r.focusRepl() },
         { label: 'Alternar texto y bloques', shortcut: 'Ctrl+Alt+B', ayuda: 'Pasar del texto al bloque de la línea, y del bloque a su línea', action: () => toggleTextBlocks() },
@@ -271,6 +283,9 @@ export function initMenus() {
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       openInput.click();
+    } else if (e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyM') {
+      e.preventDefault();
+      toggleMaximizeHere();
     } else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyG') {
       // M107: Ir a la línea (el navegador lo usa para «buscar siguiente», que hijitus no necesita).
       e.preventDefault();

@@ -64,7 +64,9 @@ function panelButton(id: PanelId, title: string): HTMLButtonElement {
   sr.textContent = title;
   b.append(sr);
   b.addEventListener('click', () => {
-    if (!dock.isOpen(id) || !dock.isShown(id)) dock.show(id);
+    // Con un panel maximizado (M109), elegir otro lo maximiza a él.
+    if (dock.maximized() !== null && !dock.isShown(id)) dock.maximize(id);
+    else if (!dock.isOpen(id) || !dock.isShown(id)) dock.show(id);
     else dock.close(id);
   });
   return b;

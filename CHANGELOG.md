@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **paneles**: maximizar un panel con doble clic en su pestaña, con el botón ⤢ o con Ctrl+Alt+M, y volver igual (o con Escape) a la disposición de antes
 - **interfaz**: la barra de estado tiene lugares fijos: el estado de los bloques (con los borradores y el error de sintaxis, que llevan a su línea), la línea y la columna del cursor, la sangría, el modo y la versión; y Editar › Ir a la línea… (Ctrl+G)
 - **interfaz**: barra de actividad a la izquierda, como la de VS Code: el explorador de archivos y los proyectos son un botón cada uno, cada panel tiene el suyo para abrirlo, cerrarlo o traerlo al frente, y abajo está la configuración
 - **paneles**: los paneles se pueden cerrar con la × de su grupo o con Supr en su pestaña, y se vuelven a abrir donde estaban

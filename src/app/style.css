@@ -2265,6 +2265,35 @@ footer .warn {
   font: 15px/1 system-ui, sans-serif;
   cursor: pointer;
 }
+.dock-max-btn {
+  flex: none;
+  margin-left: auto;
+  padding: 0 0.45rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 14px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.dock-max-btn + .dock-close {
+  margin-left: 0;
+}
+.dock-max-btn:hover,
+.dock-max-btn[aria-pressed='true'] {
+  background: var(--button-hover);
+  color: var(--fg);
+}
+.dock-max-btn:focus-visible {
+  outline: 2px solid var(--step);
+  outline-offset: -2px;
+}
+/* M109: con un panel maximizado, solo su grupo (y las divisiones que lo contienen) ocupa el lugar. */
+.dock.dock-max .dock-split > :not(.max-path) {
+  display: none !important;
+}
+.dock.dock-max .max-path {
+  flex: 1 1 auto !important;
+}
 .dock-close:hover {
   background: var(--button-hover);
   color: var(--fg);
