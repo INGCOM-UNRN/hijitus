@@ -8,6 +8,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **archivos**: el archivo descargado lleva arriba un comentario con la fecha y la hora de la descarga
 - **interfaz**: Ctrl+= y Ctrl+- agrandan y achican juntos el código, los bloques, la terminal y las variables (también en Preferencias), y Ver › Modo proyector deja solo código, bloques y terminal, con alto contraste
 - **interfaz**: un clic en la barra de estado (o en «Avisos») muestra los últimos 20 avisos con su hora; los errores quedan aunque otro aviso los tape
 - **menús**: paleta de comandos (Ctrl+Shift+P o F1): buscar y ejecutar cualquier acción de los menús con el teclado

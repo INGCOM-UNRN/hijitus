@@ -170,7 +170,8 @@ describe('proyectos con varios archivos', () => {
       'Mi_Entrega.py': 'print("uno")\n',
       'eco-2.py': 'print("dos")\n',
     });
-    expect(readFileSync(await one.path(), 'utf8')).toBe('a = 1\n');
+    // El archivo suelto lleva la fecha de la descarga arriba; los del .zip, no.
+    expect(readFileSync(await one.path(), 'utf8')).toMatch(/^# Descargado de hijitus: .+\na = 1\n$/);
   });
 
   it('eliminar un archivo pide confirmación', async () => {

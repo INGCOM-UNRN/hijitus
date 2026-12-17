@@ -6,6 +6,7 @@
 import { EditorState, type StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { clampCursor, loadCursores, saveCursor } from './cursores.js';
+import { conMarcaDeTiempo } from './descarga.js';
 import { accessibleDark } from './darktheme.js';
 import { requestPersistence, Storage, storageStatus } from './storage.js';
 import { eraseAll } from './datos.js';
@@ -645,7 +646,9 @@ export async function eraseEverything() {
 /** Conecta abrir y descargar archivos, y los botones de proyectos. */
 export function initFiles() {
   document.getElementById('download')!.addEventListener('click', () => {
-    downloadBlob(new Blob([view.state.doc.toString()], { type: 'text/x-python' }), activeFile(workspace).nombre);
+    // Con la fecha y la hora arriba, en un comentario (el texto del editor no cambia).
+    const text = conMarcaDeTiempo(view.state.doc.toString(), new Date());
+    downloadBlob(new Blob([text], { type: 'text/x-python' }), activeFile(workspace).nombre);
   });
 
   document.getElementById('open')!.addEventListener('change', async (e) => {

@@ -728,7 +728,9 @@ describe('IDE en el navegador', () => {
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
     expect(download.suggestedFilename()).toBe('otro.py');
     const path = await download.path();
-    expect(readFileSync(path, 'utf8')).toBe('for i in range(3):\n    print(i)\n');
+    // Con la fecha y la hora de la descarga arriba; el texto del editor no cambia.
+    expect(readFileSync(path, 'utf8')).toMatch(/^# Descargado de hijitus: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(UTC[+-]\d\d:\d\d\)\nfor i in range\(3\):\n {4}print\(i\)\n$/);
+    expect(await text()).toBe('for i in range(3):\n    print(i)\n');
   });
 
   it('error de sintaxis persistente: bloques atenuados y de solo lectura', async () => {
