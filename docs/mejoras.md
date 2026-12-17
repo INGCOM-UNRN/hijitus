@@ -3,7 +3,8 @@
 Las mejoras propuestas en diciembre de 2026, sobre la versión 0.2.0, en el formato en que se
 implementan: una ficha por mejora, con un criterio de terminado que se puede verificar. Este archivo es
 la fuente de verdad del estado de cada una. M01–M50 salen del diagnóstico del anexo A; M51–M100 son
-mejoras de calidad de vida: fricciones del uso diario, casi todas chicas y sin dependencias.
+mejoras de calidad de vida: fricciones del uso diario, casi todas chicas y sin dependencias. M107–M122
+son una segunda tanda de calidad de vida, de la interfaz en general.
 
 ## Cómo se trabaja con este plan
 
@@ -37,7 +38,7 @@ falta).
 | 3. Producto        | Lo que más pide el aula                                                                         | M22, M43, M29, M30, M33, M32, M37, M35, M06, M04, M05, M24, M25, M26, M34, M44, M31                                                                                                                                                                                          |
 | 4. Docente y banco | Herramientas para autores y correctores                                                         | M38, M39, M40, M41, M42                                                                                                                                                                                                                                                      |
 | 5. Largo plazo     | Alto costo o valor más acotado                                                                  | M07, M08, M23, M27, M28, M36                                                                                                                                                                                                                                                 |
-| 6. Calidad de vida | Fricciones del uso diario. Casi todas sin dependencias: se pueden intercalar con las otras olas | Alta: M55, M75, M77, M81, M92, M64, M98. Media: M51, M52, M54, M57, M58, M59, M61, M65, M66, M68, M70, M71, M72, M73, M74, M76, M78, M79, M82, M83, M84, M87, M91, M93, M95, M96, M97. Baja: M53, M56, M60, M62, M63, M67, M69, M80, M85, M86, M88, M89, M90, M94, M99, M100 |
+| 6. Calidad de vida | Fricciones del uso diario. Casi todas sin dependencias: se pueden intercalar con las otras olas | Alta: M55, M75, M77, M81, M92, M64, M98, M107, M109, M111. Media: M51, M52, M54, M57, M58, M59, M61, M65, M66, M68, M70, M71, M72, M73, M74, M76, M78, M79, M82, M83, M84, M87, M91, M93, M95, M96, M97, M108, M110, M112, M113, M114, M115, M116, M119, M122. Baja: M53, M56, M60, M62, M63, M67, M69, M80, M85, M86, M88, M89, M90, M94, M99, M100, M117, M118, M120, M121 |
 | 7. Apunte integrado | Leer y estudiar el apunte del curso dentro de hijitus sin frontera de confianza, con perfiles de ventanas | M101, M102, M103, M104, M105, M106 |
 
 ## 2. Fichas
@@ -1657,6 +1658,303 @@ a SVG en el exportador (Q3) y soluciones con desbloqueo progresivo tras un inten
     perfil activo (o ninguno si el usuario personalizó los paneles);
   - cambiar de perfil desde el menú o con `Alt+1`–`Alt+5` persiste tras recargar (unitarias + e2e).
 - **Estado:** hecha (`1611a4b`).
+
+### Calidad de vida: interfaz general (segunda tanda)
+
+Origen: revisión de la interfaz después de la barra de actividad, los paneles que se cierran y el
+diálogo de configuración (diciembre de 2026), con capturas a 1300, 820 y 390 px. Son fricciones de
+toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cita.
+
+#### M107 · Barra de estado con lugares fijos
+
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** hoy la barra de estado es un solo texto que cambia a cada tecla. Por ejemplo, «Sincronizado ·
+  11 sentencias · 96.6 ms (redibujo: 11 nuevos, 0 actualizados, 0 reutilizados)», que a un alumno no le
+  dice nada y a 390 px ocupa dos renglones. Pasa a tener lugares fijos:
+  - **a la izquierda,** el aviso (el último de M100), corto;
+  - **a la derecha,** cada uno con su clic:
+    - «Lín 12, Col 5», que abre Ir a la línea;
+    - la sangría («4 espacios»), que abre Configuración en Editor;
+    - el estado de la sincronización con un ícono y un texto corto: ✓ sincronizado, ⟳ sincronizando,
+      ⚠ con borradores u opacos (que lleva a la primera), ✖ error de sintaxis (que lleva a la línea);
+    - el modo (A, B, C o J), con un `title` que explica qué significa;
+    - la versión, que abre Acerca de.
+  - **Los tiempos y el detalle del redibujo** quedan para `?perf=1` o para la herramienta de
+    rendimiento (`docs/rendimiento.md`), no para la barra.
+- **Dónde:** `index.html` (`footer`), `ctx.ts` (`status`), `main.ts` (los `SyncHooks` y `report`),
+  `statusui.ts`, `style.css`.
+- **Hecho cuando:**
+  - a 320 px la barra entra en un renglón (los lugares menos importantes se ocultan antes, con
+    `container`);
+  - cada lugar es un botón con nombre accesible, y la posición del cursor se actualiza sin anunciarse
+    (fuera de la región `status`);
+  - el benchmark de §6.1 no empeora;
+  - lo prueban `pantallas.e2e` y `a11y.e2e`.
+- **Estado:** pendiente
+
+#### M108 · El título de la pestaña del navegador dice qué pasa
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** hoy el título es siempre «hijitus — Python ↔ bloques». Pasa a ser «programa.py — Mi proyecto
+  · hijitus», con un prefijo según el estado:
+  - ▶ ejecutando;
+  - ⏸ en pausa;
+  - ⌨ esperando entrada;
+  - ● sin guardar.
+
+  Con la pestaña en segundo plano, un programa que espera un `input()` lo muestra también en el ícono
+  de la pestaña (un punto), porque el alumno suele irse a leer la consigna a otra ventana y no se
+  entera.
+- **Dónde:** un módulo chico (`titulo.ts`) que escucha al `Runner` y al guardado; el ícono se dibuja
+  en un `canvas` y se pone como `data:` en el `link rel=icon`.
+- **Hecho cuando:**
+  - el título cambia con el archivo, el proyecto y cada estado, y vuelve solo;
+  - el ícono vuelve al original al terminar o al volver a la pestaña;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M109 · Maximizar un panel
+
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** doble clic en la pestaña de un panel, o el botón ⤢ de la cabecera del grupo (junto a la ×),
+  lo muestra en todo el lugar de los paneles. Lo mismo vuelve atrás, y Escape también. Sirve para leer
+  la consigna, mirar el lienzo grande o depurar con los bloques solos, sin arrastrar divisores ni
+  cambiar de perfil.
+  - **La disposición guardada no cambia:** maximizar es un estado de la vista, que se pierde al
+    recargar.
+  - **Ejecutar con la terminal tapada** no saca al panel de su maximizado. La terminal avisa con su
+    insignia (M115).
+  - **Generaliza el «Modo lectura» del apunte,** que pasa a ser maximizar el panel Apunte.
+- **Dónde:** `dock.ts` (un `maximized: PanelId | null` que `update` respeta), `style.css`,
+  `apunte_ui.ts`. El atajo hay que elegirlo entre los libres; Ctrl+Alt+M lo está.
+- **Hecho cuando:**
+  - maximizar y volver deja los tamaños exactos de antes;
+  - el foco queda en el panel;
+  - `localStorage` no cambia;
+  - lo prueba `paneles.e2e`.
+- **Estado:** pendiente
+
+#### M110 · Pestañas que no entran en su grupo
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** con siete paneles en un grupo, a 820 px las últimas pestañas quedan cortadas («Esquema H…»)
+  y solo se llega a ellas desplazando la barra. Pasa esto:
+  - si no entran, la cabecera muestra «⌄», con la lista de las ocultas;
+  - al activar una pestaña, la barra se desplaza hasta mostrarla.
+- **Dónde:** `dock.ts` (un `ResizeObserver` por cabecera), `style.css`.
+- **Hecho cuando:**
+  - a 820 px se llega a todos los paneles con el mouse y con el teclado;
+  - el menú sigue el patrón `menu` de ARIA;
+  - lo prueban `paneles.e2e` y `a11y.e2e`.
+- **Estado:** pendiente
+
+#### M111 · Pantallas angostas: un panel por vez
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** M109
+- **Qué:** a 390 px hoy entran cuatro paneles de 150 px, donde ninguno se puede usar. Por debajo de
+  unos 40rem:
+  - el dock muestra un solo panel, maximizado con el mecanismo de M109;
+  - la barra de actividad pasa abajo, como la barra de navegación de una aplicación del teléfono, y
+    elige cuál;
+  - Ejecutar muestra la terminal, y al terminar sigue ahí;
+  - la barra de herramientas deja solo Ejecutar, Depurar y los pasos, y el resto queda en los menús.
+
+  La disposición de pantalla ancha no se toca: al volver a ensanchar, todo está donde estaba.
+- **Dónde:** `dock.ts`, `actividad.ts`, `style.css` (`@media` o `container`), `vista.ts`.
+- **Hecho cuando:**
+  - de 320 a 600 px se puede escribir, ejecutar, responder un `input()` y depurar con las dos vistas;
+  - rotar el teléfono no pierde nada;
+  - lo prueban `pantallas.e2e` y `tactil.e2e`.
+- **Estado:** pendiente
+
+#### M112 · Barra de la terminal en una fila
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** los cinco botones de la terminal ocupan dos filas a 650 px y cuatro a 390, y le quitan lugar
+  a la salida.
+  - Quedan a la vista Entrada precargada y Limpiar.
+  - Repetir con la misma entrada, Copiar salida y Descargar .txt pasan a un menú «⋯».
+  - Repetir sigue con Ctrl+Shift+F5 y en el menú Ejecutar.
+
+  Los botones conservan la apariencia que se unificó en esta misma serie.
+- **Dónde:** `index.html` (`#console`), `ejecucion.ts`, `style.css`.
+- **Hecho cuando:**
+  - la barra entra en una fila desde 320 px;
+  - cada acción sigue alcanzable con el teclado;
+  - lo prueban `debugui.e2e` (M76, M74) y `a11y.e2e`.
+- **Estado:** pendiente
+
+#### M113 · Atajos para el explorador y los paneles
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** la barra de actividad no tiene atajos. Se proponen los de VS Code, que muchos docentes ya
+  usan:
+  - Ctrl+B muestra u oculta el explorador;
+  - Ctrl+J muestra u oculta la terminal, con la lógica del botón de la barra (abrir, traer al frente
+    o cerrar);
+  - Ctrl+Shift+E pasa el foco a los archivos del explorador.
+
+  Firefox usa Ctrl+B (marcadores) y Chrome Ctrl+J (descargas). Hay que verificar en los tres
+  navegadores que `preventDefault` los toma; si alguno no se puede, se elige otro y se anota acá.
+- **Dónde:** `menus.ts` (Ver › Explorador, Ver › Terminal), `actividad.ts`, `shortcuts.ts`.
+- **Hecho cuando:**
+  - los atajos figuran en el menú Ver, en Ayuda › Atajos de teclado (M97) y en el `title` de cada
+    botón de la barra;
+  - lo prueban `paneles.e2e` en Chrome y Firefox.
+- **Estado:** pendiente
+
+#### M114 · F6 recorre las regiones de la página
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** hoy, para ir con el teclado del editor a la barra de actividad o a otro panel hay que
+  atravesar todo con Tab.
+  - F6 pasa el foco a la región siguiente: menús, barra de herramientas, barra de actividad,
+    explorador, cada grupo de paneles (a su pestaña activa) y barra de estado.
+  - Shift+F6 va a la anterior.
+  - Cada región recuerda dónde estaba el foco.
+
+  Es el patrón de VS Code y de los navegadores.
+- **Dónde:** un módulo `regiones.ts`, `index.html` (`role="region"` y nombres donde falten).
+- **Hecho cuando:**
+  - F6 recorre las regiones visibles y saltea las ocultas;
+  - no choca con F6 dentro de Blockly ni de CodeMirror;
+  - lo prueba `a11y.e2e`.
+- **Estado:** pendiente
+
+#### M115 · Insignias en la barra de actividad
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** un panel cerrado o tapado no avisa lo que pasa adentro. La barra de actividad muestra, sobre
+  el ícono:
+  - **Terminal:** un punto si llegó salida nueva desde la última vez que se vio, y ⌨ si espera
+    entrada (la marca de M77 en la pestaña no se ve si el panel está cerrado);
+  - **Pruebas:** «3/5», o ✖ si hubo un error, con el resultado de la última corrida (M93);
+  - **Consigna:** un punto si cambió al actualizarla.
+
+  Cada insignia va también en el nombre accesible del botón («Terminal, espera entrada»).
+- **Dónde:** `actividad.ts` (`setInsignia(id, texto, etiqueta)`), `ejecucion.ts`, `probar.ts`,
+  `consignaui.ts`.
+- **Hecho cuando:**
+  - la insignia aparece y se va con el estado;
+  - se lee con lector de pantalla;
+  - lo prueba `paneles.e2e`.
+- **Estado:** pendiente
+
+#### M116 · Explorador más útil
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:**
+  - el borde del explorador se arrastra (con el teclado también, como un divisor del dock), y el ancho
+    se guarda;
+  - cada archivo tiene un menú contextual (clic derecho, Shift+F10 o la tecla de menú) con Renombrar,
+    Duplicar, Descargar y Eliminar;
+  - el explorador muestra las marcas de ejercicio de la guía (○ ◐ ✔ ✉) y el archivo que está
+    corriendo, como ya hacen las pestañas.
+- **Dónde:** `tabs.ts` (`renderExplorer`), `files.ts`, `style.css`.
+- **Hecho cuando:**
+  - las acciones del menú son las mismas que las de Archivo (mismo código);
+  - el ancho sobrevive a recargar;
+  - lo prueban `files.e2e` y `a11y.e2e`.
+- **Estado:** pendiente
+
+#### M117 · Abrir rápido un archivo (Ctrl+P)
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M96
+- **Qué:** la paleta de comandos (M96) en modo archivos: una lista filtrable con los archivos del
+  proyecto y, debajo, los proyectos recientes. Enter abre el archivo, o el proyecto con su último
+  archivo. Escribir `>` pasa a los comandos, como en VS Code. Ctrl+P reemplaza a imprimir, que en
+  hijitus no tiene uso.
+- **Dónde:** `commands.ts` (una segunda fuente de ítems), `menus.ts`, `files.ts`.
+- **Hecho cuando:**
+  - filtra con la misma normalización que los comandos (sin tildes ni mayúsculas);
+  - no deja cambiar de archivo durante una ejecución (`canSwitch`);
+  - lo prueba `ide.e2e`.
+- **Estado:** pendiente
+
+#### M118 · Novedades de la versión
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** cuando la versión cambia desde la última visita (`hijitus-version` en `localStorage`),
+  aparece una vez un aviso discreto: «hijitus se actualizó a 0.3.0 · Qué cambió». El enlace abre un
+  diálogo con las secciones del CHANGELOG desde la versión anterior, embebidas al construir. No aparece
+  la primera vez que se entra, ni con un cambio que es solo de build (`+ee795c1`).
+- **Dónde:** `vite.config.ts` (inyectar las secciones del CHANGELOG), `dialogs.ts`, `main.ts`.
+- **Hecho cuando:**
+  - aparece una sola vez por versión y se cierra con Escape;
+  - el texto es el del CHANGELOG, con las mismas reglas de Markdown que la consigna (`markdown.ts`,
+    sin `innerHTML`);
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M119 · Errores inesperados de la interfaz
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** hoy un error de la interfaz (no del programa del alumno) solo queda en la consola del
+  navegador, y la página puede quedar a medias sin que nadie lo sepa. Pasa esto:
+  - `error` y `unhandledrejection` del hilo principal van a la barra de estado como error, y quedan en
+    Avisos (M100);
+  - el aviso tiene «Copiar detalles»: versión, navegador, modo y pila, sin el código del alumno, para
+    pegarlo en un reporte;
+  - el mismo error repetido no inunda la barra (lo agrupa `statusLog`).
+- **Dónde:** `main.ts` (los oyentes, lo primero que se registra), `statusui.ts`.
+- **Hecho cuando:**
+  - un error forzado desde el gancho de pruebas aparece en la barra y en Avisos, y los detalles no
+    incluyen el texto del editor;
+  - lo prueba una e2e.
+- **Estado:** pendiente
+
+#### M120 · Todos los botones dicen su atajo
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M97
+- **Qué:** los `title` de la barra de herramientas están escritos a mano, así que un atajo que cambie
+  en el menú no se actualiza en el botón. Pasa esto:
+  - el atajo del `title` sale del mismo modelo de menús que la lista de atajos (M97);
+  - cada botón con atajo lleva `aria-keyshortcuts`;
+  - el formato es uno solo: «Ejecutar (F5)».
+  
+  De paso, Depurar, la acción más usada después de Ejecutar, no tiene atajo. Se propone uno: Ctrl+F5
+  está libre en hijitus, pero el navegador lo usa para recargar sin caché, así que hay que verificar
+  que `preventDefault` lo toma. Si no, se elige otro.
+- **Dónde:** `menus.ts` (`viaButton` ya une botón e ítem), `shortcuts.ts`, `index.html`.
+- **Hecho cuando:**
+  - una prueba recorre los botones con ítem de menú y verifica que el `title` y `aria-keyshortcuts`
+    coinciden con el atajo del menú;
+  - lo prueba `ide.e2e`.
+- **Estado:** pendiente
+
+#### M121 · Deshacer los cambios de la disposición
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** cerrar un panel, cambiar de perfil (M106), Restablecer los paneles o mover un panel a otro
+  grupo deja un aviso «Deshacer» por unos segundos, que devuelve la disposición anterior exacta. Hoy
+  un perfil elegido sin querer pierde la disposición propia sin vuelta atrás.
+- **Dónde:** `dock.ts` (`setLayout` guarda la anterior), `statusui.ts` o un aviso flotante.
+- **Hecho cuando:**
+  - Deshacer devuelve la disposición y los paneles cerrados;
+  - el aviso no roba el foco y se alcanza con el teclado;
+  - lo prueba `paneles.e2e`.
+- **Estado:** pendiente
+
+#### M122 · Paneles vacíos que dicen qué hacer
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
+- **Qué:** varios paneles se ven vacíos sin explicar por qué, y cada uno pasa a mostrar un texto corto
+  con una acción:
+  - **Variables antes de depurar** (hoy solo se ve el campo de vigilar): «Las variables aparecen al
+    depurar», con el botón Depurar;
+  - **Lienzo** sin un programa que dibuje: «Este panel muestra lo que dibuja `import lienzo` o
+    `import turtle`», con «Insertar un ejemplo»;
+  - **Consigna** sin consigna: «Abrir una guía» y «Abrir una consigna»;
+  - **Pruebas** sin ejercicio: qué son y «Escribir pruebas propias»;
+  - **Esquema** de un archivo vacío.
+- **Dónde:** cada panel (`debugui.ts`, `lienzo`, `consignaui.ts`, `casosui.ts`, `outline.ts`), con un
+  componente común en `style.css`.
+- **Hecho cuando:**
+  - cada estado vacío tiene texto y acción;
+  - desaparece en cuanto hay contenido;
+  - pasa axe en los dos temas;
+  - lo prueban `a11y.e2e` y una e2e por panel.
+- **Estado:** pendiente
 
 ## Anexo A. Diagnóstico (diciembre de 2026)
 
