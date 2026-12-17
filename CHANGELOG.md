@@ -68,6 +68,7 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Corregido
 
+- **terminal**: todos los botones del panel (Ir al final, Repetir, Copiar salida, Descargar, Guardar…) tienen la misma apariencia; antes algunos se veían como botones del sistema
 - **bloques**: editar un bloque de una función con docstring ya no borra la línea en blanco que lo separaba del cuerpo
 - **ejecución**: el tiempo de ejecución a veces contaba la espera de un `input()` que venía después de un `time.sleep`
 - **depurador**: en un programa largo, el bloque de la sentencia pausada queda a la vista (antes el lienzo se centraba en la pila entera y podía dejarlo afuera)

@@ -268,9 +268,6 @@ main {
 #console-out .console-chunk.closed {
   content-visibility: auto;
 }
-#console-end {
-  font-weight: 600;
-}
 #console-out .err {
   color: #ff8a80;
 }
@@ -291,6 +288,10 @@ main {
 #console .panel-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  /* Si no entran en una fila, la segunda también va a la derecha. */
+  justify-content: flex-end;
+  gap: 0.3rem;
   padding: 0.15rem 0.6rem;
   border-bottom: 1px solid #333a44;
   font: 12px system-ui, sans-serif;
@@ -299,30 +300,42 @@ main {
 #console .panel-bar .spacer {
   flex: 1;
 }
-#preload-toggle,
-#console-clear {
-  font: inherit;
+/* Todos los botones de la terminal se ven iguales: la barra y las entradas guardadas. */
+#console .panel-bar button,
+#preload-row button,
+#preload-row select {
+  font: 12px system-ui, sans-serif;
+  line-height: 1.4;
   padding: 0.05rem 0.5rem;
   border: 1px solid #444c58;
   border-radius: 3px;
   background: none;
   color: #e6e6e6;
   cursor: pointer;
+  white-space: nowrap;
 }
-#preload-toggle {
-  margin-right: 0.4rem;
+#preload-row select {
+  background: #1e2228;
 }
-#preload-toggle:hover:not([aria-disabled='true']),
-#console-clear:hover {
+#console .panel-bar button:hover:not(:disabled):not([aria-disabled='true']),
+#preload-row button:hover:not(:disabled) {
   background: #2c323b;
 }
-#preload-toggle[aria-pressed='true'] {
+#console .panel-bar button[aria-pressed='true'] {
   background: #2c3e55;
   border-color: #5b8bd0;
 }
-#preload-toggle[aria-disabled='true'] {
+#console .panel-bar button:disabled,
+#console .panel-bar button[aria-disabled='true'],
+#preload-row button:disabled {
   cursor: default;
-  opacity: 0.75;
+  opacity: 0.55;
+}
+#console .panel-bar button:focus-visible,
+#preload-row button:focus-visible,
+#preload-row select:focus-visible {
+  outline: 2px solid #8ab4f8;
+  outline-offset: 1px;
 }
 #console-out .prompt {
   color: #9aa4b2;

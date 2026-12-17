@@ -41,6 +41,29 @@ afterAll(async () => {
 });
 
 describe('ejecución desde la interfaz', () => {
+  it('los botones del panel de la terminal se ven todos iguales', async () => {
+    await page.evaluate(() => {
+      document.getElementById('console-end')!.hidden = false;
+      document.getElementById('preload-row')!.hidden = false;
+    });
+    const looks = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('#console .panel-bar button, #preload-row button')].map((b) => {
+        const c = getComputedStyle(b);
+        return {
+          id: b.id,
+          look: [c.fontSize, c.fontFamily, c.fontWeight, c.borderTopWidth, c.borderTopColor, c.borderRadius, c.paddingLeft, c.color, c.backgroundColor, c.height].join(' | '),
+        };
+      }),
+    );
+    await page.evaluate(() => {
+      document.getElementById('console-end')!.hidden = true;
+      document.getElementById('preload-row')!.hidden = true;
+    });
+    expect(looks.length).toBeGreaterThanOrEqual(8);
+    // Sin presionar: el tamaño, la letra, el borde, el color y el alto son los mismos.
+    expect(new Set(looks.map((l) => l.look)).size, JSON.stringify(looks, null, 1)).toBe(1);
+  });
+
   it('Ejecutar con input() desde la consola', async () => {
     await setText('n = int(input("¿Cuántos? "))\nfor i in range(n):\n    print("hola", i)\n');
     await page.waitForTimeout(400);
