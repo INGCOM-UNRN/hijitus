@@ -87,6 +87,8 @@ export class Dock {
   private readonly closed = new Set<PanelId>();
   /** El panel cuyo grupo ocupa todo el lugar (M109), o ninguno. No se guarda. */
   private max: PanelId | null = null;
+  /** Pantalla angosta (M111): siempre hay uno maximizado, y mostrar un panel es maximizarlo. */
+  private compact = false;
 
   constructor(
     private readonly container: HTMLElement,
@@ -165,6 +167,8 @@ export class Dock {
   /** Pone el panel al frente de su grupo. */
   show(id: PanelId) {
     if (!this.specs.has(id)) return;
+    // En pantalla angosta (M111), mostrar un panel es pasar a él.
+    if (this.compact) this.max = id;
     this.root = activate(this.root, id);
     // Uno cerrado se vuelve a abrir donde estaba.
     if (this.closed.delete(id)) {
@@ -198,9 +202,26 @@ export class Dock {
     this.changed();
   }
 
-  /** Vuelve a la disposición de siempre, con los tamaños de antes. */
+  /**
+   * Pantalla angosta (M111): un panel por vez. Al entrar se maximiza el que se
+   * ve (o el código); al salir, todo vuelve a la disposición de siempre.
+   */
+  setCompact(on: boolean) {
+    if (this.compact === on) return;
+    this.compact = on;
+    this.container.classList.toggle('dock-compact', on);
+    this.max = null;
+    this.applyMax();
+    this.changed();
+  }
+
+  isCompact(): boolean {
+    return this.compact;
+  }
+
+  /** Vuelve a la disposición de siempre, con los tamaños de antes (en pantalla angosta, no). */
   restore() {
-    if (this.max === null) return;
+    if (this.max === null || this.compact) return;
     this.max = null;
     this.applyMax();
     this.changed();
@@ -213,9 +234,16 @@ export class Dock {
 
   /** Marca el grupo maximizado y sus antecesores; lo demás lo oculta el CSS. */
   private applyMax() {
-    const g = this.max === null ? null : groupOf(this.root, this.max);
+    let g = this.max === null ? null : groupOf(this.root, this.max);
     // Un maximizado que ya no se ve (se cerró o dejó de estar disponible) se suelta.
     if (g && !this.groupShown(g)) this.max = null;
+    // En pantalla angosta siempre hay uno: el código si se ve, si no el primero que se vea.
+    if (this.compact && this.max === null) {
+      const groups = groupsOf(this.root).filter((x) => this.groupShown(x));
+      const first = groups.find((x) => x.panels.includes('editor')) ?? groups[0];
+      this.max = first ? (this.shownPanel(first) ?? null) : null;
+      g = first ?? null;
+    }
     for (const el of this.container.querySelectorAll('.max-path')) el.classList.remove('max-path');
     this.container.classList.toggle('dock-max', this.max !== null);
     if (this.max !== null) {

@@ -1766,7 +1766,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - lo prueban `paneles.e2e` y `a11y.e2e`.
 - **Estado:** pendiente
 
-#### M111 · Pantallas angostas: un panel por vez
+#### M111 · Pantallas angostas: un panel por vez ✅
 
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 6 · **Depende de:** M109
 - **Qué:** a 390 px hoy entran cuatro paneles de 150 px, donde ninguno se puede usar. Por debajo de
@@ -1783,7 +1783,14 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - de 320 a 600 px se puede escribir, ejecutar, responder un `input()` y depurar con las dos vistas;
   - rotar el teléfono no pierde nada;
   - lo prueban `pantallas.e2e` y `tactil.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - Por debajo de 40rem (`matchMedia` en `actividad.ts`), el body lleva `compacto` y el dock pasa a `setCompact(true)`. Siempre hay un panel maximizado, con el mecanismo de M109: al entrar, el código. `show` pasa a ese panel, así que Ejecutar muestra la terminal (y queda ahí al terminar), un dibujo muestra el lienzo y un `input()` muestra la terminal. `restore` no hace nada y el ⤢ no se ve.
+  - La barra de actividad va abajo y horizontal (las flechas izquierda y derecha también la recorren). Sus botones pasan al panel y nunca cierran el que se ve.
+  - En una pausa se vuelve a la última vista del código que se usó, texto o bloques (`mostrarCodigoEnPausa`, desde `onRunState`), porque es donde está la línea detenida.
+  - La barra de herramientas deja solo Ejecutar, Depurar y los pasos; el resto está en los menús.
+  - El explorador va encima de los paneles. Empieza cerrado, abrirlo o cerrarlo no cambia la preferencia de pantalla ancha (`setExplorerCompact`), y elegir un archivo lo cierra.
+  - Al ensanchar (o rotar el teléfono), todo vuelve a la disposición de siempre, que nunca se tocó, y el explorador vuelve a como estaba.
+  - Lo prueba `pantallas.e2e` (M111): a 390 px se escribe, se ejecuta, se responde un `input()` y se depura desde los bloques, y al volver a 1400 px la disposición guardada es la misma. `tactil.e2e` sigue pasando. Falta probarlo en un teléfono real.
 
 #### M112 · Barra de la terminal en una fila
 

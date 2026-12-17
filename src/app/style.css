@@ -3270,3 +3270,64 @@ body.apunte-reading .apunte-body {
 .apunte-diff-del {
   color: var(--error);
 }
+
+/* ---------------------------------------------------------------- M111: pantalla angosta, un panel por vez */
+body.compacto .workbench {
+  flex-direction: column;
+  position: relative;
+}
+body.compacto .workbench > main {
+  order: 1;
+  min-height: 0;
+}
+/* La barra de actividad, abajo y horizontal, como la de una aplicación del teléfono. */
+body.compacto .activity-bar {
+  order: 2;
+  border-right: 0;
+  border-top: 1px solid var(--border);
+}
+body.compacto .ab-list {
+  flex: 1;
+  flex-direction: row;
+  padding: 0 0.3rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+body.compacto .ab-panels {
+  flex-direction: row;
+}
+body.compacto .ab-sep {
+  width: 1px;
+  height: 1.5rem;
+  margin: 0 0.15rem;
+}
+body.compacto .ab-btn {
+  flex: none;
+}
+body.compacto .ab-btn.al-frente::before,
+body.compacto #explorer-toggle[aria-pressed='true']::before {
+  left: 0.45rem;
+  right: 0.45rem;
+  top: 0;
+  bottom: auto;
+  width: auto;
+  height: 2px;
+}
+/* El explorador, encima de los paneles. */
+body.compacto .explorer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 2.4rem;
+  z-index: 40;
+  width: min(80vw, 16rem);
+  box-shadow: 4px 0 16px rgba(0, 0, 0, 0.2);
+}
+/* Solo ejecutar, depurar y los pasos: lo demás está en los menús. */
+body.compacto .toolbar > .tb-group:not(.run) {
+  display: none;
+}
+/* Un panel por vez: maximizar no tiene sentido. */
+.dock-compact .dock-max-btn {
+  display: none;
+}

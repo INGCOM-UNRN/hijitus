@@ -11,10 +11,15 @@
  *
  * Es una barra de herramientas vertical: un solo botón alcanzable con Tab, y
  * las flechas (y Inicio/Fin) recorren los demás.
+ *
+ * En pantalla angosta (M111, menos de 40rem) se ve un panel por vez
+ * (`dock.setCompact`) y la barra pasa abajo, horizontal, como la de una
+ * aplicación del teléfono: cada botón pasa a su panel.
  */
 import { dock } from './ctx.js';
 import type { PanelId } from './docklayout.js';
 import { showPrefs } from './prefsui.js';
+import { setExplorerCompact } from './tabs.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -64,8 +69,10 @@ function panelButton(id: PanelId, title: string): HTMLButtonElement {
   sr.textContent = title;
   b.append(sr);
   b.addEventListener('click', () => {
+    // En pantalla angosta (M111), un panel por vez: el botón pasa a él y nunca lo cierra.
+    if (dock.isCompact()) dock.show(id);
     // Con un panel maximizado (M109), elegir otro lo maximiza a él.
-    if (dock.maximized() !== null && !dock.isShown(id)) dock.maximize(id);
+    else if (dock.maximized() !== null && !dock.isShown(id)) dock.maximize(id);
     else if (!dock.isOpen(id) || !dock.isShown(id)) dock.show(id);
     else dock.close(id);
   });
@@ -103,7 +110,15 @@ export function initActividad() {
     const i = all.indexOf(document.activeElement as HTMLButtonElement);
     if (i < 0) return;
     const to =
-      e.key === 'ArrowDown' ? (i + 1) % all.length : e.key === 'ArrowUp' ? (i - 1 + all.length) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
+      e.key === 'ArrowDown' || e.key === 'ArrowRight'
+        ? (i + 1) % all.length
+        : e.key === 'ArrowUp' || e.key === 'ArrowLeft'
+          ? (i - 1 + all.length) % all.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? all.length - 1
+              : -1;
     if (to < 0) return;
     e.preventDefault();
     for (const b of all) b.tabIndex = -1;
@@ -117,5 +132,29 @@ export function initActividad() {
   });
 
   dock.subscribe(refresh);
+  // M111: un panel por vez en pantalla angosta. `compacto` en el body acomoda la barra y la de herramientas.
+  const angosta = matchMedia('(max-width: 40rem)');
+  const compacto = () => {
+    document.body.classList.toggle('compacto', angosta.matches);
+    list().setAttribute('aria-orientation', angosta.matches ? 'horizontal' : 'vertical');
+    dock.setCompact(angosta.matches);
+    setExplorerCompact(angosta.matches);
+  };
+  angosta.addEventListener('change', compacto);
+  compacto();
+  dock.subscribe(() => {
+    const m = dock.maximized();
+    if (m === 'editor' || m === 'bloques') ultimaVistaDeCodigo = m;
+  });
   refresh();
+}
+
+/** En pantalla angosta, la última vista del código que se usó (texto o bloques), para volver a ella en una pausa. */
+let ultimaVistaDeCodigo: 'editor' | 'bloques' = 'editor';
+
+/** M111: en una pausa, en pantalla angosta, se muestra el código (donde está la línea detenida). */
+export function mostrarCodigoEnPausa() {
+  if (!dock.isCompact()) return;
+  const m = dock.maximized();
+  if (m !== 'editor' && m !== 'bloques') dock.show(ultimaVistaDeCodigo);
 }

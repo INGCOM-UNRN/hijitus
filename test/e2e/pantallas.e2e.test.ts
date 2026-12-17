@@ -161,4 +161,77 @@ describe('pantallas chicas', () => {
     expect(await tabsVisibles()).toContain('tab-vars');
     expect(errors).toEqual([]);
   });
+
+  it('en pantalla angosta se ve un panel por vez y la barra de actividad va abajo; se escribe, se ejecuta, se responde y se depura (M111)', { timeout: 180_000 }, async () => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    const guardado = await page.evaluate(() => localStorage.getItem('hijitus-paneles'));
+    const explorador = await page.locator('#explorer').isVisible();
+    const grupos = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.dock-group')].filter((g) => g.offsetParent !== null).map((g) => [...g.querySelectorAll<HTMLElement>('.dock-tab')].filter((t) => !t.hidden).map((t) => t.id.replace('tab-', ''))));
+    const frente = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.dock-tab[aria-selected=true]')].filter((t) => t.offsetParent !== null).map((t) => t.id.replace('tab-', '')));
+    const idle = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    await page.evaluate(() => { const v = (window as any).__hijitus.view; v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'n = int(input("n? "))\nfor i in range(n):\n    print(i * 2)\n' } }); });
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado · 3'), null, { timeout: 60_000 });
+    await idle();
+    await page.setViewportSize({ width: 390, height: 760 });
+    await page.waitForFunction(() => document.body.classList.contains('compacto'));
+    // Un solo grupo a la vista, el del código, ocupando el lugar; la barra de actividad abajo.
+    expect((await grupos()).length).toBe(1);
+    expect(await frente()).toEqual(['editor']);
+    const dock = (await page.locator('#dock').boundingBox())!;
+    const bar = (await page.locator('#activity-bar').boundingBox())!;
+    expect(bar.y).toBeGreaterThanOrEqual(dock.y + dock.height - 1);
+    expect(bar.width).toBeGreaterThan(380);
+    expect(dock.width).toBeGreaterThan(385);
+    // La barra de herramientas: ejecutar y depurar, sin las de archivo ni edición; maximizar no aparece.
+    expect(await page.locator('#undo').isVisible()).toBe(false);
+    expect(await page.locator('#btn-run').isVisible()).toBe(true);
+    expect(await page.locator('.dock-max-btn:visible').count()).toBe(0);
+    // Ejecutar pasa a la terminal; se responde el input() y queda ahí.
+    await page.click('#btn-run');
+    await page.locator('#console-input input').waitFor({ state: 'visible', timeout: 60_000 });
+    expect(await frente()).toEqual(['terminal']);
+    await page.fill('#console-input input', '3');
+    await page.press('#console-input input', 'Enter');
+    await idle();
+    expect(await page.locator('#console-out').innerText()).toContain('0\n2\n4');
+    expect(await frente()).toEqual(['terminal']);
+    // La barra de actividad pasa de un panel a otro, y nunca cierra el que se ve.
+    await page.click('#ab-bloques');
+    expect(await frente()).toEqual(['bloques']);
+    await page.click('#ab-bloques');
+    expect(await frente()).toEqual(['bloques']);
+    // Depurar desde los bloques: la entrada va en la terminal, y en la pausa vuelve a los bloques.
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, true));
+    const pausa = () => page.waitForFunction(() => (window as any).__hijitus.runner().current === 'paused', null, { timeout: 60_000 });
+    await page.click('#btn-debug');
+    // La primera pausa (en la primera línea) se ve en los bloques, que era la vista del código.
+    await pausa();
+    expect(await frente()).toEqual(['bloques']);
+    await page.click('#btn-run');
+    await page.locator('#console-input input').waitFor({ state: 'visible', timeout: 60_000 });
+    expect(await frente()).toEqual(['terminal']);
+    await page.fill('#console-input input', '2');
+    await page.press('#console-input input', 'Enter');
+    await pausa();
+    expect(await frente()).toEqual(['bloques']);
+    await page.click('#btn-over');
+    await pausa();
+    await page.click('#btn-stop');
+    await idle();
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(3, false));
+    // El explorador empieza cerrado (aunque en pantalla ancha estuviera abierto) y se abre encima de los paneles.
+    expect(await page.locator('#explorer').isVisible()).toBe(false);
+    await page.click('#explorer-toggle');
+    const ex = (await page.locator('#explorer').boundingBox())!;
+    expect(ex.x).toBeLessThan(5);
+    await page.click('#explorer-toggle');
+    // Al ensanchar (o rotar), todo vuelve a estar donde estaba, y nada se guardó.
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await page.waitForFunction(() => !document.body.classList.contains('compacto'));
+    expect((await grupos()).length).toBe(4);
+    expect(await page.evaluate(() => localStorage.getItem('hijitus-paneles'))).toBe(guardado);
+    // El explorador, como estaba en pantalla ancha.
+    expect(await page.locator('#explorer').isVisible()).toBe(explorador);
+    expect(errors).toEqual([]);
+  });
 });

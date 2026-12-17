@@ -84,6 +84,16 @@ function showExplorer(on: boolean, save = true) {
   window.dispatchEvent(new Event('resize'));
 }
 
+/** Pantalla angosta (M111): el explorador va encima de los paneles, así que empieza cerrado y no se guarda. */
+let compacto = false;
+const explorerPref = () => (localStorage.getItem(EXPLORER_KEY) ?? (window.innerWidth >= 1100 ? '1' : '0')) === '1';
+
+export function setExplorerCompact(on: boolean) {
+  if (compacto === on) return;
+  compacto = on;
+  showExplorer(on ? false : explorerPref(), false);
+}
+
 /** La lista de archivos del panel (se redibuja junto con las pestañas). */
 function renderExplorer() {
   const locked = busy();
@@ -117,12 +127,14 @@ const tabOf = (e: Event) => (e.target as HTMLElement).closest<HTMLButtonElement>
 
 /** Muestra el panel de archivos como la última vez y conecta las pestañas. */
 export function initTabs() {
-  showExplorer((localStorage.getItem(EXPLORER_KEY) ?? (window.innerWidth >= 1100 ? '1' : '0')) === '1', false);
-  explorerToggle.addEventListener('click', () => showExplorer(explorerEl.hidden !== false));
+  if (!compacto) showExplorer(explorerPref(), false);
+  explorerToggle.addEventListener('click', () => showExplorer(explorerEl.hidden !== false, !compacto));
 
   explorerFiles.addEventListener('click', (e) => {
     const b = efileOf(e);
     if (b?.dataset.clave) void activate(b.dataset.clave);
+    // En pantalla angosta tapa los paneles: elegido el archivo, se cierra.
+    if (b?.dataset.clave && compacto) showExplorer(false, false);
   });
 
   explorerFiles.addEventListener('dblclick', (e) => {
