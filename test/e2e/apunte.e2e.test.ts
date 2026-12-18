@@ -325,4 +325,32 @@ describe('panel Apunte', () => {
     await page.waitForFunction(() => document.querySelectorAll('#apunte-body mark.apunte-hl').length === 0, null, { timeout: 5000 });
     expect(await page.locator('#apunte-notas-btn').innerText()).toBe('Notas');
   });
+
+  it('marcadores del Apunte se agregan, navegan, persisten y se quitan (M194)', async () => {
+    await page.click('#tab-apunte');
+    await page.selectOption('#apunte-select', 'lazos');
+    await page.waitForFunction(() => document.querySelector('#apunte-body h1')?.textContent === '3. Lazos');
+
+    // Marcar «3. Lazos»
+    await page.click('#apunte-bookmark-toggle');
+    await page.waitForFunction(() => document.getElementById('apunte-bookmark-toggle')?.getAttribute('aria-pressed') === 'true');
+    expect(await page.locator('#apunte-bookmarks-btn').innerText()).toContain('Marcadores (1)');
+
+    // Navegar a «5. Funciones» y volver desde el cajón de Marcadores
+    await page.selectOption('#apunte-select', 'funciones');
+    await page.waitForFunction(() => document.querySelector('#apunte-body h1')?.textContent === '5. Funciones');
+    await page.click('#apunte-bookmarks-btn');
+    await page.waitForSelector('#apunte-bookmarks-drawer .apunte-nota-go');
+    await page.click('#apunte-bookmarks-drawer .apunte-nota-go');
+    await page.waitForFunction(() => document.querySelector('#apunte-body h1')?.textContent === '3. Lazos');
+
+    // Persiste tras recargar y se puede quitar
+    await page.reload();
+    await page.click('#tab-apunte');
+    await page.waitForFunction(() => document.getElementById('apunte-bookmarks-btn')?.textContent?.includes('Marcadores (1)'), null, { timeout: 15_000 });
+    await page.click('#apunte-bookmarks-btn');
+    await page.waitForSelector('#apunte-bookmarks-drawer .apunte-nota-del');
+    await page.click('#apunte-bookmarks-drawer .apunte-nota-del');
+    await page.waitForFunction(() => document.getElementById('apunte-bookmarks-btn')?.textContent === 'Marcadores');
+  });
 });

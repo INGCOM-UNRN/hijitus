@@ -12,6 +12,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **apunte**: marcadores de capítulos favoritos (☆/★ y cajón «Marcadores») en la barra del panel Apunte, persistidos en IndexedDB
+
 - **apunte**: resaltado de pasajes y notas personales en el panel Apunte («Resaltar / Nota» y cajón «Notas»), persistidos en IndexedDB con soporte de contraste AA en tema claro y oscuro
 
 - **pruebas**: editor visual en tabla («Vista tabla» junto a «Editar pruebas») para crear, editar y borrar casos de prueba propios (E/S y funciones) generando `pruebas.yaml` válido sin escribir YAML a mano

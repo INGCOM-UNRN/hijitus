@@ -2777,7 +2777,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
   AA en ambos temas (e2e).
 - **Estado:** hecha. Almacén `apunte_study` (DB v3) en `src/app/storage.ts`, lógica y `applyHighlights` en `src/app/apunte_study.ts`, botones `#apunte-highlight-btn` / `#apunte-notas-btn` y cajón `#apunte-notas-drawer` en `src/app/apunte_ui.ts` e `index.html`. Probado en `test/apunte-study.test.ts` y `test/e2e/apunte.e2e.test.ts` (incluyendo contraste AA en claro/oscuro).
 
-#### M194 · Marcadores (*bookmarks*) de secciones del Apunte
+#### M194 · Marcadores (*bookmarks*) de secciones del Apunte ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
 - **Qué:** botón de marcador en cada encabezado o barra del Apunte para guardar secciones favoritas y
@@ -2785,7 +2785,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 - **Dónde:** `src/app/apunte_ui.ts`, `src/app/storage.ts`.
 - **Hecho cuando:** agregar, visitar y quitar marcadores funciona con teclado y persiste en IndexedDB
   (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. Botones `#apunte-bookmark-toggle` (☆/★) y `#apunte-bookmarks-btn` con cajón `#apunte-bookmarks-drawer` en `src/app/apunte_ui.ts` e `index.html`, persistidos en `apunte_study` (IndexedDB). Probado en `test/apunte-study.test.ts` y `test/e2e/apunte.e2e.test.ts`.
 
 #### M195 · Preguntas rápidas de autocomprobación embebidas en el Apunte
 

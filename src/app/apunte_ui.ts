@@ -12,8 +12,12 @@ import { renderApuntePagina, type ApunteExerciseState } from './apunte_render.js
 import {
   addNota,
   applyHighlights,
+  isApunteMarcador,
   isApunteNota,
+  removeMarcador,
   removeNota,
+  toggleMarcador,
+  type ApunteMarcador,
   type ApunteNota,
 } from './apunte_study.js';
 import { ask, el as dlgEl } from './dialogs.js';
@@ -75,6 +79,96 @@ let initialized = false;
 const startedExercises = new Set<string>();
 let apunteNotas: ApunteNota[] = [];
 let notasLoaded = false;
+let apunteMarcadores: ApunteMarcador[] = [];
+let marcadoresLoaded = false;
+
+async function ensureMarcadoresLoaded() {
+  if (marcadoresLoaded) return;
+  marcadoresLoaded = true;
+  if (!storage) return;
+  try {
+    const raw = await storage.loadApunteStudy<unknown>('marcadores');
+    if (Array.isArray(raw)) apunteMarcadores = raw.filter(isApunteMarcador);
+  } catch {
+    apunteMarcadores = [];
+  }
+}
+
+async function persistMarcadores() {
+  if (!storage) return;
+  try {
+    await storage.saveApunteStudy('marcadores', apunteMarcadores);
+  } catch {
+    // ignorar si IndexedDB no está disponible
+  }
+}
+
+function updateBookmarksButtons() {
+  const toggle = el<HTMLButtonElement>('apunte-bookmark-toggle');
+  const listBtn = el<HTMLButtonElement>('apunte-bookmarks-btn');
+  const marked = apunteMarcadores.some((m) => m.slug === currentSlug && m.ancla === '');
+  if (toggle) {
+    toggle.setAttribute('aria-pressed', String(marked));
+    toggle.textContent = marked ? '★' : '☆';
+    toggle.title = marked ? 'Quitar marcador de este capítulo' : 'Marcar este capítulo en favoritos';
+    toggle.setAttribute('aria-label', toggle.title);
+  }
+  if (listBtn) {
+    listBtn.textContent = apunteMarcadores.length ? `Marcadores (${apunteMarcadores.length})` : 'Marcadores';
+  }
+}
+
+function renderBookmarksDrawer() {
+  const drawer = el('apunte-bookmarks-drawer');
+  if (!drawer) return;
+  drawer.replaceChildren();
+  const header = document.createElement('div');
+  header.className = 'apunte-drawer-head';
+  const h = document.createElement('strong');
+  h.textContent = `Marcadores (${apunteMarcadores.length})`;
+  header.append(h);
+  drawer.append(header);
+
+  if (!apunteMarcadores.length) {
+    const p = document.createElement('p');
+    p.className = 'apunte-drawer-empty';
+    p.textContent = 'Todavía no guardaste marcadores. Pulsá ☆ para guardar el capítulo actual.';
+    drawer.append(p);
+    return;
+  }
+
+  const ul = document.createElement('ul');
+  ul.className = 'apunte-notas-list';
+  for (const m of apunteMarcadores) {
+    const li = document.createElement('li');
+    li.className = 'apunte-nota-item';
+    const meta = document.createElement('div');
+    meta.className = 'apunte-nota-meta';
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'apunte-nota-go';
+    go.textContent = m.seccion ? `${m.titulo} — ${m.seccion}` : m.titulo;
+    go.addEventListener('click', () => {
+      drawer.hidden = true;
+      el<HTMLButtonElement>('apunte-bookmarks-btn')?.setAttribute('aria-pressed', 'false');
+      void loadPage(m.slug, m.ancla);
+    });
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'apunte-nota-del';
+    del.textContent = 'Quitar';
+    del.addEventListener('click', () => {
+      apunteMarcadores = removeMarcador(apunteMarcadores, m.id);
+      void persistMarcadores();
+      updateBookmarksButtons();
+      renderBookmarksDrawer();
+    });
+    meta.append(go, del);
+    li.append(meta);
+    ul.append(li);
+  }
+  drawer.append(ul);
+}
 
 async function ensureNotasLoaded() {
   if (notasLoaded) return;
@@ -634,11 +728,12 @@ async function loadPage(slug: string, ancla = '', restoreScroll?: number) {
 
     currentSlug = meta.slug;
     currentTitle = meta.titulo;
-    await ensureNotasLoaded();
+    await Promise.all([ensureNotasLoaded(), ensureMarcadoresLoaded()]);
     await refreshApunteProgress();
     if (stale()) return;
     updateNavButtons(indice, meta.slug);
     updateNotasButton();
+    updateBookmarksButtons();
     renderToc(pagina);
 
     const body = el('apunte-body');
@@ -736,6 +831,38 @@ export function initApunte() {
   el<HTMLButtonElement>('apunte-font-inc')?.addEventListener('click', () => applyFontScale(loadFontScale() + 10));
   el<HTMLButtonElement>('apunte-margin-dec')?.addEventListener('click', () => applyMarginLevel(loadMarginLevel() - 1));
   el<HTMLButtonElement>('apunte-margin-inc')?.addEventListener('click', () => applyMarginLevel(loadMarginLevel() + 1));
+
+  el<HTMLButtonElement>('apunte-bookmark-toggle')?.addEventListener('click', () => {
+    if (!currentSlug) return;
+    void ensureMarcadoresLoaded().then(async () => {
+      const res = toggleMarcador(apunteMarcadores, {
+        slug: currentSlug,
+        titulo: currentTitle || currentSlug,
+        ancla: '',
+        seccion: '',
+      });
+      apunteMarcadores = res.list;
+      await persistMarcadores();
+      updateBookmarksButtons();
+      const drawer = el('apunte-bookmarks-drawer');
+      if (drawer && !drawer.hidden) renderBookmarksDrawer();
+    });
+  });
+
+  el<HTMLButtonElement>('apunte-bookmarks-btn')?.addEventListener('click', () => {
+    const drawer = el('apunte-bookmarks-drawer');
+    const btn = el<HTMLButtonElement>('apunte-bookmarks-btn');
+    if (!drawer || !btn) return;
+    const open = drawer.hidden;
+    drawer.hidden = !open;
+    btn.setAttribute('aria-pressed', String(open));
+    if (open) {
+      void ensureMarcadoresLoaded().then(() => {
+        updateBookmarksButtons();
+        renderBookmarksDrawer();
+      });
+    }
+  });
 
   el<HTMLButtonElement>('apunte-highlight-btn')?.addEventListener('click', () => void promptAddNota());
 
