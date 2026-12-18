@@ -188,6 +188,22 @@ describe('accesibilidad', () => {
     expect(await regionOfFocus()).not.toBe(inBlocks);
   });
 
+  it('el divisor y el menú contextual del explorador (M116) pasan axe-core en ambos temas', async () => {
+    if (await page.locator('#explorer').isHidden()) await page.click('#explorer-toggle');
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.locator('#explorer-files .efile').first().click({ button: 'right' });
+      await page.locator('.efile-menu[role="menu"]').waitFor({ state: 'visible' });
+      await page.waitForTimeout(150);
+      const r = await page.evaluate(async () => {
+        const res = await (window as any).axe.run(['#explorer', '#explorer-splitter', '.efile-menu'], { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });
+        return res.violations.flatMap((v: any) => v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')} — ${n.any[0]?.message ?? v.help}`)) as string[];
+      });
+      expect(r, t).toEqual([]);
+      await page.keyboard.press('Escape');
+    }
+  });
+
   it('el modo proyector pasa axe-core en ambos temas, también con la letra grande (M98)', { timeout: 120_000 }, async () => {
     const toggle = async () => {
       await page.locator('#menubar .menu-top', { hasText: /^Ver$/ }).click();

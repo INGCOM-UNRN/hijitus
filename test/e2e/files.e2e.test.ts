@@ -280,6 +280,50 @@ describe('proyectos con varios archivos', () => {
     expect(await page.locator('#explorer-files .efile').allInnerTexts()).toEqual(['programa.py', 'otro.py']);
     expect(errors).toEqual([]);
   });
+
+  it('explorador más útil: ancho ajustable guardado y menú contextual por archivo (M116)', async () => {
+    // Asegurar que el explorador esté visible.
+    if (await page.locator('#explorer').isHidden()) await page.click('#explorer-toggle');
+    const splitter = page.locator('#explorer-splitter');
+    await splitter.waitFor({ state: 'visible' });
+    const w0 = (await page.locator('#explorer').boundingBox())!.width;
+
+    // Ajustar el ancho con el teclado y verificar que sobrevive a recargar.
+    await splitter.focus();
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('Shift+ArrowRight');
+    const w1 = (await page.locator('#explorer').boundingBox())!.width;
+    expect(w1).toBeGreaterThan(w0 + 40);
+    await page.reload();
+    await synced();
+    const w2 = (await page.locator('#explorer').boundingBox())!.width;
+    expect(Math.abs(w2 - w1)).toBeLessThanOrEqual(2);
+
+    // Menú contextual con Shift+F10: Duplicar, luego Descargar y Eliminar.
+    const firstFile = page.locator('#explorer-files .efile').first();
+    await firstFile.focus();
+    await page.keyboard.press('Shift+F10');
+    const menu = page.locator('.efile-menu[role="menu"]');
+    await menu.waitFor({ state: 'visible' });
+    expect(await menu.locator('[role="menuitem"]').allTextContents()).toEqual(['Renombrar', 'Duplicar', 'Descargar', 'Eliminar']);
+    await menu.locator('[role="menuitem"]', { hasText: 'Duplicar' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('#explorer-files .efile').length >= 2);
+
+    // Clic derecho sobre el duplicado: Descargar y luego Eliminar.
+    const copia = page.locator('#explorer-files .efile[aria-current="true"]');
+    const copiaName = await copia.innerText();
+    await copia.click({ button: 'right' });
+    await menu.waitFor({ state: 'visible' });
+    const [dl] = await Promise.all([page.waitForEvent('download'), menu.locator('[role="menuitem"]', { hasText: 'Descargar' }).click()]);
+    expect(dl.suggestedFilename()).toBe(copiaName);
+
+    await copia.click({ button: 'right' });
+    await menu.waitFor({ state: 'visible' });
+    await menu.locator('[role="menuitem"]', { hasText: 'Eliminar' }).click();
+    await page.locator('#ask-dialog[open] #ask-ok').click();
+    await page.waitForFunction((n) => ![...document.querySelectorAll('#explorer-files .efile')].some((e) => e.textContent === n), copiaName);
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('migración', () => {

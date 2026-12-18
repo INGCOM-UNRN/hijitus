@@ -40,6 +40,7 @@ import {
   type FileEntry,
 } from './project.js';
 import { editorExtensions } from './editor.js';
+import { setExerciseStates } from './tabs.js';
 import {
   activate,
   busy,
@@ -311,6 +312,7 @@ export async function refreshGuide() {
     },
   });
   if (!b) {
+    setExerciseStates(new Map());
     consignaNext.replaceChildren();
     renderGuide(guiaEl, { ...base, cat: null }, { open() {}, setMode() {}, setFilters() {} });
     return;
@@ -336,6 +338,7 @@ export async function refreshGuide() {
     estados.set(f.ejercicio.id, estado(texto, f.ejercicio.inicial, pasaConSha(f.ejercicio, sha), workspace.entrega?.sha256[f.ejercicio.id] === sha));
   }
   if (token !== guideToken) return;
+  setExerciseStates(estados);
   const focused = guiaEl.contains(document.activeElement) ? ((document.activeElement as HTMLElement).dataset.ejercicio ?? (document.activeElement as HTMLElement).id) : null;
   renderGuide(guiaEl, { ...base, cat, guia: g, mode: g ? guideMode : 'todos', estados }, handlers(cat, g));
   if (g) guiaEl.append(entregaFooter());

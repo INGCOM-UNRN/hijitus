@@ -1883,7 +1883,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Conectado en `ejecucion.ts` (`⌨` cuando espera entrada, punto cuando llega salida con la terminal oculta/tapada y se limpia al verla), `probar.ts` (`N/M` o `✖`) y `consignaui.ts` (punto si cambia al actualizarla oculta y se limpia al verla).
   - Lo prueba `paneles.e2e` (M115).
 
-#### M116 · Explorador más útil
+#### M116 · Explorador más útil ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:**
@@ -1898,7 +1898,11 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - las acciones del menú son las mismas que las de Archivo (mismo código);
   - el ancho sobrevive a recargar;
   - lo prueban `files.e2e` y `a11y.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - Divisor `#explorer-splitter` (`role="separator"`, mouse y teclado con flechas/Inicio/Fin), guardado en `hijitus-explorer-width`.
+  - Menú contextual ARIA (`.efile-menu`) por clic derecho, Shift+F10 o tecla de menú con Renombrar, Duplicar (`duplicateActive(clave)`), Descargar (`downloadFile(clave)`) y Eliminar (`deleteFile(clave)`), compartiendo las mismas funciones que Archivo.
+  - `renderExplorer` muestra las marcas de ejercicio (`○ ◐ ✔ ✉`, alimentadas desde `refreshGuide`) y el indicador `.running` en el archivo en ejecución.
+  - Lo prueban `files.e2e` (M116) y `a11y.e2e` (M116).
 
 #### M117 · Abrir rápido un archivo (Ctrl+P)
 

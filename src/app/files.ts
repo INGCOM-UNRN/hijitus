@@ -13,7 +13,6 @@ import { eraseAll } from './datos.js';
 import { ctl, status, view } from './ctx.js';
 import { askConfirm, askText, helpDialog, showDialog, showHelp } from './dialogs.js';
 import {
-  activeFile,
   addFile,
   closeTab,
   copyName,
@@ -417,9 +416,12 @@ export async function renameActive(clave = workspace.activo) {
   renderTabs();
 }
 
-export async function duplicateActive() {
-  const f = activeFile(workspace);
-  if (!(await createFile(copyName(f.nombre, workspace), view.state.doc.toString(), { external, consigna, consignaUrl }))) return;
+export async function duplicateActive(clave = workspace.activo) {
+  const f = workspace.archivos.find((x) => x.clave === clave);
+  if (!f) return;
+  const text = clave === workspace.activo ? view.state.doc.toString() : await fileText(f);
+  const meta = clave === workspace.activo ? { external, consigna, consignaUrl } : (fileMeta.get(clave) ?? { external: false, consigna: '', consignaUrl: '' });
+  if (!(await createFile(copyName(f.nombre, workspace), text, meta))) return;
   // La copia lleva también las pruebas propias y las entradas guardadas (M76).
   if (f.pruebas || f.entradas) {
     const { pruebas, entradas } = f;
@@ -428,6 +430,15 @@ export async function duplicateActive() {
     if (pruebas) void refreshCasos();
   }
   refreshEntradas();
+}
+
+export async function downloadFile(clave = workspace.activo) {
+  const f = workspace.archivos.find((x) => x.clave === clave);
+  if (!f) return;
+  const raw = clave === workspace.activo ? view.state.doc.toString() : await fileText(f);
+  // Con la fecha y la hora arriba, en un comentario (el texto del editor no cambia).
+  const text = conMarcaDeTiempo(raw, new Date());
+  downloadBlob(new Blob([text], { type: 'text/x-python' }), f.nombre);
 }
 
 export async function deleteFile(clave = workspace.activo) {
@@ -648,11 +659,7 @@ export async function eraseEverything() {
 
 /** Conecta abrir y descargar archivos, y los botones de proyectos. */
 export function initFiles() {
-  document.getElementById('download')!.addEventListener('click', () => {
-    // Con la fecha y la hora arriba, en un comentario (el texto del editor no cambia).
-    const text = conMarcaDeTiempo(view.state.doc.toString(), new Date());
-    downloadBlob(new Blob([text], { type: 'text/x-python' }), activeFile(workspace).nombre);
-  });
+  document.getElementById('download')!.addEventListener('click', () => void downloadFile());
 
   document.getElementById('open')!.addEventListener('change', async (e) => {
     const input = e.target as HTMLInputElement;
