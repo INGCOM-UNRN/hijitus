@@ -1723,6 +1723,26 @@ footer .warn {
   text-overflow: ellipsis;
 }
 
+/* Acciones por caso en Pruebas (M186). */
+.caso-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.35rem 0 0.25rem;
+}
+.caso-acciones button {
+  font: 12px system-ui, sans-serif;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+.caso-acciones button:hover {
+  border-color: var(--accent, #2563eb);
+}
+
 /*
  * Destello del bloque que cambió por una edición en el texto (M06): su
  * contorno se enciende y se apaga. Sin movimiento, la marca queda fija

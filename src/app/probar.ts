@@ -158,8 +158,35 @@ export async function refreshCasos() {
   const sha = probadoSha.get(clave) ?? e?.probado?.sha256;
   const desactualizado = sha !== (await sha256(await fileText(f)));
   if (activeFile(workspace).clave === clave) {
-    renderCasos(casosEl, { resultados: rs, desactualizado });
+    renderCasos(casosEl, {
+      resultados: rs,
+      desactualizado,
+      onRunOne: (caso) => void probarUnCaso(caso),
+      onDebugOne: (caso) => {
+        r.debugCaso(caso);
+      },
+    });
     showResumenPie(rs, desactualizado);
+  }
+}
+
+/** M186: corre un único caso visible y actualiza su resultado en el panel. */
+async function probarUnCaso(caso: Caso) {
+  const f = activeFile(workspace);
+  if (buttons.casos.disabled) return;
+  const modo = caso.comparar ?? 'lineas';
+  const res = await r.probarCasos([caso], modo);
+  if (!res?.length) return;
+  const nuevo = res[0]!;
+  nuevo.modo ??= modo;
+  const prev = casosResults.get(f.clave) ?? [];
+  const idx = prev.findIndex((x) => x.caso === caso || (x.caso.nombre === caso.nombre && !!x.caso.propia === !!caso.propia));
+  const next = idx >= 0 ? prev.map((x, i) => (i === idx ? nuevo : x)) : [...prev, nuevo];
+  casosResults.set(f.clave, next);
+  probadoSha.set(f.clave, await sha256(view.state.doc.toString()));
+  if (activeFile(workspace).clave === f.clave) {
+    r.showTab('casos');
+    void refreshCasos();
   }
 }
 

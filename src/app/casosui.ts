@@ -4,7 +4,7 @@
  * los de verificación, solo con el veredicto (deckard-python §3.4). Solo arma
  * el DOM, siempre con `textContent` (la salida es del programa del alumno).
  */
-import { diffSalida, esOpaca, TEXTO_VEREDICTO, visibles, type ResultadoCaso } from "./casos.js";
+import { diffSalida, esOpaca, TEXTO_VEREDICTO, visibles, type Caso, type ResultadoCaso } from "./casos.js";
 
 export interface CasosView {
   /** Mensaje en lugar de la lista (descargando, sin casos, un error). */
@@ -12,6 +12,10 @@ export interface CasosView {
   resultados?: ResultadoCaso[];
   /** El código cambió desde la prueba. */
   desactualizado?: boolean;
+  /** M186: correr un único caso visible. */
+  onRunOne?: (caso: Caso) => void;
+  /** M186: depurar un caso visible con su entrada/llamada precargada. */
+  onDebugOne?: (caso: Caso) => void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -101,7 +105,13 @@ function mensaje(r: ResultadoCaso): HTMLElement | null {
 }
 
 /** Una prueba con sus datos: entrada y salida, o la llamada y los valores. */
-function lista(rs: ResultadoCaso[], palabra: string, primeroFallido?: ResultadoCaso): HTMLElement {
+function lista(
+  rs: ResultadoCaso[],
+  palabra: string,
+  primeroFallido?: ResultadoCaso,
+  onRunOne?: (caso: Caso) => void,
+  onDebugOne?: (caso: Caso) => void,
+): HTMLElement {
   const ul = el("ul", undefined, "casos-lista");
   rs.forEach((r, i) => {
     const esPrimero = r === primeroFallido;
@@ -121,6 +131,22 @@ function lista(rs: ResultadoCaso[], palabra: string, primeroFallido?: ResultadoC
     );
     if (esPrimero) s.append(el("span", "Primer fallo", "caso-badge-primero"));
     d.append(s);
+    if ((onRunOne || onDebugOne) && !esOpaca(r.caso)) {
+      const bar = el("div", undefined, "caso-acciones");
+      if (onRunOne) {
+        const bRun = el("button", "Correr solo este", "caso-run-one");
+        bRun.type = "button";
+        bRun.addEventListener("click", () => onRunOne(r.caso));
+        bar.append(bRun);
+      }
+      if (onDebugOne) {
+        const bDbg = el("button", r.veredicto === "ok" ? "Depurar este caso" : "Depurar este caso fallido", "caso-debug-one");
+        bDbg.type = "button";
+        bDbg.addEventListener("click", () => onDebugOne(r.caso));
+        bar.append(bDbg);
+      }
+      d.append(bar);
+    }
     if (r.error) d.append(el("p", r.error, "caso-error"));
     if (r.cortada)
       d.append(el("p", "La salida era muy larga y se cortó.", "caso-error"));
@@ -201,11 +227,11 @@ export function renderCasos(root: HTMLElement, v: CasosView): void {
   const grupos = [ejemplos, propias, opacas].filter((g) => g.length).length;
   if (ejemplos.length) {
     if (grupos > 1) parts.push(el("h3", "Casos de ejemplo"));
-    parts.push(lista(ejemplos, "Caso", primeroFallido));
+    parts.push(lista(ejemplos, "Caso", primeroFallido, v.onRunOne, v.onDebugOne));
   }
   if (propias.length) {
     if (grupos > 1) parts.push(el("h3", "Tus pruebas"));
-    parts.push(lista(propias, "Prueba", primeroFallido));
+    parts.push(lista(propias, "Prueba", primeroFallido, v.onRunOne, v.onDebugOne));
   }
   if (opacas.length) {
     parts.push(

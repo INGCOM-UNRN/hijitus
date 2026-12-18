@@ -2694,7 +2694,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
   persiste en el proyecto (unitaria + e2e).
 - **Estado:** pendiente
 
-#### M186 · Ejecutar un solo caso y «Depurar este caso fallido»
+#### M186 · Ejecutar un solo caso y «Depurar este caso fallido» ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 8 · **Depende de:** —
 - **Qué:** cada fila del panel Pruebas tiene botones «Correr solo este» y «Depurar este caso», que
@@ -2702,7 +2702,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 - **Dónde:** `src/app/casosui.ts`, `src/app/probar.ts`, `src/app/ejecucion.ts`.
 - **Hecho cuando:** al hacer clic en «Depurar este caso» sobre un caso visible fallido, el depurador
   arranca con esa entrada y respeta el ocultamiento de casos con `huella` (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. Botones `.caso-run-one` y `.caso-debug-one` en `src/app/casosui.ts` (solo en casos visibles, nunca en casos opacos con `huella`), `probarUnCaso` en `src/app/probar.ts` y `Runner.debugCaso` en `src/app/run.ts`. Probado en `test/e2e/pruebas.e2e.test.ts`.
 
 #### M187 · Resumen de avance personal por guía
 

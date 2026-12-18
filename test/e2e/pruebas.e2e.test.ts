@@ -215,4 +215,33 @@ describe('pruebas propias en YAML', () => {
     await page.keyboard.press('Escape');
     expect(errors).toEqual([]);
   });
+
+  it('correr un solo caso y depurar un caso fallido con su entrada precargada (M186)', { timeout: 120_000 }, async () => {
+    await setText('n = int(input())\nprint(n * 2)\n');
+    await synced();
+    await setYaml('formato: 1\npruebas:\n  - nombre: pasa\n    entrada: "3\\n"\n    salida: "6\\n"\n  - nombre: falla\n    entrada: "4\\n"\n    salida: "9\\n"\n');
+    await page.waitForFunction(() => document.getElementById('pruebas-estado')!.textContent!.startsWith('2 pruebas'));
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 2 pruebas bien', null, { timeout: 60_000 });
+
+    const detFalla = page.locator('#casos details', { hasText: 'falla' });
+    // Correr solo este caso
+    await detFalla.locator('.caso-run-one').click();
+    await page.waitForFunction(() => !document.getElementById('btn-casos')?.hasAttribute('disabled'), null, { timeout: 30_000 });
+    expect(await page.locator('#casos .casos-resumen').innerText()).toBe('1 de 2 pruebas bien');
+
+    // Depurar este caso fallido: arranca en pausa con la entrada "4" precargada
+    await detFalla.locator('.caso-debug-one').click();
+    await page.waitForFunction(() => !(document.getElementById('btn-over') as HTMLButtonElement).disabled, null, { timeout: 15_000 });
+    // Un paso ejecuta n = int(input()) tomando "4" sin bloquear
+    await page.click('#btn-over');
+    await page.waitForFunction(
+      () => !(document.getElementById('btn-over') as HTMLButtonElement).disabled && (document.getElementById('vars-body')?.textContent ?? '').includes('4'),
+      null,
+      { timeout: 10_000 },
+    );
+    await page.click('#btn-stop');
+    await page.waitForFunction(() => !(document.getElementById('btn-debug') as HTMLButtonElement).disabled, null, { timeout: 10_000 });
+    expect(errors).toEqual([]);
+  });
 });

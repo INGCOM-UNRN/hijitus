@@ -242,6 +242,8 @@ export class Runner {
   private replay: string[] | null = null;
   /** La entrada precargada de esta ejecución, si la elige «repetir» y no el botón. */
   private preloadOverride: string[] | null = null;
+  /** M186: llamada de función para depurar un caso individual (se consume una sola vez). */
+  private llamadaOverride: Record<string, unknown> | null = null;
 
   /** Responde un `input()`: lo muestra como si se hubiera escrito y lo anota para repetir. */
   private answerInput(text: string) {
@@ -982,13 +984,29 @@ export class Runner {
     this.tempLine = until ?? null;
     const conditions = this.frozenConditions();
     this.sentConditions = JSON.stringify(conditions);
+    const llamada = this.llamadaOverride;
+    this.llamadaOverride = null;
     this.rt.start(this.frozenText, mode, this.frozenBreakpoints(), undefined, {
       ...(inputs ? { inputs } : {}),
+      ...(llamada ? { llamada } : {}),
       watches: this.watches,
       conditions,
       continueFirst: until !== undefined,
       files,
     });
+  }
+
+  /** M186: depura un caso visible con su entrada y/o llamada precargada. */
+  debugCaso(caso: Caso): boolean {
+    if (esOpaca(caso) || this.state !== 'idle' || !this.rt) return false;
+    if (this.rt.env === 'C') {
+      this.d.warn?.('En el Modo C no está disponible el paso a paso.');
+      return false;
+    }
+    this.preloadOverride = lineasEntrada(caso.entrada);
+    this.llamadaOverride = caso.funcion ? llamadaDe(caso.funcion) : null;
+    this.start('debug');
+    return true;
   }
 
   /**
