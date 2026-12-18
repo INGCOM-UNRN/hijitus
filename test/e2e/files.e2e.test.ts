@@ -463,6 +463,20 @@ describe('proyectos con varios archivos', () => {
     expect(await page.evaluate(() => localStorage.getItem('hijitus-papelera'))).toBeNull();
     expect(errors).toEqual([]);
   });
+
+  it('indicador ● de sin guardar en la pestaña con texto accesible (M91)', async () => {
+    const tab = page.locator('#file-tabs [aria-selected="true"]');
+    const name = await tab.innerText();
+    await setText('pendiente = 1\n');
+    // Aparece la clase dirty (● en ::before) y el nombre accesible dice «sin guardar».
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.classList.contains('dirty') === true, null, { timeout: 5_000 });
+    expect(await tab.getAttribute('aria-label')).toBe(`${name}, sin guardar`);
+    expect(await tab.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('●');
+    // Tras el guardado automático, desaparecen la clase y el aria-label.
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.classList.contains('dirty') === false, null, { timeout: 10_000 });
+    expect(await tab.getAttribute('aria-label')).toBeNull();
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('migración', () => {

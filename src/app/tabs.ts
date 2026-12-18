@@ -14,6 +14,7 @@ import {
   deleteFile,
   downloadFile,
   duplicateActive,
+  isDirty,
   newFile,
   openInput,
   renameActive,
@@ -52,6 +53,10 @@ export function renderTabs() {
       t.append(x);
     }
     if (sel && locked) t.classList.add('running');
+    if (isDirty(f.clave)) {
+      t.classList.add('dirty');
+      t.setAttribute('aria-label', `${f.nombre}, sin guardar`);
+    }
     if (!sel && blocked(f.clave)) {
       t.setAttribute('aria-disabled', 'true');
       t.title = 'Terminá la ejecución para cambiar de archivo';
@@ -67,6 +72,19 @@ export function renderTabs() {
   if (hadFocus) sel?.focus();
   renderExplorer();
   refreshTitle();
+}
+
+/** M91: actualiza la marca ● y el nombre accesible «sin guardar» sin rehacer las pestañas. */
+export function refreshDirtyTabs() {
+  for (const t of tabsEl.querySelectorAll<HTMLButtonElement>('.ftab')) {
+    const clave = t.dataset.clave;
+    if (!clave) continue;
+    const dirty = isDirty(clave);
+    t.classList.toggle('dirty', dirty);
+    const nombre = workspace.archivos.find((f) => f.clave === clave)?.nombre ?? '';
+    if (dirty && nombre) t.setAttribute('aria-label', `${nombre}, sin guardar`);
+    else t.removeAttribute('aria-label');
+  }
 }
 
 // ------------------------------------------------------------------ panel «Archivos del proyecto»

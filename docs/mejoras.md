@@ -1374,7 +1374,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - Archivo › Papelera… (y desde Proyectos) permite restaurar, borrar ya o vaciar; `purgeExpiredTrash()` al arrancar elimina definitivamente los elementos con >= 30 días; «Borrar todos mis datos» (M50) limpia `localStorage` e IndexedDB.
   - Lo prueban `test/papelera.test.ts` y `test/e2e/files.e2e.test.ts` (M90).
 
-#### M91 · Indicador de guardado en la pestaña
+#### M91 · Indicador de guardado en la pestaña ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cada pestaña muestra ● mientras tiene cambios sin guardar en el navegador. Hoy solo lo
@@ -1384,7 +1384,9 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - el ● aparece al escribir y se va con el guardado;
   - tiene texto accesible («sin guardar»), no solo el símbolo;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `isDirty` en `files.ts` y `refreshDirtyTabs` en `tabs.ts` marcan la pestaña con `.dirty` (`●` en `::before` en `style.css` para no alterar `textContent`) y `aria-label="archivo.py, sin guardar"` al escribir, y lo quitan al completarse `saveNow()`.
+  - Lo prueba `test/e2e/files.e2e.test.ts` (M91).
 
 ### Calidad de vida: ejercicios y pruebas
 

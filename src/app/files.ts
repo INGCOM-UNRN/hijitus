@@ -42,7 +42,7 @@ import { makeZip, readZip } from './zip.js';
 import { editorTheme, theme } from './theme.js';
 import { editorExtensions, refreshIndentUnit } from './editor.js';
 import { resetCanvasMarks } from './canvas.js';
-import { renderTabs } from './tabs.js';
+import { refreshDirtyTabs, renderTabs } from './tabs.js';
 import { refreshTitle } from './titulo.js';
 import { external, r, runner, setExternal } from './ejecucion.js';
 import { refreshEntradas } from './entradasui.js';
@@ -118,11 +118,17 @@ export function hasPendingSave(): boolean {
   return saveTimer !== undefined || saving;
 }
 
+/** M91: ¿este archivo tiene cambios pendientes de guardar en el navegador? */
+export function isDirty(clave: string): boolean {
+  return clave === shownKey && hasPendingSave();
+}
+
 export function scheduleSave() {
   if (!storage || !shownKey) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void saveNow(), AUTOSAVE_MS);
   refreshTitle();
+  refreshDirtyTabs();
 }
 
 /** Guarda ya el archivo activo, si tiene cambios sin guardar (antes de cambiar de archivo). */
@@ -149,6 +155,7 @@ async function saveNow(): Promise<void> {
     .finally(() => {
       saving = false;
       refreshTitle();
+      refreshDirtyTabs();
     });
 }
 

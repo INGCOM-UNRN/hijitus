@@ -3752,3 +3752,12 @@ body.drop-active::after {
 .search-loc {
   color: var(--muted);
 }
+/* M91: indicador ● en la pestaña mientras hay cambios sin guardar (vía ::before para no alterar textContent). */
+.ftab.dirty::before {
+  content: '●';
+  display: inline-block;
+  margin-right: 0.3rem;
+  font-size: 9px;
+  color: var(--step);
+  vertical-align: middle;
+}
