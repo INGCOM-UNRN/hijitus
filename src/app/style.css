@@ -3649,3 +3649,18 @@ body.compacto .toolbar > .tb-group:not(.run) {
   opacity: 0.55;
   cursor: default;
 }
+/* M87: indicación visual al arrastrar .py o .zip sobre la ventana. */
+body.drop-active::after {
+  content: 'Soltá archivos .py o un proyecto .zip para abrir';
+  position: fixed;
+  inset: 0.75rem;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  border: 3px dashed var(--step);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--fg);
+  font: 600 18px system-ui, sans-serif;
+  pointer-events: none;
+}

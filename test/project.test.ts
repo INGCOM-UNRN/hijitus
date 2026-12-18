@@ -29,7 +29,7 @@ import {
   updateFile,
   zipName,
 } from '../src/app/project.js';
-import { crc32, makeZip } from '../src/app/zip.js';
+import { crc32, makeZip, readZip } from '../src/app/zip.js';
 
 describe('proyectos con varios archivos', () => {
   it('el primer proyecto reutiliza la clave anterior (migración sin copiar)', () => {
@@ -148,6 +148,14 @@ print(json.dumps({i.filename: [z.read(i).decode(), i.compress_type, list(i.date_
     expect(files['largo.py']![0]).toBe(largo);
     expect(files['largo.py']![1]).toBe(8); // deflate
     expect(files['vacio.py']).toEqual(['', 0, expect.any(Array)]);
+    // M87: readZip lee lo que generó makeZip (deflate, stored y UTF-8).
+    const read = await readZip(zip);
+    const dec = new TextDecoder();
+    expect(read.map((e) => [e.nombre, dec.decode(e.datos)])).toEqual([
+      ['año.py', 'x = "ñandú"\n'],
+      ['largo.py', largo],
+      ['vacio.py', ''],
+    ]);
   });
 
   it('cerrar la pestaña de un archivo no lo borra; la última no se cierra', () => {

@@ -112,3 +112,71 @@ export async function makeZip(entries: ZipEntry[]): Promise<Uint8Array> {
   }
   return out;
 }
+
+const MAX_ZIP_UNCOMPRESSED = 20 * 1024 * 1024;
+
+async function inflate(data: Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/**
+ * Lee un ZIP (métodos 0 = sin compresión y 8 = deflate-raw), verificando el
+ * CRC32 de cada entrada (M87). Puro: se prueba en Node.
+ */
+export async function readZip(buf: Uint8Array): Promise<ZipEntry[]> {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  // Buscar el End of Central Directory (0x06054b50) desde el final.
+  const minEocd = Math.max(0, buf.length - 65557);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= minEocd; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('El archivo no es un ZIP válido.');
+
+  const count = view.getUint16(eocd + 10, true);
+  const cdOffset = view.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  const entries: ZipEntry[] = [];
+  let pos = cdOffset;
+  let totalSize = 0;
+
+  for (let i = 0; i < count; i++) {
+    if (pos + 46 > buf.length || view.getUint32(pos, true) !== 0x02014b50) {
+      throw new Error('Directorio central del ZIP dañado.');
+    }
+    const method = view.getUint16(pos + 10, true);
+    const crc = view.getUint32(pos + 16, true);
+    const compSize = view.getUint32(pos + 20, true);
+    const uncompSize = view.getUint32(pos + 24, true);
+    const nameLen = view.getUint16(pos + 28, true);
+    const extraLen = view.getUint16(pos + 30, true);
+    const commentLen = view.getUint16(pos + 32, true);
+    const localOffset = view.getUint32(pos + 42, true);
+    const nombre = dec.decode(buf.subarray(pos + 46, pos + 46 + nameLen));
+    pos += 46 + nameLen + extraLen + commentLen;
+
+    if (nombre.endsWith('/')) continue;
+    totalSize += uncompSize;
+    if (totalSize > MAX_ZIP_UNCOMPRESSED) throw new Error('El ZIP supera el tamaño permitido.');
+
+    if (localOffset + 30 > buf.length || view.getUint32(localOffset, true) !== 0x04034b50) {
+      throw new Error(`Entrada dañada en el ZIP: ${nombre}`);
+    }
+    const lNameLen = view.getUint16(localOffset + 26, true);
+    const lExtraLen = view.getUint16(localOffset + 28, true);
+    const start = localOffset + 30 + lNameLen + lExtraLen;
+    if (start + compSize > buf.length) throw new Error(`Entrada truncada en el ZIP: ${nombre}`);
+    const comp = buf.subarray(start, start + compSize);
+    let datos: Uint8Array;
+    if (method === 0) datos = comp.slice();
+    else if (method === 8) datos = await inflate(comp);
+    else throw new Error(`Método de compresión no soportado (${method}) en ${nombre}`);
+    if (crc32(datos) !== crc) throw new Error(`Datos corruptos (CRC) en ${nombre}`);
+    entries.push({ nombre, datos });
+  }
+  return entries;
+}

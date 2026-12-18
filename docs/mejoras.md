@@ -1317,7 +1317,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - En `files.ts`, el diálogo de Proyectos suma el botón «Duplicar» (`duplicateWorkspaceAction`), que copia textos, metadatos y layouts en IndexedDB y abre la copia.
   - Lo prueban `test/project.test.ts` (M86) y `test/e2e/files.e2e.test.ts` (M86).
 
-#### M87 · Arrastrar un `.py` o un `.zip` a la ventana
+#### M87 · Arrastrar un `.py` o un `.zip` a la ventana ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** soltar archivos sobre la página los agrega al proyecto, como Ctrl+O. Un `.zip` de proyecto
@@ -1327,7 +1327,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - un `.py` de afuera se marca como externo, igual que al abrirlo con el menú (§5);
   - el zip que genera hijitus vuelve a abrirse igual;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `readZip` en `src/app/zip.ts` (sin dependencias, `DecompressionStream('deflate-raw')` + stored + CRC32).
+  - En `files.ts`, `dragover`/`dragleave`/`drop` sobre la ventana agregan `.py` como externos (§5) y abren un `.zip` (con sus `.py`, `.pruebas.yaml` y `.entradas.json`) como proyecto nuevo.
+  - Lo prueban `test/project.test.ts` (round-trip `makeZip`/`readZip`) y `test/e2e/files.e2e.test.ts` (M87).
 
 #### M88 · Plantillas de archivo nuevo
 

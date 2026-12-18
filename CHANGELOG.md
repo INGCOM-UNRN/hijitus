@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **archivos**: arrastrar archivos `.py` sobre la ventana los agrega al proyecto como externos, y arrastrar un `.zip` de proyecto lo abre como proyecto nuevo (con sus pruebas y entradas guardadas)
+
 - **archivos**: botón «Duplicar» en el diálogo de Proyectos para copiar un proyecto entero (archivos, layouts, pruebas y entradas) con claves nuevas y sin marca de guía
 
 - **interfaz**: los paneles vacíos (Variables, Lienzo, Consigna, Pruebas y Esquema) muestran un texto corto con su acción correspondiente y desaparecen en cuanto hay contenido

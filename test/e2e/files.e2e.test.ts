@@ -349,6 +349,36 @@ describe('proyectos con varios archivos', () => {
     expect(await text()).toBe('orig = 123\n');
     expect(errors).toEqual([]);
   });
+
+  it('arrastrar un .py lo agrega como externo, y arrastrar un .zip lo abre como proyecto nuevo (M87)', async () => {
+    // 1. Soltar un .py sobre la ventana.
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['saludo = "hola"\n'], 'arrastrado.py', { type: 'text/x-python' }));
+      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'arrastrado.py', null, { timeout: 5_000 });
+    await synced();
+    expect(await text()).toBe('saludo = "hola"\n');
+    expect(await page.evaluate(() => (window as any).__hijitus.isExternal())).toBe(true);
+
+    // 2. Descargar el proyecto como .zip y soltarlo sobre la ventana: abre un proyecto nuevo igual.
+    await page.click('#menubar >> text="Archivo"');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[role="menu"]:visible >> text=Descargar el proyecto (.zip)')]);
+    const zipBytes = [...readFileSync((await dl.path())!)];
+    await page.evaluate((bytes: number[]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(bytes)], 'reimportado.zip', { type: 'application/zip' }));
+      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, zipBytes);
+    await page.waitForFunction(() => document.getElementById('explorer-project')!.textContent === 'reimportado', null, { timeout: 5_000 });
+    await synced();
+    expect(await page.locator('#explorer-files .efile').allInnerTexts()).toContain('arrastrado.py');
+    await page.click('#explorer-files .efile:text-is("arrastrado.py")');
+    await synced();
+    expect(await text()).toBe('saludo = "hola"\n');
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('migración', () => {

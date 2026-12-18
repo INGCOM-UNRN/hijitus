@@ -35,7 +35,7 @@ import {
   type FileEntry,
   type Workspace,
 } from './project.js';
-import { makeZip } from './zip.js';
+import { makeZip, readZip } from './zip.js';
 import { editorTheme, theme } from './theme.js';
 import { editorExtensions, refreshIndentUnit } from './editor.js';
 import { resetCanvasMarks } from './canvas.js';
@@ -721,16 +721,109 @@ export function initFiles() {
     const input = e.target as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = '';
-    if (!files.length || !canSwitch()) return;
-    for (const file of files) {
-      const text = (await file.text()).replace(/\r\n?/g, '\n');
-      // Cada .py se agrega como archivo del proyecto. Uno de afuera puede ser de
-      // un tercero: se ejecuta aislado (§5).
-      if (!(await createFile(sanitizeFileName(file.name), text, { external: true, consigna: '', consignaUrl: '' }))) break;
+    await importPyFiles(files);
+  });
+
+  // M87: arrastrar .py o .zip sobre la ventana.
+  const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+  window.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    document.body.classList.add('drop-active');
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (e.relatedTarget === null) document.body.classList.remove('drop-active');
+  });
+  window.addEventListener('drop', (e) => {
+    document.body.classList.remove('drop-active');
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length) return;
+    e.preventDefault();
+    const zips = files.filter((f) => f.name.toLowerCase().endsWith('.zip'));
+    const pys = files.filter((f) => f.name.toLowerCase().endsWith('.py'));
+    if (zips.length) {
+      void importZipFile(zips[0]!);
+    } else if (pys.length) {
+      void importPyFiles(pys);
+    } else {
+      status([{ text: 'Solo se pueden soltar archivos .py o proyectos .zip.', cls: 'warn' }]);
     }
-    view.focus();
   });
 
   document.getElementById('project-btn')!.addEventListener('click', () => void showProjects());
   document.getElementById('file-new')!.addEventListener('click', () => void newFile());
+}
+
+/** Agrega uno o varios archivos .py al proyecto actual, marcados como externos (§5). */
+async function importPyFiles(files: File[]) {
+  if (!files.length || !canSwitch()) return;
+  for (const file of files) {
+    const text = (await file.text()).replace(/\r\n?/g, '\n');
+    if (!(await createFile(sanitizeFileName(file.name), text, { external: true, consigna: '', consignaUrl: '' }))) break;
+  }
+  view.focus();
+}
+
+/** M87: abre un .zip de proyecto (los .py, sus .pruebas.yaml y .entradas.json) como proyecto nuevo. */
+async function importZipFile(file: File) {
+  if (!canSwitch()) return;
+  try {
+    const entries = await readZip(new Uint8Array(await file.arrayBuffer()));
+    const dec = new TextDecoder();
+    const byName = new Map<string, string>();
+    for (const e of entries) {
+      const base = e.nombre.split('/').pop() ?? e.nombre;
+      if (!base || base.startsWith('.')) continue;
+      byName.set(base, dec.decode(e.datos).replace(/\r\n?/g, '\n'));
+    }
+    const pyEntries = [...byName.entries()].filter(([n]) => n.toLowerCase().endsWith('.py'));
+    if (!pyEntries.length) {
+      status([{ text: `«${file.name}» no contiene archivos .py.`, cls: 'warn' }]);
+      return;
+    }
+    const projName = file.name.replace(/\.zip$/i, '').trim().slice(0, 60) || 'Proyecto importado';
+    let w = newWorkspace(projName);
+    const first = pyEntries[0]!;
+    const firstName = sanitizeFileName(first[0]);
+    w = renameFile(w, w.activo, firstName);
+    const applyExtras = (ws: Workspace, clave: string, rawName: string): Workspace => {
+      const pruebas = byName.get(pruebasFileName(rawName));
+      let entradas: { nombre: string; texto: string }[] | undefined;
+      const rawEnt = byName.get(entradasFileName(rawName));
+      if (rawEnt) {
+        try {
+          const parsed: unknown = JSON.parse(rawEnt);
+          if (Array.isArray(parsed) && parsed.every((x) => x && typeof x.nombre === 'string' && typeof x.texto === 'string')) {
+            entradas = parsed as { nombre: string; texto: string }[];
+          }
+        } catch {
+          // Entradas inválidas: se ignoran.
+        }
+      }
+      if (!pruebas && !entradas) return ws;
+      return updateFile(ws, clave, (f) => ({
+        ...f,
+        ...(pruebas ? { pruebas } : {}),
+        ...(entradas ? { entradas } : {}),
+      }));
+    };
+    w = applyExtras(w, w.activo, first[0]);
+    const texts = new Map<string, string>([[w.activo, first[1]]]);
+    for (const [rawName, content] of pyEntries.slice(1)) {
+      const name = uniqueFileName(sanitizeFileName(rawName), w);
+      const added = addFile(w, name);
+      if (!added) break;
+      w = applyExtras(added.ws, added.file.clave, rawName);
+      texts.set(added.file.clave, content);
+    }
+    for (const [clave, content] of texts) {
+      await storage?.saveText(clave, content, true, '', '').catch(() => {});
+    }
+    await storage?.saveWorkspace(w).catch(() => {});
+    status([{ text: `Proyecto «${w.nombre}» abierto (${w.archivos.length} ${w.archivos.length === 1 ? 'archivo' : 'archivos'}).` }]);
+    await openWorkspace(w);
+  } catch (err) {
+    status([{ text: `No se pudo abrir «${file.name}»: ${(err as Error).message}`, cls: 'error' }]);
+  }
 }
