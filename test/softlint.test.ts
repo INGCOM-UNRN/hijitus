@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { softLint } from '../src/sync/lint.js';
+import { quickFixesAt, softLint } from '../src/sync/lint.js';
 import { blocksOf, getParser } from './helpers.js';
 
 async function lint(code: string) {
@@ -42,5 +42,46 @@ describe('avisos estáticos suaves (M139)', () => {
     const ws = await lint(code);
     const shadows = ws.filter((w) => w.kind === 'shadow-builtin');
     expect(shadows.map((w) => w.name)).toEqual(['list', 'sum']);
+  });
+});
+
+describe('correcciones rápidas (M140)', () => {
+  it('propone agregar «:» cuando falta al final de una cabecera', () => {
+    const code = 'if x > 0  # comentario\n    print(x)\n';
+    const fixes = quickFixesAt(code, 3);
+    const colon = fixes.find((f) => f.id === 'add-colon');
+    expect(colon).toBeDefined();
+    const c = colon!.changes[0]!;
+    const out = code.slice(0, c.from) + c.insert + code.slice(c.to);
+    expect(out).toBe('if x > 0:  # comentario\n    print(x)\n');
+  });
+
+  it('propone cambiar «=» por «==» en condiciones if/elif/while', () => {
+    const code = 'if x = 3:\n    pass\n';
+    const fixes = quickFixesAt(code, 5);
+    const eq = fixes.find((f) => f.id === 'assign-to-eq');
+    expect(eq).toBeDefined();
+    const c = eq!.changes[0]!;
+    const out = code.slice(0, c.from) + c.insert + code.slice(c.to);
+    expect(out).toBe('if x == 3:\n    pass\n');
+  });
+
+  it('propone cerrar paréntesis o corchetes sin cerrar', () => {
+    const code = 'print(len([1, 2\n';
+    const fixes = quickFixesAt(code, 5);
+    const close = fixes.find((f) => f.id === 'close-delim');
+    expect(close).toBeDefined();
+    const c = close!.changes[0]!;
+    const out = code.slice(0, c.from) + c.insert + code.slice(c.to);
+    expect(out).toBe('print(len([1, 2]))\n');
+  });
+
+  it('propone renombrar un builtin sombreado', async () => {
+    const code = 'list = [1, 2]\nprint(list)\n';
+    const ws = await lint(code);
+    const fixes = quickFixesAt(code, 2, ws);
+    const ren = fixes.find((f) => f.id.startsWith('rename-builtin:'));
+    expect(ren).toBeDefined();
+    expect(ren!.title).toContain('mi_list');
   });
 });

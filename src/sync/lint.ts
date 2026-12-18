@@ -512,3 +512,127 @@ export function softLint(tree: Tree, _text: string, model?: Module): SoftWarning
 
   return out.sort((a, b) => a.range.from - b.range.from);
 }
+
+// ------------------------------------------------------------------ correcciones rápidas (M140)
+
+export interface QuickFix {
+  id: string;
+  title: string;
+  changes: { from: number; to: number; insert: string }[];
+}
+
+const CLOSER: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
+const OPENER_OF: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+
+/** Parte de código de una línea física (antes de un `#` fuera de strings) y sus delimitadores abiertos. */
+function scanLineCode(line: string): {
+  codeEnd: number;
+  unclosed: string[];
+  bareAssignAt: number | null;
+} {
+  const stack: string[] = [];
+  let codeEnd = line.length;
+  let bareAssignAt: number | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (ch === '#') {
+      codeEnd = i;
+      break;
+    }
+    if (ch === '"' || ch === "'") {
+      const q = line.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
+      i += q.length;
+      while (i < line.length && !line.startsWith(q, i)) {
+        if (line[i] === '\\') i++;
+        i++;
+      }
+      i += q.length - 1;
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      stack.push(ch);
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      if (stack.length && stack[stack.length - 1] === OPENER_OF[ch]) stack.pop();
+      continue;
+    }
+    if (ch === '=' && stack.length === 0 && bareAssignAt === null) {
+      const prev = line[i - 1] ?? '';
+      const next = line[i + 1] ?? '';
+      if (next !== '=' && !'=!<>:+-*/%&|^~'.includes(prev)) bareAssignAt = i;
+    }
+  }
+  while (codeEnd > 0 && (line[codeEnd - 1] === ' ' || line[codeEnd - 1] === '\t' || line[codeEnd - 1] === '\r')) codeEnd--;
+  return { codeEnd, unclosed: stack, bareAssignAt };
+}
+
+/**
+ * Propone correcciones rápidas mecánicas (M140) para la línea donde está `pos`:
+ * - falta `:` al final de cabecera (`if`, `for`, `while`, `def`, etc.);
+ * - `=` en vez de `==` en condición (`if`/`elif`/`while`);
+ * - paréntesis/corchete/llave sin cerrar al final de la línea;
+ * - renombrar un builtin sombreado (`shadow-builtin`).
+ */
+export function quickFixesAt(text: string, pos: number, warnings: readonly SoftWarning[] = []): QuickFix[] {
+  const out: QuickFix[] = [];
+  const safePos = Math.max(0, Math.min(pos, text.length));
+  const lineStart = text.lastIndexOf('\n', safePos - 1) + 1;
+  const nextNl = text.indexOf('\n', safePos);
+  const lineEnd = nextNl < 0 ? text.length : nextNl;
+  const line = text.slice(lineStart, lineEnd);
+  const { codeEnd, unclosed, bareAssignAt } = scanLineCode(line);
+  const code = line.slice(0, codeEnd);
+
+  // 1) Paréntesis / corchete / llave sin cerrar en la línea.
+  if (unclosed.length > 0) {
+    const closing = [...unclosed]
+      .reverse()
+      .map((o) => CLOSER[o]!)
+      .join('');
+    out.push({
+      id: 'close-delim',
+      title: `Cerrar «${closing}» al final de la línea`,
+      changes: [{ from: lineStart + codeEnd, to: lineStart + codeEnd, insert: closing }],
+    });
+  }
+
+  // 2) `=` en vez de `==` en condición `if` / `elif` / `while`.
+  if (/^[ \t]*(?:if|elif|while)\b/.test(code) && bareAssignAt !== null) {
+    out.push({
+      id: 'assign-to-eq',
+      title: 'Cambiar «=» por «==» en la condición',
+      changes: [{ from: lineStart + bareAssignAt, to: lineStart + bareAssignAt + 1, insert: '==' }],
+    });
+  }
+
+  // 3) Falta `:` al final de cabecera de bloque.
+  if (
+    unclosed.length === 0 &&
+    /^[ \t]*(?:if|elif|else|for|while|def|class|try|except|finally|with)\b/.test(code) &&
+    !code.endsWith(':') &&
+    !code.endsWith('\\')
+  ) {
+    out.push({
+      id: 'add-colon',
+      title: 'Agregar «:» al final de la línea',
+      changes: [{ from: lineStart + codeEnd, to: lineStart + codeEnd, insert: ':' }],
+    });
+  }
+
+  // 4) Renombrar builtin sombreado en la línea.
+  const shadow = warnings.find((w) => w.kind === 'shadow-builtin' && w.name && w.range.from >= lineStart && w.range.to <= lineEnd);
+  if (shadow?.name) {
+    const oldName = shadow.name;
+    let fresh = `mi_${oldName}`;
+    let n = 2;
+    while (new RegExp(`\\b${fresh}\\b`).test(text)) fresh = `mi_${oldName}_${n++}`;
+    out.push({
+      id: `rename-builtin:${oldName}:${fresh}`,
+      title: `Renombrar «${oldName}» a «${fresh}»`,
+      changes: [{ from: shadow.range.from, to: shadow.range.to, insert: fresh }],
+    });
+  }
+
+  return out;
+}

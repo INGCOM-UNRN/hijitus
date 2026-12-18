@@ -2222,7 +2222,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
   Preferencias (e2e).
 - **Estado:** hecha. `softLint` en `src/sync/lint.ts` detecta variables sin usar (`unused-var`), código inalcanzable (`unreachable`) y sombreado de builtins (`shadow-builtin`). Se muestran con subrayado suave (`.cm-soft-warn`) + tooltip en `editor.ts` y contorno punteado (`.hijitus-soft-warn`) en bloques, configurables desde Configuración (`avisosEstaticos` en `prefs.ts` / `prefsui.ts`). Probado en `test/softlint.test.ts` y `test/e2e/app.e2e.test.ts`.
 
-#### M140 · Correcciones rápidas (*quick fixes*) en errores comunes
+#### M140 · Correcciones rápidas (*quick fixes*) en errores comunes ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** M139
 - **Qué:** ofrecer una acción de un clic (`Ctrl+.`) para arreglos mecánicos frecuentes: falta `:` al
@@ -2231,7 +2231,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 - **Dónde:** `src/app/editor.ts`, `src/sync/lint.ts`.
 - **Hecho cuando:** aplicar cada corrección rápida es una transacción deshacible de CodeMirror que
   elimina el diagnóstico (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `quickFixesAt` en `src/sync/lint.ts` y menú flotante accesible `Ctrl+.` (`#quickfix-menu`) más botones en el tooltip de avisos suaves en `src/app/editor.ts` (renombrar builtin usa `occurrences` en todo el ámbito). Probado en `test/softlint.test.ts` y `test/e2e/app.e2e.test.ts`.
 
 #### M141 · Regla de ancho de línea (79/88 columnas) y ajuste de línea configurable
 

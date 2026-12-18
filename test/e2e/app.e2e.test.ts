@@ -804,4 +804,51 @@ describe('IDE en el navegador', () => {
     await page.waitForFunction(() => document.querySelectorAll('.cm-soft-warn').length > 0, null, { timeout: 3000 });
     expect(consoleErrors).toEqual([]);
   });
+
+  it('correcciones rápidas con Ctrl+. aplican y se deshacen en un paso (M140)', async () => {
+    const setDoc = async (src: string, cursor: number) => {
+      await page.evaluate(
+        ({ s, pos }) => {
+          const v = (window as any).__hijitus.view;
+          v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: s }, selection: { anchor: pos } });
+          v.focus();
+        },
+        { s: src, pos: cursor },
+      );
+      await settle();
+    };
+
+    // 1) Falta `:`
+    await setDoc('if True\n    print(1)\n', 4);
+    await page.keyboard.press('Control+.');
+    await page.waitForSelector('#quickfix-menu button[data-fix-id="add-colon"]');
+    await page.click('#quickfix-menu button[data-fix-id="add-colon"]');
+    expect(await text()).toBe('if True:\n    print(1)\n');
+    await page.keyboard.press('Control+z');
+    expect(await text()).toBe('if True\n    print(1)\n');
+
+    // 2) `=` en vez de `==`
+    await setDoc('x = 1\nif x = 1:\n    print(x)\n', 11);
+    await page.keyboard.press('Control+.');
+    await page.waitForSelector('#quickfix-menu button[data-fix-id="assign-to-eq"]');
+    await page.click('#quickfix-menu button[data-fix-id="assign-to-eq"]');
+    expect(await text()).toBe('x = 1\nif x == 1:\n    print(x)\n');
+
+    // 3) Paréntesis sin cerrar
+    await setDoc('print(1 + 2\n', 5);
+    await page.keyboard.press('Control+.');
+    await page.waitForSelector('#quickfix-menu button[data-fix-id="close-delim"]');
+    await page.click('#quickfix-menu button[data-fix-id="close-delim"]');
+    expect(await text()).toBe('print(1 + 2)\n');
+
+    // 4) Renombrar builtin sombreado en todo su ámbito
+    await setDoc('list = [1, 2]\nprint(list)\n', 2);
+    await page.keyboard.press('Control+.');
+    await page.waitForSelector('#quickfix-menu button[data-fix-id^="rename-builtin:"]');
+    await page.click('#quickfix-menu button[data-fix-id^="rename-builtin:"]');
+    expect(await text()).toBe('mi_list = [1, 2]\nprint(mi_list)\n');
+    await settle();
+    expect(await page.locator('.cm-soft-warn[data-warn-kind="shadow-builtin"]').count()).toBe(0);
+    expect(consoleErrors).toEqual([]);
+  });
 });

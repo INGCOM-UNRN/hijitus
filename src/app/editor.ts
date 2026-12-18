@@ -12,7 +12,7 @@ import { accessibleDark } from './darktheme.js';
 import { Decoration, hoverTooltip, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { foldEffect, indentUnit as cmIndentUnit, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { allStmts, type Module } from '../sync/model.js';
-import { softLint, type SoftWarning } from '../sync/lint.js';
+import { quickFixesAt, softLint, type QuickFix, type SoftWarning } from '../sync/lint.js';
 import { onPrefsChange, prefs } from './prefstore.js';
 import { fromBlocks, stmtIdOf, syncMarks } from './sync/controller.js';
 import { byId, ctl, status, view, ws } from './ctx.js';
@@ -399,6 +399,7 @@ export const textCommands: Extension = [
       { key: 'Shift-Tab', run: holeCommand(-1) },
       { key: 'F12', run: (v) => goToDefinition(v.state.selection.main.head) },
       { key: 'F2', run: renameAtCursor },
+      { key: 'Mod-.', run: openQuickFixes },
       // M107: Ir a la línea con el diálogo de hijitus (el searchKeymap de basicSetup lo usa para «buscar siguiente»).
       {
         key: 'Mod-g',
@@ -475,6 +476,7 @@ const softWarningHover = hoverTooltip((v, pos) => {
   const hits = v.state.field(softWarningState).list.filter((w) => w.range.from <= pos && pos <= w.range.to);
   if (!hits.length) return null;
   const first = hits[0]!;
+  const fixes = resolveQuickFixes(v, pos);
   return {
     pos: first.range.from,
     end: first.range.to,
@@ -487,10 +489,110 @@ const softWarningHover = hoverTooltip((v, pos) => {
         p.textContent = h.message;
         dom.append(p);
       }
+      for (const fix of fixes) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cm-quickfix-inline';
+        btn.textContent = fix.title;
+        btn.addEventListener('click', () => applyQuickFix(v, fix));
+        dom.append(btn);
+      }
       return { dom };
     },
   };
 });
+
+// ------------------------------------------------------------------ correcciones rápidas (M140)
+
+function resolveQuickFixes(v: EditorView, pos: number): QuickFix[] {
+  const text = v.state.doc.toString();
+  const warnings = v.state.field(softWarningState).list;
+  const fixes = quickFixesAt(text, pos, warnings);
+  const ctx = nameContext(false);
+  return fixes.map((f) => {
+    if (!f.id.startsWith('rename-builtin:') || !ctx) return f;
+    const [, , fresh] = f.id.split(':');
+    const target = f.changes[0];
+    if (!fresh || !target) return f;
+    const ref = nameAt(ctx, target.from);
+    if (!ref) return f;
+    const occ = occurrences(ctx, ref);
+    if (!occ.length) return f;
+    return { ...f, changes: occ.map((o) => ({ from: o.from, to: o.to, insert: fresh })) };
+  });
+}
+
+function applyQuickFix(v: EditorView, fix: QuickFix) {
+  v.dispatch({ changes: fix.changes, userEvent: 'input.quickfix' });
+  v.focus();
+}
+
+let activeQuickFixCleanup: (() => void) | null = null;
+
+function closeQuickFixMenu() {
+  activeQuickFixCleanup?.();
+  activeQuickFixCleanup = null;
+}
+
+/** Ctrl+. (M140): menú de correcciones rápidas en la posición del cursor. */
+export function openQuickFixes(v: EditorView): boolean {
+  closeQuickFixMenu();
+  const pos = v.state.selection.main.head;
+  const fixes = resolveQuickFixes(v, pos);
+  if (!fixes.length) {
+    warnStatus('No hay correcciones rápidas disponibles en esta línea.');
+    return true;
+  }
+  const menu = document.createElement('div');
+  menu.id = 'quickfix-menu';
+  menu.className = 'cm-quickfix-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Correcciones rápidas');
+  const coords = v.coordsAtPos(pos);
+  if (coords) {
+    menu.style.left = `${Math.max(8, Math.min(coords.left, window.innerWidth - 280))}px`;
+    menu.style.top = `${Math.max(8, Math.min(coords.bottom + 4, window.innerHeight - 160))}px`;
+  }
+  const buttons: HTMLButtonElement[] = [];
+  for (const fix of fixes) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'menuitem');
+    btn.dataset.fixId = fix.id;
+    btn.textContent = fix.title;
+    btn.addEventListener('click', () => {
+      closeQuickFixMenu();
+      applyQuickFix(v, fix);
+    });
+    menu.append(btn);
+    buttons.push(btn);
+  }
+  const onDocMouseDown = (ev: MouseEvent) => {
+    if (!menu.contains(ev.target as Node)) closeQuickFixMenu();
+  };
+  activeQuickFixCleanup = () => {
+    document.removeEventListener('mousedown', onDocMouseDown, true);
+    menu.remove();
+  };
+  menu.addEventListener('keydown', (ev) => {
+    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      closeQuickFixMenu();
+      v.focus();
+    } else if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      buttons[(idx + 1) % buttons.length]?.focus();
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      buttons[(idx - 1 + buttons.length) % buttons.length]?.focus();
+    }
+  });
+  document.addEventListener('mousedown', onDocMouseDown, true);
+  document.body.append(menu);
+  buttons[0]?.focus();
+  return true;
+}
 
 let softWarnedBlocks: Blockly.BlockSvg[] = [];
 

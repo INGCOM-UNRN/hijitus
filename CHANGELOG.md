@@ -12,6 +12,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **editor**: correcciones rápidas con `Ctrl+.` (y desde el aviso al pasar el cursor) para agregar `:` faltante, cambiar `=` por `==` en condiciones, cerrar delimitadores abiertos y renombrar builtins sombreados en todo su ámbito
+
 - **editor**: avisos estáticos suaves (silenciables desde Configuración) en texto y bloques para variables sin usar, código inalcanzable tras `return`/`break`/`continue`/`raise` y nombres que ocultan funciones incorporadas de Python
 
 - **seguridad**: Content-Security-Policy estricta sin `'unsafe-inline'` en `script-src` para la página principal (vía `<meta>`, Service Worker y `hijitus-serve`) y para el iframe aislado (`public/hijitus-sandbox.js`)
