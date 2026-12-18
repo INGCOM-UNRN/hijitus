@@ -133,7 +133,7 @@ export async function refreshCasos() {
       const empty = document.createElement('div');
       empty.className = 'panel-empty';
       const txt = document.createElement('p');
-      txt.textContent = 'Las pruebas verifican automáticamente si tu programa da las salidas esperadas. Este archivo todavía no tiene pruebas.';
+      txt.textContent = 'Las pruebas verifican automáticamente si tu programa da las salidas esperadas. Vienen incluidas con los ejercicios de las guías y consignas, o podés escribir las tuyas.';
       const actions = document.createElement('div');
       actions.className = 'panel-empty-actions';
       const btn = document.createElement('button');
