@@ -12,6 +12,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **lienzo**: botones «Exportar PNG» y «Exportar SVG» en la barra del panel Lienzo para descargar el dibujo actual (incluyendo fondo y cursores de `turtle`)
+
 - **runtime**: botón «Reiniciar Python» (en el menú `⋯` de la terminal y en Ejecutar) para reciclar el intérprete y limpiar las variables del REPL promoviendo el Worker de reserva, junto con el indicador de estado del Worker principal y de reserva en la barra de la terminal
 
 - **editor**: correcciones rápidas con `Ctrl+.` (y desde el aviso al pasar el cursor) para agregar `:` faltante, cambiar `=` por `==` en condiciones, cerrar delimitadores abiertos y renombrar builtins sombreados en todo su ámbito

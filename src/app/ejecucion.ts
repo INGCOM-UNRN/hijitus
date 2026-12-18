@@ -10,7 +10,7 @@ import { setTitleRunState } from './titulo.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd } from '../runtime/protocol.js';
 import { runToHere, showSelected, toggleBreakpointHere } from './canvas.js';
-import { activate, editorStateOf, projectSources, scheduleSave } from './files.js';
+import { activate, downloadBlob, editorStateOf, projectSources, scheduleSave } from './files.js';
 import { renderTabs } from './tabs.js';
 
 // ------------------------------------------------------------------ ejecución y depuración (SPEC §4)
@@ -349,6 +349,15 @@ export function initRun() {
   new MutationObserver(syncVarsEmpty).observe(varsBody, { childList: true });
   syncVarsEmpty();
   document.getElementById('vars-empty-debug')!.addEventListener('click', () => buttons.debug.click());
+
+  document.getElementById('lienzo-export-png')!.addEventListener('click', () => {
+    if (!runner) return;
+    void runner.exportLienzoPng().then((blob) => downloadBlob(blob, 'lienzo.png'));
+  });
+  document.getElementById('lienzo-export-svg')!.addEventListener('click', () => {
+    if (!runner) return;
+    downloadBlob(new Blob([runner.exportLienzoSvg()], { type: 'image/svg+xml;charset=utf-8' }), 'lienzo.svg');
+  });
 
   document.getElementById('lienzo-empty-example')!.addEventListener('click', () => {
     const ejemplo = [

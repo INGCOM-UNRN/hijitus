@@ -1108,4 +1108,31 @@ describe('ejecución desde la interfaz', () => {
     expect(await consoleText()).toContain('NameError');
     expect(errors).toEqual([]);
   });
+
+  it('exportar Lienzo como PNG y SVG descarga ambos formatos con el dibujo (M163)', async () => {
+    const fs = await import('node:fs');
+    await setText(
+      'import lienzo\nlienzo.rect(0, 0, 400, 100, "#75AADB", relleno=True)\nlienzo.circulo(200, 150, 28, "#FCBF49", relleno=True)\n',
+    );
+    await page.waitForTimeout(300);
+    await page.click('#btn-run');
+    await idle();
+
+    expect(await page.locator('#lienzo-export-png').isDisabled()).toBe(false);
+    expect(await page.locator('#lienzo-export-svg').isDisabled()).toBe(false);
+
+    const [pngDl] = await Promise.all([page.waitForEvent('download'), page.click('#lienzo-export-png')]);
+    expect(pngDl.suggestedFilename()).toBe('lienzo.png');
+    const pngBytes = fs.readFileSync(await pngDl.path());
+    // Firma mágica PNG: 89 50 4E 47
+    expect([...pngBytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+    const [svgDl] = await Promise.all([page.waitForEvent('download'), page.click('#lienzo-export-svg')]);
+    expect(svgDl.suggestedFilename()).toBe('lienzo.svg');
+    const svgText = fs.readFileSync(await svgDl.path(), 'utf8');
+    expect(svgText).toContain('<svg ');
+    expect(svgText).toContain('#75AADB');
+    expect(svgText).toContain('#FCBF49');
+    expect(errors).toEqual([]);
+  });
 });

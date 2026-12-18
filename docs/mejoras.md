@@ -2458,14 +2458,14 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 
 #### Categoría 5 · Lienzo gráfico, Turtle y medios (M163–M172)
 
-#### M163 · Exportar el dibujo del lienzo y de `turtle` como PNG y SVG
+#### M163 · Exportar el dibujo del lienzo y de `turtle` como PNG y SVG ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
 - **Qué:** botones en la barra del panel Lienzo para descargar la imagen actual en PNG (desde el canvas)
   y en SVG (reconstruyendo las primitivas dibujadas en la corrida).
 - **Dónde:** `src/app/lienzo.ts` (o `run.ts`), `src/runtime/turtle.py`.
 - **Hecho cuando:** ambos formatos descargan el dibujo completo con el fondo correcto, probado en e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `src/app/lienzoexport.ts` (`drawOpsToSvg`, `compositeCanvasPng`), botones `#lienzo-export-png` y `#lienzo-export-svg` en la barra del panel Lienzo (`index.html`, `src/app/run.ts`, `src/app/ejecucion.ts`). Probado en `test/lienzoexport.test.ts` y `test/e2e/debugui.e2e.test.ts`.
 
 #### M164 · Grabar una animación del lienzo o de `turtle` como WebM o GIF
 

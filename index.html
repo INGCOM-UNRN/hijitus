@@ -248,6 +248,11 @@
       <section id="esquema" class="esquema" aria-label="Esquema del programa"></section>
       <section id="historial" class="historial" aria-label="Historial de versiones"></section>
       <div id="lienzo-wrap">
+        <div class="panel-bar lienzo-bar">
+          <span class="spacer"></span>
+          <button id="lienzo-export-png" type="button" title="Descargar el dibujo actual como PNG" disabled>Exportar PNG</button>
+          <button id="lienzo-export-svg" type="button" title="Descargar el dibujo actual como SVG" disabled>Exportar SVG</button>
+        </div>
         <div id="lienzo-empty" class="panel-empty">
           <p>Este panel muestra lo que dibuja <code>import lienzo</code> o <code>import turtle</code>.</p>
           <div class="panel-empty-actions">

@@ -23,6 +23,7 @@ import { esOpaca, lineasEntrada, llamadaDe, veredictoDe, type Caso, type Modo, t
 import { breakpointConditions, breakpointLines, markActive, markError, markSubexpr } from './debugui.js';
 import { diffPause, frameKey, type Change } from './varsdiff.js';
 import { renderMemory } from './memory.js';
+import { compositeCanvasPng, drawOpsToSvg } from './lienzoexport.js';
 import { onPrefsChange, prefs, setPrefs } from './prefstore.js';
 
 /**
@@ -1907,6 +1908,25 @@ export class Runner {
   private turtles = new Map<number, Extract<DrawOp, { op: 'tortuga' }>>();
   private turtlesDirty = false;
   private drewThisRun = false;
+  private drawnOps: DrawOp[] = [];
+  private lienzoBg = '#ffffff';
+
+  private updateLienzoExportButtons() {
+    const png = document.getElementById('lienzo-export-png') as HTMLButtonElement | null;
+    const svg = document.getElementById('lienzo-export-svg') as HTMLButtonElement | null;
+    const off = !this.drewThisRun;
+    if (png) png.disabled = off;
+    if (svg) svg.disabled = off;
+  }
+
+  exportLienzoSvg(): string {
+    return drawOpsToSvg(this.drawnOps, this.canvas.width, this.canvas.height, this.lienzoBg);
+  }
+
+  exportLienzoPng(): Promise<Blob> {
+    const bg = this.canvas.style.background || this.lienzoBg;
+    return compositeCanvasPng(this.canvas, this.turtleLayer, bg);
+  }
 
   showTab(t: Tab) {
     this.d.showPanel(t);
@@ -1916,8 +1936,11 @@ export class Runner {
     const ctx = this.canvas.getContext('2d');
     ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.canvas.style.background = '';
+    this.lienzoBg = '#ffffff';
+    this.drawnOps = [];
     this.turtles.clear();
     this.drawTurtles();
+    this.updateLienzoExportButtons();
   }
 
   /** Cursor de cada tortuga visible: la flecha clásica de turtle. */
@@ -1955,7 +1978,9 @@ export class Runner {
     if (!this.drewThisRun) {
       this.drewThisRun = true;
       this.showTab('lienzo');
+      this.updateLienzoExportButtons();
     }
+    this.drawnOps.push(...ops);
     for (const o of ops) {
       ctx.save();
       switch (o.op) {
@@ -2011,6 +2036,7 @@ export class Runner {
           break;
         case 'fondo':
           this.canvas.style.background = o.color;
+          this.lienzoBg = o.color;
           break;
         case 'tortuga':
           this.turtles.set(o.id, o);
