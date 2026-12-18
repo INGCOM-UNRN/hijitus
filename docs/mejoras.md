@@ -2767,7 +2767,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 
 #### Categoría 8 · Apunte integrado y estudio (M193–M202)
 
-#### M193 · Resaltado de pasajes y notas personales en el Apunte
+#### M193 · Resaltado de pasajes y notas personales en el Apunte ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
 - **Qué:** seleccionar texto dentro del Apunte para resaltarlo o adjuntar una nota personal guardada en
@@ -2775,7 +2775,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 - **Dónde:** `src/app/apunte_ui.ts`, `src/app/storage.ts`, `src/app/style.css`.
 - **Hecho cuando:** los resaltados y notas sobreviven a la recarga, se pueden borrar y cumplen contraste
   AA en ambos temas (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. Almacén `apunte_study` (DB v3) en `src/app/storage.ts`, lógica y `applyHighlights` en `src/app/apunte_study.ts`, botones `#apunte-highlight-btn` / `#apunte-notas-btn` y cajón `#apunte-notas-drawer` en `src/app/apunte_ui.ts` e `index.html`. Probado en `test/apunte-study.test.ts` y `test/e2e/apunte.e2e.test.ts` (incluyendo contraste AA en claro/oscuro).
 
 #### M194 · Marcadores (*bookmarks*) de secciones del Apunte
 

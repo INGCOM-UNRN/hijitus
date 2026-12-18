@@ -134,7 +134,7 @@ beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
   browser = await launchBrowser();
-  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 }, bypassCSP: true });
   await page.goto(`${server.resolvedUrls!.local[0]!}#apunte=lazos&seccion=while-lazos`);
   await page.waitForSelector('#apunte-body h1');
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
@@ -284,5 +284,45 @@ describe('panel Apunte', () => {
       await page.waitForTimeout(200);
       expect(await contrastViolations(), t).toEqual([]);
     }
+  });
+
+  it('resaltados y notas personales en el Apunte persisten tras recargar y pasan contraste AA (M193)', async () => {
+    await page.click('#tab-apunte');
+    await page.waitForSelector('#apunte-body p');
+    const frase = await page.evaluate(() => {
+      const p = document.querySelector('#apunte-body p');
+      return (p?.textContent ?? '').trim().split(/\s+/).slice(0, 4).join(' ');
+    });
+    expect(frase.length).toBeGreaterThan(3);
+
+    await page.click('#apunte-highlight-btn');
+    await page.waitForSelector('#apunte-nota-pasaje');
+    await page.fill('#apunte-nota-pasaje', frase);
+    await page.fill('#apunte-nota-texto', 'Recordar para el parcial');
+    await page.click('dialog[open] button[type="submit"]');
+
+    await page.waitForSelector('#apunte-body mark.apunte-hl');
+    expect((await page.locator('#apunte-body mark.apunte-hl').allTextContents()).join('')).toBe(frase);
+    expect(await page.locator('#apunte-notas-btn').innerText()).toContain('Notas (1)');
+
+    // Persiste tras recargar (IndexedDB)
+    await page.reload();
+    await page.click('#tab-apunte');
+    await page.waitForSelector('#apunte-body mark.apunte-hl', { timeout: 15_000 });
+    await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
+    expect(await page.locator('#apunte-notas-btn').innerText()).toContain('Notas (1)');
+
+    // Abrir cajón de notas, verificar contraste AA en ambos temas y borrar
+    await page.click('#apunte-notas-btn');
+    await page.waitForSelector('#apunte-notas-drawer .apunte-nota-item');
+    expect(await page.locator('#apunte-notas-drawer').innerText()).toContain('Recordar para el parcial');
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.waitForTimeout(150);
+      expect(await contrastViolations(), t).toEqual([]);
+    }
+    await page.click('#apunte-notas-drawer .apunte-nota-del');
+    await page.waitForFunction(() => document.querySelectorAll('#apunte-body mark.apunte-hl').length === 0, null, { timeout: 5000 });
+    expect(await page.locator('#apunte-notas-btn').innerText()).toBe('Notas');
   });
 });

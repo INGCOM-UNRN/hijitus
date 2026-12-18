@@ -10,6 +10,14 @@ import { EditorState } from '@codemirror/state';
 import { showBlocksReadOnly } from './apunte_blocks.js';
 import { renderApuntePagina, type ApunteExerciseState } from './apunte_render.js';
 import {
+  addNota,
+  applyHighlights,
+  isApunteNota,
+  removeNota,
+  type ApunteNota,
+} from './apunte_study.js';
+import { ask, el as dlgEl } from './dialogs.js';
+import {
   apunteBaseUrl,
   apunteFileName,
   apunteItemKey,
@@ -60,10 +68,172 @@ const baseUrl = () => apunteBaseUrl(new URL(__HIJITUS_APUNTE__, location.href).h
 let indiceCache: ApunteIndice | null = null;
 const paginasCache = new Map<string, ApuntePagina>();
 let currentSlug = '';
+let currentTitle = '';
 let readingMode = false;
 let initialized = false;
 /** Claves `slug/ejId` que ya tienen código distinto al inicial (`◐`). */
 const startedExercises = new Set<string>();
+let apunteNotas: ApunteNota[] = [];
+let notasLoaded = false;
+
+async function ensureNotasLoaded() {
+  if (notasLoaded) return;
+  notasLoaded = true;
+  if (!storage) return;
+  try {
+    const raw = await storage.loadApunteStudy<unknown>('notas');
+    if (Array.isArray(raw)) apunteNotas = raw.filter(isApunteNota);
+  } catch {
+    apunteNotas = [];
+  }
+}
+
+async function persistNotas() {
+  if (!storage) return;
+  try {
+    await storage.saveApunteStudy('notas', apunteNotas);
+  } catch {
+    // ignorar si IndexedDB no está disponible
+  }
+}
+
+function updateNotasButton() {
+  const btn = el<HTMLButtonElement>('apunte-notas-btn');
+  if (!btn) return;
+  btn.textContent = apunteNotas.length ? `Notas (${apunteNotas.length})` : 'Notas';
+}
+
+function applyCurrentPageHighlights() {
+  const body = el('apunte-body');
+  if (!body || !currentSlug) return;
+  applyHighlights(
+    body,
+    apunteNotas.filter((n) => n.slug === currentSlug),
+  );
+}
+
+function renderNotasDrawer() {
+  const drawer = el('apunte-notas-drawer');
+  if (!drawer) return;
+  drawer.replaceChildren();
+  const header = document.createElement('div');
+  header.className = 'apunte-drawer-head';
+  const h = document.createElement('strong');
+  h.textContent = `Notas y resaltados (${apunteNotas.length})`;
+  const actions = document.createElement('div');
+  actions.className = 'apunte-drawer-actions';
+  actions.id = 'apunte-notas-actions';
+  header.append(h, actions);
+  drawer.append(header);
+
+  if (!apunteNotas.length) {
+    const p = document.createElement('p');
+    p.className = 'apunte-drawer-empty';
+    p.textContent = 'Seleccioná texto en el apunte y pulsá «Resaltar / Nota» para guardar pasajes o notas personales.';
+    drawer.append(p);
+    return;
+  }
+
+  const ul = document.createElement('ul');
+  ul.className = 'apunte-notas-list';
+  for (const n of apunteNotas) {
+    const li = document.createElement('li');
+    li.className = 'apunte-nota-item';
+    li.dataset.notaId = n.id;
+    const meta = document.createElement('div');
+    meta.className = 'apunte-nota-meta';
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'apunte-nota-go';
+    go.textContent = n.seccion ? `${n.titulo} — ${n.seccion}` : n.titulo;
+    go.addEventListener('click', () => void loadPage(n.slug));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'apunte-nota-del';
+    del.textContent = 'Borrar';
+    del.addEventListener('click', () => {
+      apunteNotas = removeNota(apunteNotas, n.id);
+      void persistNotas();
+      updateNotasButton();
+      applyCurrentPageHighlights();
+      renderNotasDrawer();
+    });
+    meta.append(go, del);
+    li.append(meta);
+    if (n.pasaje) {
+      const bq = document.createElement('blockquote');
+      bq.textContent = n.pasaje;
+      li.append(bq);
+    }
+    if (n.nota) {
+      const p = document.createElement('p');
+      p.textContent = n.nota;
+      li.append(p);
+    }
+    ul.append(li);
+  }
+  drawer.append(ul);
+}
+
+function selectedApuntePassage(): { pasaje: string; seccion: string } {
+  const body = el('apunte-body');
+  const sel = window.getSelection();
+  if (!body || !sel || sel.rangeCount === 0 || sel.isCollapsed) return { pasaje: '', seccion: '' };
+  const range = sel.getRangeAt(0);
+  if (!body.contains(range.commonAncestorContainer)) return { pasaje: '', seccion: '' };
+  const pasaje = sel.toString().replace(/\s+/g, ' ').trim();
+  let seccion = '';
+  let node: Node | null = range.startContainer;
+  while (node && node !== body) {
+    if (node instanceof HTMLElement && node.tagName === 'SECTION') {
+      const h = node.querySelector('h2, h3');
+      if (h?.textContent) {
+        seccion = h.textContent.trim();
+        break;
+      }
+    }
+    node = node.parentNode;
+  }
+  return { pasaje, seccion };
+}
+
+async function promptAddNota() {
+  if (!currentSlug) return;
+  await ensureNotasLoaded();
+  const { pasaje, seccion } = selectedApuntePassage();
+  const pasajeInput = dlgEl('textarea');
+  pasajeInput.id = 'apunte-nota-pasaje';
+  pasajeInput.rows = 2;
+  pasajeInput.value = pasaje;
+  pasajeInput.placeholder = 'Pasaje del apunte a resaltar (opcional)';
+  const notaInput = dlgEl('textarea');
+  notaInput.id = 'apunte-nota-texto';
+  notaInput.rows = 3;
+  notaInput.placeholder = 'Tu nota personal (opcional)';
+  const pLab = dlgEl('label', 'Pasaje a resaltar', 'pref');
+  pLab.append(pasajeInput);
+  const nLab = dlgEl('label', 'Nota personal', 'pref');
+  nLab.append(notaInput);
+  const ok = await ask('Resaltar / Nota en el Apunte', [pLab, nLab], 'Guardar');
+  if (!ok) return;
+  const pText = pasajeInput.value.trim();
+  const nText = notaInput.value.trim();
+  if (!pText && !nText) return;
+  apunteNotas = addNota(apunteNotas, {
+    id: crypto.randomUUID(),
+    slug: currentSlug,
+    titulo: currentTitle || currentSlug,
+    seccion,
+    pasaje: pText,
+    nota: nText,
+    fecha: Date.now(),
+  });
+  await persistNotas();
+  updateNotasButton();
+  applyCurrentPageHighlights();
+  const drawer = el('apunte-notas-drawer');
+  if (drawer && !drawer.hidden) renderNotasDrawer();
+}
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
@@ -463,9 +633,12 @@ async function loadPage(slug: string, ancla = '', restoreScroll?: number) {
     }
 
     currentSlug = meta.slug;
+    currentTitle = meta.titulo;
+    await ensureNotasLoaded();
     await refreshApunteProgress();
     if (stale()) return;
     updateNavButtons(indice, meta.slug);
+    updateNotasButton();
     renderToc(pagina);
 
     const body = el('apunte-body');
@@ -497,6 +670,8 @@ async function loadPage(slug: string, ancla = '', restoreScroll?: number) {
         getExerciseState,
       }),
     );
+
+    applyCurrentPageHighlights();
 
     if (ancla) {
       scrollToAncla(ancla);
@@ -561,6 +736,23 @@ export function initApunte() {
   el<HTMLButtonElement>('apunte-font-inc')?.addEventListener('click', () => applyFontScale(loadFontScale() + 10));
   el<HTMLButtonElement>('apunte-margin-dec')?.addEventListener('click', () => applyMarginLevel(loadMarginLevel() - 1));
   el<HTMLButtonElement>('apunte-margin-inc')?.addEventListener('click', () => applyMarginLevel(loadMarginLevel() + 1));
+
+  el<HTMLButtonElement>('apunte-highlight-btn')?.addEventListener('click', () => void promptAddNota());
+
+  el<HTMLButtonElement>('apunte-notas-btn')?.addEventListener('click', () => {
+    const drawer = el('apunte-notas-drawer');
+    const btn = el<HTMLButtonElement>('apunte-notas-btn');
+    if (!drawer || !btn) return;
+    const open = drawer.hidden;
+    drawer.hidden = !open;
+    btn.setAttribute('aria-pressed', String(open));
+    if (open) {
+      void ensureNotasLoaded().then(() => {
+        updateNotasButton();
+        renderNotasDrawer();
+      });
+    }
+  });
 
   el<HTMLButtonElement>('apunte-read-mode')?.addEventListener('click', () => setReadingMode(!readingMode));
 

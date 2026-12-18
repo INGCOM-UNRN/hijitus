@@ -11,7 +11,7 @@
 import { isWorkspace, type Workspace } from './project.js';
 
 const DB_NAME = 'hijitus';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 export const MAX_VERSIONS = 50;
 
 export interface Layout {
@@ -85,6 +85,8 @@ export class Storage {
       // v2: proyectos con varios archivos. Lo guardado en v1 queda donde estaba:
       // el primer proyecto usa su clave (`LEGACY_KEY`) para `programa.py`.
       if (e.oldVersion < 2) db.createObjectStore('workspaces', { keyPath: 'id' });
+      // v3: notas, pasajes resaltados y marcadores del Apunte (M193, M194).
+      if (e.oldVersion < 3) db.createObjectStore('apunte_study');
     };
     const db = await req(r);
     // Otra pestaña quiere borrar la base («Borrar todos mis datos», M50): se suelta.
@@ -204,6 +206,18 @@ export class Storage {
   async saveLayout(project: string, layout: Layout): Promise<void> {
     const tx = this.db.transaction('layouts', 'readwrite');
     tx.objectStore('layouts').put(layout, project);
+    await done(tx);
+  }
+
+  /** Datos de estudio del Apunte (notas, resaltados y marcadores: M193, M194). */
+  async loadApunteStudy<T>(key: string): Promise<T | null> {
+    const tx = this.db.transaction('apunte_study');
+    return ((await req(tx.objectStore('apunte_study').get(key))) as T | undefined) ?? null;
+  }
+
+  async saveApunteStudy<T>(key: string, value: T): Promise<void> {
+    const tx = this.db.transaction('apunte_study', 'readwrite');
+    tx.objectStore('apunte_study').put(value, key);
     await done(tx);
   }
 }
