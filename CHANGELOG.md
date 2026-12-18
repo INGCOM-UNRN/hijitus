@@ -6,6 +6,10 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ## [Sin publicar]
 
+### Eliminado
+
+- **apunte**: quitados los botones «Ver en bloques» y «Memoria» (y el diálogo de bloques de solo lectura) de los ejemplos ejecutables del Apunte para simplificar la barra de acciones
+
 ### Corregido
 
 - **editor**: formatear un programa que ya estaba formateado avisa «Sin cambios: el programa ya estaba formateado.» en lugar de dejar la barra de estado en «Formateando…»

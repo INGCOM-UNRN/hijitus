@@ -7,7 +7,6 @@
  * progresivas (desbloqueadas al tener código guardado `◐`).
  */
 import { EditorState } from '@codemirror/state';
-import { showBlocksReadOnly } from './apunte_blocks.js';
 import { renderApuntePagina, type ApunteExerciseState } from './apunte_render.js';
 import {
   addNota,
@@ -764,12 +763,10 @@ async function loadPage(slug: string, ancla = '', restoreScroll?: number) {
           setReadingMode(false);
           void runApunteSnippet(code, opts.mode, {
             ...(entrada ? { inputs: entrada } : {}),
-            ...(opts.memory ? { memory: true } : {}),
             ...(opts.label ? { label: opts.label } : {}),
           });
         },
         onToEditor: (s, id, code) => void openInApunteProject(s, id, code),
-        onViewBlocks: (code) => showBlocksReadOnly(code),
         onSolveExercise: (s, ejId, enunciado) => {
           const starter = `# Ejercicio ${ejId}\n`;
           const md = `# Ejercicio ${ejId}\n\n${enunciado}`;

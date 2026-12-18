@@ -18,9 +18,8 @@ export type ApunteExerciseState = 'nuevo' | 'empezado';
 export interface ApunteCallbacks {
   onNavigate: (pagina: string, ancla: string) => void;
   onOpenBank: (ref: ApunteBancoRef) => void;
-  onRunCode: (code: string, entrada: string[] | undefined, opts: { mode: 'run' | 'debug'; memory?: boolean; label?: string }) => void;
+  onRunCode: (code: string, entrada: string[] | undefined, opts: { mode: 'run' | 'debug'; label?: string }) => void;
   onToEditor: (slug: string, id: string, code: string) => void;
-  onViewBlocks: (code: string) => void;
   onSolveExercise: (slug: string, ejId: string, enunciado: string) => void;
   onCompareSolution: (slug: string, ejId: string, solCode: string) => void;
   getExerciseState: (slug: string, ejId: string) => ApunteExerciseState;
@@ -238,12 +237,6 @@ function renderBloques(
           );
           addBtn('Al editor', 'Copiar al proyecto «Apunte» para editarlo', () =>
             cb.onToEditor(slug, codeId, b.valor),
-          );
-          addBtn('Ver en bloques', 'Ver este ejemplo como bloques de solo lectura', () =>
-            cb.onViewBlocks(b.valor),
-          );
-          addBtn('Memoria', 'Ejecutar y mostrar la vista de memoria', () =>
-            cb.onRunCode(b.valor, b.entrada, { mode: 'run', memory: true, label }),
           );
 
           if (b.entrada && b.entrada.length > 0) {

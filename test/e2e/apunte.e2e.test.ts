@@ -195,26 +195,24 @@ describe('panel Apunte', () => {
     await page.waitForFunction(() => document.querySelector('#apunte-body h1')?.textContent === '3. Lazos');
   });
 
-  it('ejecuta ejemplo efímero, abre bloques de solo lectura y copia al editor en proyecto Apunte', async () => {
+  it('ejecuta ejemplo efímero y copia al editor en proyecto Apunte (sin Ver en bloques ni Memoria)', async () => {
     await page.waitForFunction(() => (window as any).__hijitus?.runner()?.current === 'idle', null, { timeout: 60_000 });
     const beforeDoc = await page.evaluate(() => (window as any).__hijitus.view.state.doc.toString());
 
-    await page.locator('#apunte-body .apunte-code-run').first().getByRole('button', { name: 'Ejecutar' }).click();
+    const example = page.locator('#apunte-body .apunte-code-run').first();
+    expect(await example.getByRole('button', { name: 'Ver en bloques' }).count()).toBe(0);
+    expect(await example.getByRole('button', { name: 'Memoria' }).count()).toBe(0);
+
+    await example.getByRole('button', { name: 'Ejecutar' }).click();
     await page.waitForFunction(() => (document.getElementById('console-out')?.textContent ?? '').includes('SUMA= 6'), null, {
       timeout: 30_000,
     });
     // El editor del estudiante no se tocó
     expect(await page.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toBe(beforeDoc);
 
-    // Ver en bloques de solo lectura
-    await page.click('#tab-apunte');
-    await page.locator('#apunte-body .apunte-code-run').first().getByRole('button', { name: 'Ver en bloques' }).click();
-    await page.locator('#apunte-blocks-dialog').waitFor({ state: 'visible' });
-    expect(await page.locator('#apunte-blocks-host svg.blocklySvg').count()).toBeGreaterThan(0);
-    await page.locator('#apunte-blocks-dialog button', { hasText: 'Cerrar' }).click();
-
     // Al editor: abre en el proyecto «Apunte» sin aislamiento
-    await page.locator('#apunte-body .apunte-code-run').first().getByRole('button', { name: 'Al editor' }).click();
+    await page.click('#tab-apunte');
+    await example.getByRole('button', { name: 'Al editor' }).click();
     await page.waitForFunction(() => (window as any).__hijitus.project().id === 'apunte');
     expect(await page.evaluate(() => (window as any).__hijitus.isExternal())).toBe(false);
     expect(await page.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toContain('SUMA=');

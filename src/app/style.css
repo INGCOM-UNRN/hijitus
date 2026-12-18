@@ -1844,11 +1844,14 @@ mark.apunte-hl {
 .apunte-nota-go {
   border: none;
   background: transparent;
-  color: var(--accent, #2563eb);
+  color: #1d4ed8;
   font-weight: 600;
   cursor: pointer;
   padding: 0;
   text-align: left;
+}
+:root[data-theme='dark'] .apunte-nota-go {
+  color: #93c5fd;
 }
 .apunte-nota-del {
   font: 12px system-ui, sans-serif;
@@ -3182,7 +3185,7 @@ body.history-view #blocks .hijitus-active-header {
   cursor: pointer;
 }
 
-.apunte-nav-btn:hover:not(:disabled),
+.apunte-nav-btn:hover:not(:disabled):not([aria-pressed='true']),
 .apunte-act-btn:hover:not(:disabled) {
   background: var(--button-hover);
 }
@@ -3194,13 +3197,15 @@ body.history-view #blocks .hijitus-active-header {
 }
 
 .apunte-nav-btn[aria-pressed='true'] {
-  background: var(--step);
+  background: #1d4ed8;
   color: #ffffff;
-  border-color: var(--step);
+  border-color: #1d4ed8;
 }
 
 :root[data-theme='dark'] .apunte-nav-btn[aria-pressed='true'] {
-  color: #11161d;
+  background: #60a5fa;
+  color: #0f172a;
+  border-color: #60a5fa;
 }
 
 .apunte-font-group,
@@ -3608,42 +3613,6 @@ body.apunte-reading #apunte-wrap {
 body.apunte-reading .apunte-body {
   max-width: var(--apunte-max-width, 74ch);
   padding: 1.25rem 1.75rem 3rem;
-}
-
-/* Visor de bloques de solo lectura */
-.apunte-blocks-dialog {
-  width: min(90vw, 56rem);
-  height: min(80vh, 42rem);
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-  color: var(--fg);
-}
-
-.apunte-blocks-dialog[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.apunte-blocks-hdr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.apunte-blocks-hdr h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.apunte-blocks-host {
-  flex: 1 1 auto;
-  min-height: 16rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  position: relative;
 }
 
 .apunte-diff {
