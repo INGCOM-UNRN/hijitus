@@ -12,7 +12,8 @@ import { accessibleDark } from './darktheme.js';
 import { requestPersistence, Storage, storageStatus } from './storage.js';
 import { eraseAll } from './datos.js';
 import { ctl, status, view } from './ctx.js';
-import { askConfirm, askText, helpDialog, showDialog, showHelp } from './dialogs.js';
+import { ask, askConfirm, askText, helpDialog, showDialog, showHelp } from './dialogs.js';
+import { TEMPLATES, templateCode } from './templates.js';
 import {
   addFile,
   closeTab,
@@ -402,9 +403,39 @@ export async function createFile(nombre: string, text: string, meta: FileMeta, e
 }
 
 export async function newFile() {
-  // Se propone un nombre libre: con uno ocupado, Aceptar solo mostraría el error.
-  const nombre = await askText('Nuevo archivo', 'Nombre del archivo:', uniqueFileName('programa.py', workspace), (v) => fileNameError(v, workspace));
-  if (nombre) await createFile(nombre, '', { external: false, consigna: '', consignaUrl: '' });
+  // M88: pregunta el nombre y el punto de partida (vacío por omisión).
+  const initial = uniqueFileName('programa.py', workspace);
+  const nameLabel = document.createElement('label');
+  nameLabel.textContent = 'Nombre del archivo:';
+  const input = document.createElement('input');
+  input.id = 'ask-field';
+  input.type = 'text';
+  input.value = initial;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  nameLabel.append(input);
+
+  const tplLabel = document.createElement('label');
+  tplLabel.textContent = 'Punto de partida:';
+  const sel = document.createElement('select');
+  sel.id = 'ask-template';
+  for (const t of TEMPLATES) {
+    const opt = document.createElement('option');
+    opt.value = t.id;
+    opt.textContent = t.label;
+    sel.append(opt);
+  }
+  tplLabel.append(sel);
+
+  queueMicrotask(() => {
+    input.focus();
+    input.select();
+  });
+  const ok = await ask('Nuevo archivo', [nameLabel, tplLabel], 'Aceptar', () => fileNameError(input.value.trim(), workspace));
+  if (!ok) return;
+  const nombre = input.value.trim();
+  const code = templateCode(sel.value);
+  await createFile(nombre, code, { external: false, consigna: '', consignaUrl: '' });
 }
 
 export async function renameActive(clave = workspace.activo) {

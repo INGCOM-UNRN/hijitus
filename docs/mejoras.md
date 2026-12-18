@@ -1332,14 +1332,17 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - En `files.ts`, `dragover`/`dragleave`/`drop` sobre la ventana agregan `.py` como externos (§5) y abren un `.zip` (con sus `.py`, `.pruebas.yaml` y `.entradas.json`) como proyecto nuevo.
   - Lo prueban `test/project.test.ts` (round-trip `makeZip`/`readZip`) y `test/e2e/files.e2e.test.ts` (M87).
 
-#### M88 · Plantillas de archivo nuevo
+#### M88 · Plantillas de archivo nuevo ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Nuevo archivo pregunta el punto de partida: vacío, con `main()`, con `lienzo` o con `turtle`.
 - **Dónde:** `main.ts` (`newFile`), `src/app/templates.ts` (nuevo).
 - **Hecho cuando:** cada plantilla corre sin errores y se convierte en bloques sin opacos (unitaria
   con el corpus de plantillas).
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `src/app/templates.ts` define las cuatro plantillas (`vacio`, `main`, `lienzo` con la bandera argentina y `turtle`).
+  - `newFile` en `files.ts` agrega el selector `#ask-template` (con «Vacío» por omisión) al diálogo de Nuevo archivo.
+  - Lo prueba `test/templates.test.ts` (M88): sin opacos, round-trip y ejecución en CPython.
 
 #### M89 · Buscar en todo el proyecto
 
