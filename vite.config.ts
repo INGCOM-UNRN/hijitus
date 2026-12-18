@@ -105,6 +105,31 @@ function appVersion(): string {
   return head ? `${version}+${head}${dirty ? '.modificado' : ''}` : version;
 }
 
+/**
+ * Secciones publicadas de CHANGELOG.md para el aviso «Qué cambió» (M118).
+ * Excluye «[Sin publicar]» y devuelve cada versión con su encabezado y cuerpo Markdown.
+ */
+function changelogSections(): { version: string; heading: string; body: string }[] {
+  try {
+    const raw = readFileSync('CHANGELOG.md', 'utf8');
+    const out: { version: string; heading: string; body: string }[] = [];
+    const re = /^## \[([^\]]+)\](.*)$/gm;
+    const matches = [...raw.matchAll(re)];
+    for (let i = 0; i < matches.length; i++) {
+      const m = matches[i]!;
+      const version = m[1]!.trim();
+      if (version.toLowerCase() === 'sin publicar') continue;
+      const start = (m.index ?? 0) + m[0].length;
+      const end = i + 1 < matches.length ? (matches[i + 1]!.index ?? raw.length) : raw.length;
+      const body = raw.slice(start, end).trim();
+      if (body) out.push({ version, heading: `## ${version}${m[2] ?? ''}`.trim(), body });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 export default defineConfig({
   // Ruta de publicación: `/` por omisión; `HIJITUS_BASE=/hijitus/` para GitHub Pages.
   base: process.env.HIJITUS_BASE ?? '/',
@@ -113,6 +138,7 @@ export default defineConfig({
   define: {
     __HIJITUS_HOOK__: JSON.stringify(process.env.HIJITUS_TEST_HOOK === '1'),
     __HIJITUS_VERSION__: JSON.stringify(appVersion()),
+    __HIJITUS_CHANGELOG__: JSON.stringify(changelogSections()),
     __HIJITUS_APUNTE__: JSON.stringify(APUNTE_URL),
   },
   // CORS abierto: el iframe aislado de entregas de terceros tiene origen

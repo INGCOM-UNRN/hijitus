@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: aviso discreto «hijitus se actualizó a X.Y.Z · Qué cambió» una sola vez al cambiar de versión, con las secciones del CHANGELOG renderizadas en un diálogo
+
 - **archivos**: Abrir rápido (Ctrl+P): filtra los archivos del proyecto y los proyectos recientes sin tildes ni mayúsculas, y escribir `>` pasa a la paleta de comandos
 
 - **archivos**: el explorador tiene borde arrastrable (con mouse y teclado, guardado en el navegador), menú contextual por archivo (Renombrar, Duplicar, Descargar y Eliminar), marcas de ejercicio de la guía (○ ◐ ✔ ✉) y marca del archivo en ejecución

@@ -1921,7 +1921,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Conectado en `menus.ts` (Ver › Abrir rápido…, `Ctrl+P`). Durante una ejecución los demás archivos y proyectos quedan deshabilitados y `activate`/`openWorkspace` siguen pasando por `canSwitch`.
   - Lo prueba `ide.e2e` (M117).
 
-#### M118 · Novedades de la versión
+#### M118 · Novedades de la versión ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cuando la versión cambia desde la última visita (`hijitus-version` en `localStorage`),
@@ -1934,7 +1934,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - el texto es el del CHANGELOG, con las mismas reglas de Markdown que la consigna (`markdown.ts`,
     sin `innerHTML`);
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `vite.config.ts` embebe las secciones publicadas de `CHANGELOG.md` en `__HIJITUS_CHANGELOG__`.
+  - `src/app/novedades.ts` compara `hijitus-version` en `localStorage` ignorando el metadato `+build`, muestra una sola vez `#whats-new` (cerrable con Escape) y «Qué cambió» abre un diálogo con `renderMarkdown` (`markdown.ts`, sin `innerHTML`).
+  - Lo prueba `ide.e2e` (M118).
 
 #### M119 · Errores inesperados de la interfaz
 

@@ -40,6 +40,7 @@ import { initActividad } from './actividad.js';
 import { contarApartes, initStatusBar, refreshIndent, refreshPos, setSync } from './statusbar.js';
 import { initTitulo } from './titulo.js';
 import { initRegiones } from './regiones.js';
+import { initNovedades } from './novedades.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
@@ -176,6 +177,7 @@ initActividad();
 initStatusBar(view, { syncNow: () => ctl.syncNow(), prefs: () => void showPrefs(), about: showAbout });
 initTitulo();
 initRegiones();
+initNovedades();
 
 // Aviso antes de cerrar si hay una ejecución en curso o un guardado pendiente (M46).
 window.addEventListener('beforeunload', (e) => {

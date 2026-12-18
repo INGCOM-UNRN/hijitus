@@ -611,4 +611,38 @@ describe('barra de menús y herramientas', () => {
     await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
     expect(errors).toEqual([]);
   }, 90_000);
+
+  it('novedades de la versión: aparece una vez al cambiar de versión, no en la primera visita ni por metadato de build (M118)', async () => {
+    const { version } = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { version: string };
+    // Primera visita ya guardó la versión base sin mostrar aviso.
+    expect(await page.evaluate(() => localStorage.getItem('hijitus-version'))).toBe(version);
+    expect(await page.locator('#whats-new').count()).toBe(0);
+
+    // Un cambio solo de build (+otrohash) no dispara el aviso.
+    await page.evaluate((v) => localStorage.setItem('hijitus-version', `${v}+0000000`), version);
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 30_000 });
+    expect(await page.locator('#whats-new').count()).toBe(0);
+
+    // Desde una versión anterior (0.1.0): aparece el aviso, abre el CHANGELOG y se cierra con Escape.
+    await page.evaluate(() => localStorage.setItem('hijitus-version', '0.1.0'));
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 30_000 });
+    const bar = page.locator('#whats-new');
+    await bar.waitFor({ state: 'visible' });
+    expect(await bar.innerText()).toContain(`hijitus se actualizó a ${version}`);
+    await bar.locator('.whats-new-link').click();
+    expect(await bar.count()).toBe(0);
+    await page.locator('#help-dialog').waitFor({ state: 'visible' });
+    expect(await page.locator('#help-title').innerText()).toContain(version);
+    expect(await page.locator('#help-dialog .whats-new-body').innerText()).toContain('0.2.0');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !(document.getElementById('help-dialog') as HTMLDialogElement).open);
+
+    // Al recargar otra vez ya no aparece (una sola vez por versión).
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 30_000 });
+    expect(await page.locator('#whats-new').count()).toBe(0);
+    expect(errors).toEqual([]);
+  }, 90_000);
 });
