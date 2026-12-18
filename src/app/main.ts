@@ -46,6 +46,35 @@ import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
 import { applyLayoutProfile, initMenus, showAbout } from './menus.js';
 
+// ------------------------------------------------------------------ errores inesperados de la UI (M119)
+
+function reportUnexpectedError(kind: string, message: string, stack?: string) {
+  const mode = document.getElementById('run-mode')?.textContent?.trim() || 'desconocido';
+  const detalles = [
+    `Versión: ${__HIJITUS_VERSION__}`,
+    `Navegador: ${navigator.userAgent}`,
+    `Modo: ${mode}`,
+    `Tipo: ${kind}`,
+    `Error: ${message}`,
+    ...(stack ? [`Pila:\n${stack}`] : []),
+  ].join('\n');
+  status([{ text: `Error inesperado de la interfaz: ${message}`, cls: 'error' }], { detalles });
+}
+
+window.addEventListener('error', (e) => {
+  const err = e.error as Error | undefined;
+  const msg = err?.message || e.message || 'Error desconocido';
+  const stack = err?.stack ?? (e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : undefined);
+  reportUnexpectedError('error', msg, stack);
+});
+
+window.addEventListener('unhandledrejection', (e) => {
+  const r = e.reason;
+  const msg = r instanceof Error ? r.message : String(r ?? 'Promesa rechazada');
+  const stack = r instanceof Error ? r.stack : undefined;
+  reportUnexpectedError('unhandledrejection', msg, stack);
+});
+
 // ------------------------------------------------------------------ paneles (antes que nada: mueven los elementos)
 
 /** La disposición de siempre (perfil «Inicial»): código y bloques arriba; la terminal y lo demás abajo. */
@@ -222,6 +251,7 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     project: () => structuredClone(workspace),
     isExternal: () => external,
     status,
+    triggerUiError: (msg: string) => window.dispatchEvent(new ErrorEvent('error', { message: msg, error: new Error(msg) })),
     setTheme: (t: Theme) => setPrefs({ tema: t === 'dark' ? 'oscuro' : 'claro' }),
     setBreakpoint: (line: number, on = true, cond?: string) => setBreakpoint(view, line, on, cond),
     breakpoints: () => breakpointLines(view.state),

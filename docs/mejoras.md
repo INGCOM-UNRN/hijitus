@@ -1939,7 +1939,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - `src/app/novedades.ts` compara `hijitus-version` en `localStorage` ignorando el metadato `+build`, muestra una sola vez `#whats-new` (cerrable con Escape) y «Qué cambió» abre un diálogo con `renderMarkdown` (`markdown.ts`, sin `innerHTML`).
   - Lo prueba `ide.e2e` (M118).
 
-#### M119 · Errores inesperados de la interfaz
+#### M119 · Errores inesperados de la interfaz ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** hoy un error de la interfaz (no del programa del alumno) solo queda en la consola del
@@ -1954,7 +1954,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - un error forzado desde el gancho de pruebas aparece en la barra y en Avisos, y los detalles no
     incluyen el texto del editor;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `main.ts` registra al principio oyentes globales para `error` y `unhandledrejection`, que envían un aviso de error con `detalles` (versión, navegador, modo, tipo, mensaje y pila, sin el código del alumno) a `status()` y `statusLog` (que agrupa repetidos).
+  - Tanto la barra como cada entrada en Avisos (`statusui.ts`) muestran el botón «Copiar detalles».
+  - Lo prueba `ide.e2e` (M119) mediante `__hijitus.triggerUiError`.
 
 #### M120 · Todos los botones dicen su atajo
 

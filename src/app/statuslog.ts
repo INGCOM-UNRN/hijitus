@@ -22,6 +22,8 @@ export interface Aviso {
   /** Cuántas veces seguidas se repitió. */
   veces: number;
   rutina: boolean;
+  /** Detalles técnicos para copiar (p. ej. error inesperado de la UI, M119). */
+  detalles?: string;
 }
 
 export interface Parte {
@@ -40,7 +42,7 @@ export class StatusLog {
   }
 
   /** Registra lo que se mostró en la barra. Devuelve si la lista cambió. */
-  push(parts: readonly Parte[], hora: number, rutina = false): boolean {
+  push(parts: readonly Parte[], hora: number, rutina = false, detalles?: string): boolean {
     const shown = rutina ? parts.filter((p) => nivelDe(p.cls) !== 'info') : parts;
     const texto = shown
       .map((p) => p.text.trim())
@@ -55,10 +57,11 @@ export class StatusLog {
     if (last && last.texto === texto) {
       last.veces++;
       last.hora = hora;
+      if (detalles) last.detalles = detalles;
       return true;
     }
     if (rutina && last?.rutina) this.items.pop();
-    this.items.push({ texto, nivel, hora, veces: 1, rutina });
+    this.items.push({ texto, nivel, hora, veces: 1, rutina, ...(detalles ? { detalles } : {}) });
     while (this.items.length > MAX_AVISOS) {
       const i = this.items.findIndex((a) => a.nivel !== 'error');
       this.items.splice(Math.max(i, 0), 1);

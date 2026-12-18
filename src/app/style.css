@@ -3546,3 +3546,15 @@ body.compacto .toolbar > .tb-group:not(.run) {
   max-height: 60vh;
   overflow: auto;
 }
+.status-copy-btn {
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--button);
+  color: var(--fg);
+  font: 11px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.status-copy-btn:hover {
+  background: var(--button-hover);
+}

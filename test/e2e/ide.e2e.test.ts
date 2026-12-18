@@ -645,4 +645,33 @@ describe('barra de menús y herramientas', () => {
     expect(await page.locator('#whats-new').count()).toBe(0);
     expect(errors).toEqual([]);
   }, 90_000);
+
+  it('errores inesperados de la interfaz van a la barra y a Avisos con Copiar detalles sin código del alumno (M119)', async () => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await setText('secreto_del_alumno = "no_filtrar_123"\n');
+    await page.waitForFunction(() => document.getElementById('status')!.textContent!.startsWith('Sincronizado'), null, { timeout: 30_000 });
+
+    // Disparamos el mismo error dos veces: aparece en la barra y se agrupa en Avisos.
+    await page.evaluate(() => {
+      (window as any).__hijitus.triggerUiError('fallo simulado M119');
+      (window as any).__hijitus.triggerUiError('fallo simulado M119');
+    });
+    expect(await page.locator('#status').innerText()).toContain('fallo simulado M119');
+    await page.click('#status-log-toggle');
+    const last = page.locator('#status-log-list li').last();
+    await last.waitFor({ state: 'visible' });
+    expect(await last.innerText()).toContain('fallo simulado M119');
+    expect(await last.innerText()).toContain('(2 veces)');
+
+    await last.locator('.status-copy-btn').click();
+    const details = await page.evaluate(() => navigator.clipboard.readText());
+    expect(details).toContain('Versión:');
+    expect(details).toContain('Navegador:');
+    expect(details).toContain('Modo:');
+    expect(details).toContain('fallo simulado M119');
+    expect(details).not.toContain('secreto_del_alumno');
+    expect(details).not.toContain('no_filtrar_123');
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+  });
 });

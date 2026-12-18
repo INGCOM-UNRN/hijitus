@@ -31,6 +31,19 @@ function fill(li: HTMLLIElement, a: Aviso) {
     n.textContent = ` (${a.veces} veces)`;
     li.append(n);
   }
+  if (a.detalles) {
+    const det = a.detalles;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'status-copy-btn';
+    b.textContent = 'Copiar detalles';
+    b.addEventListener('click', () => {
+      void navigator.clipboard?.writeText(det).then(() => {
+        b.textContent = 'Copiado';
+      });
+    });
+    li.append(' ', b);
+  }
   li.className = `status-log-${a.nivel}`;
   li.dataset.veces = String(a.veces);
 }

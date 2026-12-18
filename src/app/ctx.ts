@@ -40,14 +40,27 @@ export function onStatusLog(f: () => void) {
  * La barra de estado: cada parte en su `<span>` (nunca HTML). Queda en el
  * historial (M100); `rutina` es lo que la sincronización informa a cada tecla.
  */
-export function status(parts: StatusPart[], opts: { rutina?: boolean } = {}) {
-  if (statusLog.push(parts, Date.now(), opts.rutina)) logChanged?.();
-  byId('status').replaceChildren(
-    ...parts.map((p) => {
-      const s = document.createElement('span');
-      s.textContent = p.text;
-      if (p.cls) s.className = p.cls;
-      return s;
-    }),
-  );
+export function status(parts: StatusPart[], opts: { rutina?: boolean; detalles?: string } = {}) {
+  if (statusLog.push(parts, Date.now(), opts.rutina, opts.detalles)) logChanged?.();
+  const nodes: Node[] = parts.map((p) => {
+    const s = document.createElement('span');
+    s.textContent = p.text;
+    if (p.cls) s.className = p.cls;
+    return s;
+  });
+  if (opts.detalles) {
+    const det = opts.detalles;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'status-copy-btn';
+    b.textContent = 'Copiar detalles';
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void navigator.clipboard?.writeText(det).then(() => {
+        b.textContent = 'Copiado';
+      });
+    });
+    nodes.push(document.createTextNode(' '), b);
+  }
+  byId('status').replaceChildren(...nodes);
 }
