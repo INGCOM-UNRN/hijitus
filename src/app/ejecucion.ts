@@ -305,4 +305,74 @@ export function initRun() {
     externalBadge.hidden = true;
     view.focus();
   });
+
+  // M112: menú «⋯» de la barra de la terminal (Repetir, Copiar salida, Descargar .txt).
+  const moreBtn = document.getElementById('console-more-btn') as HTMLButtonElement;
+  const moreMenu = document.getElementById('console-more-menu')!;
+  const moreItems = () => [...moreMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].filter((b) => !b.disabled);
+  const closeMore = (refocus = false) => {
+    if (moreMenu.hidden) return;
+    moreMenu.hidden = true;
+    moreBtn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onDocMore, true);
+    window.removeEventListener('resize', onResizeMore);
+    if (refocus) moreBtn.focus();
+  };
+  const onDocMore = (e: PointerEvent) => {
+    const t = e.target as Node | null;
+    if (t && (moreMenu.contains(t) || moreBtn.contains(t))) return;
+    closeMore();
+  };
+  const onResizeMore = () => closeMore();
+  const openMore = (last = false) => {
+    moreMenu.hidden = false;
+    moreBtn.setAttribute('aria-expanded', 'true');
+    const r = moreBtn.getBoundingClientRect();
+    const mw = moreMenu.offsetWidth;
+    const mh = moreMenu.offsetHeight;
+    const left = Math.max(4, Math.min(r.right - mw, window.innerWidth - mw - 4));
+    const top = r.bottom + mh + 4 <= window.innerHeight ? r.bottom + 2 : Math.max(4, r.top - mh - 2);
+    moreMenu.style.left = `${left}px`;
+    moreMenu.style.top = `${top}px`;
+    document.addEventListener('pointerdown', onDocMore, true);
+    window.addEventListener('resize', onResizeMore);
+    const items = moreItems();
+    (last ? items[items.length - 1] : items[0])?.focus();
+  };
+  moreBtn.addEventListener('click', () => {
+    if (moreMenu.hidden) openMore();
+    else closeMore(true);
+  });
+  moreBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      openMore(e.key === 'ArrowUp');
+    }
+  });
+  moreMenu.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('[role="menuitem"]')) closeMore();
+  });
+  moreMenu.addEventListener('keydown', (e) => {
+    const items = moreItems();
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeMore(true);
+    } else if (e.key === 'Tab') {
+      closeMore();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(i + 1) % items.length]!.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(i - 1 + items.length) % items.length]!.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0]!.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1]!.focus();
+    }
+  });
 }

@@ -408,14 +408,49 @@ main {
 #console .panel-bar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  /* Si no entran en una fila, la segunda también va a la derecha. */
+  flex-wrap: nowrap;
   justify-content: flex-end;
   gap: 0.3rem;
   padding: 0.15rem 0.6rem;
   border-bottom: 1px solid #333a44;
   font: 12px system-ui, sans-serif;
   color: #c4cad3;
+}
+.console-more-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 12rem;
+  padding: 0.25rem;
+  background: #1e2228;
+  color: #e6e6e6;
+  border: 1px solid #444c58;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.console-more-menu[hidden] {
+  display: none;
+}
+.console-more-menu [role='menuitem'] {
+  text-align: left;
+  padding: 0.35rem 0.65rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+.console-more-menu [role='menuitem']:hover:not(:disabled),
+.console-more-menu [role='menuitem']:focus-visible {
+  background: #2c323b;
+  outline: none;
+}
+.console-more-menu [role='menuitem']:disabled {
+  color: #9aa4b2;
+  cursor: default;
 }
 #console .panel-bar .spacer {
   flex: 1;

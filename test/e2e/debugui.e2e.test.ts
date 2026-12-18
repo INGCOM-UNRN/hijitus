@@ -59,9 +59,32 @@ describe('ejecución desde la interfaz', () => {
       document.getElementById('console-end')!.hidden = true;
       document.getElementById('preload-row')!.hidden = true;
     });
-    expect(looks.length).toBeGreaterThanOrEqual(8);
+    expect(looks.length).toBeGreaterThanOrEqual(6);
     // Sin presionar: el tamaño, la letra, el borde, el color y el alto son los mismos.
     expect(new Set(looks.map((l) => l.look)).size, JSON.stringify(looks, null, 1)).toBe(1);
+    // M112: la barra entra en una sola fila desde 320 px y las acciones del menú «⋯» se alcanzan con teclado.
+    const vp = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: vp.height });
+    try {
+      await page.click('#ab-terminal');
+      const tops = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('#console .panel-bar button')]
+          .filter((b) => !b.hidden)
+          .map((b) => Math.round(b.getBoundingClientRect().top)),
+      );
+      expect(new Set(tops).size).toBe(1);
+      await page.focus('#console-more-btn');
+      await page.keyboard.press('ArrowDown');
+      await page.locator('#console-more-menu').waitFor({ state: 'visible' });
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('console-copy');
+      await page.keyboard.press('ArrowDown');
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('console-save');
+      await page.keyboard.press('Escape');
+      expect(await page.locator('#console-more-menu').isHidden()).toBe(true);
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('console-more-btn');
+    } finally {
+      await page.setViewportSize(vp);
+    }
   });
 
   it('Ejecutar con input() desde la consola', async () => {
@@ -811,6 +834,7 @@ describe('ejecución desde la interfaz', () => {
     expect(first).toBe('a? 3\nb? 4\n7\n');
     // Repetir: la misma salida, sin escribir nada; también con Ctrl+Shift+F5.
     await clear();
+    await page.click('#console-more-btn');
     await page.click('#console-repeat');
     await idle();
     expect(await out()).toBe(first);
@@ -840,6 +864,7 @@ describe('ejecución desde la interfaz', () => {
     // Repetir una ejecución precargada precarga lo mismo, aunque la caja cambie.
     await page.fill('#preload', '2\n2');
     await clear();
+    await page.click('#console-more-btn');
     await page.click('#console-repeat');
     await idle();
     expect(await out()).toContain('30');

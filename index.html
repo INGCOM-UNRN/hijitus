@@ -148,11 +148,14 @@
         <div class="panel-bar">
           <button id="console-end" type="button" title="Volver a seguir la salida del programa" hidden>Ir al final ↓</button>
           <span class="spacer"></span>
-          <button id="console-repeat" type="button" title="Ejecutar otra vez con lo que se escribió en los input() de la última ejecución (Ctrl+Shift+F5)" disabled>Repetir con la misma entrada</button>
           <button id="preload-toggle" type="button" aria-pressed="false" aria-controls="preload-row" title="Escribir antes de ejecutar las líneas que va a leer input()">Entrada precargada</button>
-          <button id="console-copy" type="button" title="Copiar la salida de la última ejecución">Copiar salida</button>
-          <button id="console-save" type="button" title="Descargar toda la consola como .txt">Descargar .txt</button>
           <button id="console-clear" type="button" title="Limpiar la terminal (Ctrl+L)">Limpiar</button>
+          <button id="console-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="console-more-menu" aria-label="Más acciones de la terminal" title="Más acciones de la terminal">⋯</button>
+        </div>
+        <div id="console-more-menu" class="console-more-menu" role="menu" aria-label="Más acciones de la terminal" hidden>
+          <button id="console-repeat" type="button" role="menuitem" tabindex="-1" title="Ejecutar otra vez con lo que se escribió en los input() de la última ejecución (Ctrl+Shift+F5)" disabled>Repetir con la misma entrada</button>
+          <button id="console-copy" type="button" role="menuitem" tabindex="-1" title="Copiar la salida de la última ejecución">Copiar salida</button>
+          <button id="console-save" type="button" role="menuitem" tabindex="-1" title="Descargar toda la consola como .txt">Descargar .txt</button>
         </div>
         <pre id="console-out" aria-live="polite"></pre>
         <div id="console-input" hidden><label>Entrada: <input type="text" autocomplete="off" /></label></div>

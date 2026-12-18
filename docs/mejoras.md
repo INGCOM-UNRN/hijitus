@@ -1798,7 +1798,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Al ensanchar (o rotar el teléfono), todo vuelve a la disposición de siempre, que nunca se tocó, y el explorador vuelve a como estaba.
   - Lo prueba `pantallas.e2e` (M111): a 390 px se escribe, se ejecuta, se responde un `input()` y se depura desde los bloques, y al volver a 1400 px la disposición guardada es la misma. `tactil.e2e` sigue pasando. Falta probarlo en un teléfono real.
 
-#### M112 · Barra de la terminal en una fila
+#### M112 · Barra de la terminal en una fila ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** los cinco botones de la terminal ocupan dos filas a 650 px y cuatro a 390, y le quitan lugar
@@ -1813,7 +1813,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - la barra entra en una fila desde 320 px;
   - cada acción sigue alcanzable con el teclado;
   - lo prueban `debugui.e2e` (M76, M74) y `a11y.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - En `#console .panel-bar` quedan a la vista «Entrada precargada», «Limpiar» y el botón «⋯» (`#console-more-btn`), con `flex-wrap: nowrap`, así entra en una fila desde 320 px.
+  - «Repetir con la misma entrada», «Copiar salida» y «Descargar .txt» pasan al menú ARIA `#console-more-menu` (`role="menu"`), manejado en `ejecucion.ts` con flechas, Inicio, Fin y Escape; Repetir sigue en Ctrl+Shift+F5 y Ejecutar.
+  - Lo prueban `debugui.e2e` (apariencia + una fila a 320 px + M76), `ide.e2e` (M74) y `a11y.e2e` (M112).
 
 #### M113 · Atajos para el explorador y los paneles
 

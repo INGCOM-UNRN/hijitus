@@ -196,10 +196,12 @@ describe('terminal >>>', () => {
     await page.waitForTimeout(300);
     await page.click('#btn-run');
     await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    await page.click('#console-more-btn');
     await page.click('#console-copy');
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toBe('uno\ndos\n');
 
+    await page.click('#console-more-btn');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#console-save')]);
     expect(dl.suggestedFilename()).toBe('consola.txt');
     expect(errors).toEqual([]);
