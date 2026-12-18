@@ -4,6 +4,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { makeZip } from '../../src/app/zip.js';
 import { launchBrowser } from './browser.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Browser, Page } from 'playwright-core';
@@ -379,6 +380,48 @@ describe('proyectos con varios archivos', () => {
     expect(await text()).toBe('saludo = "hola"\n');
     expect(errors).toEqual([]);
   });
+
+  it('buscar en todo el proyecto con Ctrl+Shift+F: encuentra en pestañas cerradas y con 10 archivos de 1000 líneas (M89)', async () => {
+    // Creamos un .zip con inicio.py + 10 archivos de 1001 líneas (con una aguja única en la línea 500 del archivo 7).
+    const enc = new TextEncoder();
+    const baseLines = Array.from({ length: 1001 }, (_, i) => `# linea ${i + 1}`).join('\n') + '\n';
+    const zip = await makeZip([
+      { nombre: 'inicio.py', datos: enc.encode('x = 1\n') },
+      ...Array.from({ length: 10 }, (_, k) => ({
+        nombre: `grande_${k}.py`,
+        datos: enc.encode(k === 7 ? baseLines.replace('# linea 500', 'aguja_secreta = 500') : baseLines),
+      })),
+    ]);
+    await page.evaluate((bytes: number[]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(bytes)], 'grandes.zip', { type: 'application/zip' }));
+      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, [...zip]);
+    await page.waitForFunction(() => document.querySelectorAll('#explorer-files .efile').length === 11, null, { timeout: 10_000 });
+
+    // Cerramos la pestaña de grande_7.py para probar que igual busca ahí.
+    await page.locator('#file-tabs .ftab', { hasText: 'grande_7.py' }).locator('.ftab-close').click({ force: true });
+    await page.waitForFunction(() => ![...document.querySelectorAll('#file-tabs .ftab')].some((t) => t.textContent === 'grande_7.py'), null, { timeout: 5_000 });
+
+    // Ctrl+Shift+F abre el diálogo y busca en todos los archivos sin bloquear la página.
+    await page.keyboard.press('Control+Shift+F');
+    await page.locator('#search-dialog[open]').waitFor({ timeout: 5_000 });
+    await page.fill('#search-input', 'AGUJA_SECRETA');
+    const hit = page.locator('#search-results .search-hit').first();
+    await hit.waitFor({ state: 'visible', timeout: 10_000 });
+    expect(await page.locator('#search-results .search-file h3').first().textContent()).toContain('grande_7.py');
+    expect(await hit.textContent()).toContain('Lín 500:');
+
+    // Un clic reabre grande_7.py en la línea 500.
+    await hit.click();
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'grande_7.py', null, { timeout: 10_000 });
+    const line = await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      return v.state.doc.lineAt(v.state.selection.main.head).number;
+    });
+    expect(line).toBe(500);
+    expect(errors).toEqual([]);
+  }, 60_000);
 });
 
 describe('migración', () => {

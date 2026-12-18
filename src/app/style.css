@@ -3664,3 +3664,91 @@ body.drop-active::after {
   font: 600 18px system-ui, sans-serif;
   pointer-events: none;
 }
+/* M89: diálogo de búsqueda en todo el proyecto. */
+.search-dialog {
+  width: min(40rem, 92vw);
+  max-height: 80vh;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  font: 13px system-ui, sans-serif;
+}
+.search-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.search-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.search-hdr h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.search-hdr button {
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+#search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px system-ui, sans-serif;
+}
+.search-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.search-results {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.search-file h3 {
+  margin: 0 0 0.2rem;
+  font: 600 12px ui-monospace, monospace;
+  color: var(--muted);
+}
+.search-file ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.search-hit {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.25rem 0.45rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  font: 12px ui-monospace, monospace;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-hit:hover,
+.search-hit:focus-visible {
+  background: var(--button-hover);
+  outline: none;
+}
+.search-loc {
+  color: var(--muted);
+}

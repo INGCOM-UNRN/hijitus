@@ -1344,7 +1344,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - `newFile` en `files.ts` agrega el selector `#ask-template` (con «Vacío» por omisión) al diálogo de Nuevo archivo.
   - Lo prueba `test/templates.test.ts` (M88): sin opacos, round-trip y ejecución en CPython.
 
-#### M89 · Buscar en todo el proyecto
+#### M89 · Buscar en todo el proyecto ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** Ctrl+Shift+F busca un texto en todos los archivos del proyecto y lista los resultados por
@@ -1352,7 +1352,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 - **Dónde:** `main.ts` (los textos están en `fileStates` o en `storage`), un panel o diálogo.
 - **Hecho cuando:** encuentra en archivos con pestaña cerrada y no bloquea la página con diez
   archivos de mil líneas (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `src/app/buscar.ts` abre el diálogo `#search-dialog` con `Ctrl+Shift+F` (o Editar › Buscar en el proyecto…), busca sin distinguir mayúsculas en todos los archivos del proyecto (incluso con pestaña cerrada) cediendo el hilo entre archivos y cancelando búsquedas viejas al seguir escribiendo.
+  - Un clic en un resultado reabre el archivo y lleva el cursor a esa línea y columna.
+  - Lo prueba `test/e2e/files.e2e.test.ts` (M89, con 10 archivos de 1001 líneas y pestaña cerrada).
 
 #### M90 · Papelera
 

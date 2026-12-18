@@ -12,6 +12,7 @@ import { formatPython } from './format.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { ariaKeyShortcut, buttonTitleWithShortcut, shortcutHelp } from './shortcuts.js';
 import { openPalette, openQuickOpen } from './commands.js';
+import { openProjectSearch } from './buscar.js';
 import { cambiarTamano, proyectorActivo, toggleProyector } from './vista.js';
 import { activeFile, neighbor, openFiles } from './project.js';
 import { theme, toggleTheme } from './theme.js';
@@ -208,6 +209,7 @@ export function initMenus() {
         { label: 'Formatear', shortcut: 'Shift+Alt+F', ...viaButton(formatButton) },
         'sep',
         { label: 'Ir a la línea…', shortcut: 'Ctrl+G', ayuda: 'Llevar el cursor a una línea (o línea:columna) del texto', action: () => void askGoToLine(view) },
+        { label: 'Buscar en el proyecto…', shortcut: 'Ctrl+Shift+F', ayuda: 'Buscar un texto en todos los archivos del proyecto', action: openProjectSearch },
         'sep',
         {
           label: 'Convertir en borrador o volver',
@@ -323,6 +325,10 @@ export function initMenus() {
     } else if (e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyM') {
       e.preventDefault();
       toggleMaximizeHere();
+    } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyF') {
+      // M89: buscar en todo el proyecto.
+      e.preventDefault();
+      openProjectSearch();
     } else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyG') {
       // M107: Ir a la línea (el navegador lo usa para «buscar siguiente», que hijitus no necesita).
       e.preventDefault();

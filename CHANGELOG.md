@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **archivos**: Buscar en el proyecto (Ctrl+Shift+F): busca en todos los archivos del proyecto, incluso los de pestaña cerrada, y un clic abre el archivo en esa línea
+
 - **archivos**: Nuevo archivo permite elegir punto de partida: vacío, con `main()`, con `lienzo` o con `turtle`
 
 - **archivos**: arrastrar archivos `.py` sobre la ventana los agrega al proyecto como externos, y arrastrar un `.zip` de proyecto lo abre como proyecto nuevo (con sus pruebas y entradas guardadas)
