@@ -351,7 +351,15 @@ export function initRun() {
   document.getElementById('vars-empty-debug')!.addEventListener('click', () => buttons.debug.click());
 
   document.getElementById('lienzo-empty-example')!.addEventListener('click', () => {
-    const ejemplo = 'import lienzo\nlienzo.rect(40, 40, 320, 220, "navy", relleno=True)\nlienzo.circulo(200, 150, 60, "gold", relleno=True)\n';
+    const ejemplo = [
+      'import lienzo',
+      '',
+      'lienzo.rect(0, 0, 400, 100, "#75AADB", relleno=True)',
+      'lienzo.rect(0, 100, 400, 100, "white", relleno=True)',
+      'lienzo.rect(0, 200, 400, 100, "#75AADB", relleno=True)',
+      'lienzo.circulo(200, 150, 28, "#FCBF49", relleno=True)',
+      '',
+    ].join('\n');
     const doc = view.state.doc.toString();
     const insert = doc.trim() === '' ? ejemplo : `${doc.endsWith('\n') ? '' : '\n'}\n${ejemplo}`;
     const from = doc.trim() === '' ? 0 : doc.length;
