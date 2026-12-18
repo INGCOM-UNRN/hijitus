@@ -543,6 +543,7 @@ export class Runner {
     this.detach?.();
     this.rt = rt;
     this.set('loading');
+    this.refreshWorkerDiag();
     this.detach = rt.on((e) => this.onEvent(e));
     rt.ready.then(
         (info) => {
@@ -551,14 +552,55 @@ export class Runner {
           // Modo C: la entrada se escribe antes de ejecutar (§3.2). En un iframe
           // aislado el modo se conoce recién ahora.
           this.updatePreload();
+          this.refreshWorkerDiag();
           this.set('idle');
         },
         (err: unknown) => {
           if (this.rt !== rt) return;
           this.print(`No se pudo cargar Python: ${String(err)}\n`, 'err');
+          this.refreshWorkerDiag();
           this.set('unavailable');
         },
       );
+  }
+
+  /** Diagnóstico del Worker principal y de reserva (M152). */
+  refreshWorkerDiag() {
+    const el = document.getElementById('worker-diag');
+    if (!el) return;
+    const st = this.rt?.workerStatus();
+    if (!st) {
+      el.textContent = '';
+      return;
+    }
+    const label = (s: 'none' | 'loading' | 'ready' | 'failed') =>
+      s === 'ready' ? 'listo' : s === 'loading' ? 'cargando…' : s === 'failed' ? 'error' : 'sin reserva';
+    const rLabel = st.reserve === 'ready' ? 'lista' : st.reserve === 'loading' ? 'cargando…' : st.reserve === 'failed' ? 'error' : 'sin reserva';
+    el.textContent = `Python: ${label(st.active)} · reserva: ${rLabel}`;
+    el.dataset.active = st.active;
+    el.dataset.reserve = st.reserve;
+  }
+
+  /** Reinicio limpio del intérprete Python (M152): recicla el Worker y limpia el REPL. */
+  async restartInterpreter(): Promise<{ ms: number; promotedReserve: boolean } | null> {
+    if (!this.rt) return null;
+    this.setReplBuffer([]);
+    this.replActive = false;
+    this.set('loading');
+    this.refreshWorkerDiag();
+    try {
+      const res = await this.rt.restart('reiniciado por el usuario');
+      this.pythonVersion = res.python;
+      this.print(`(Python listo en ${res.ms} ms${res.promotedReserve ? ', reserva promovida' : ''}.)\n`, 'note');
+      this.set('idle');
+      this.refreshWorkerDiag();
+      return { ms: res.ms, promotedReserve: res.promotedReserve };
+    } catch (err: unknown) {
+      this.print(`No se pudo reiniciar Python: ${String(err)}\n`, 'err');
+      this.set('unavailable');
+      this.refreshWorkerDiag();
+      return null;
+    }
   }
 
   private detach: (() => void) | undefined;
@@ -1282,8 +1324,12 @@ export class Runner {
           'err',
         );
         break;
+      case 'worker_state':
+        this.refreshWorkerDiag();
+        break;
       case 'restarted':
         this.print(`(Se reinició el intérprete: ${e.reason}.)\n`, 'note');
+        this.refreshWorkerDiag();
         break;
       case 'finished':
         this.closeAsk(null);

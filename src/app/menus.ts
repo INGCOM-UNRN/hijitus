@@ -274,6 +274,7 @@ export function initMenus() {
         { label: 'Salir', shortcut: 'Shift+F11', ayuda: 'Salir de la función', ...viaButton(buttons.out) },
         'sep',
         { label: 'Terminar', shortcut: 'Shift+F5', ayuda: 'Terminar la ejecución', ...viaButton(buttons.stop) },
+        { label: 'Reiniciar Python', ayuda: 'Reciclar el intérprete y limpiar las variables del REPL', action: () => void runner?.restartInterpreter(), enabled: () => runner?.current !== 'unavailable' && runner?.current !== 'loading' },
         { label: 'Ir a la línea actual', shortcut: 'Alt+F5', ayuda: 'En una pausa, mostrar la línea y el bloque donde está detenido el programa', ...viaButton(buttons.here) },
         { label: 'Paso atrás (solo la vista)', shortcut: 'Ctrl+Shift+F10', button: document.getElementById('btn-back')!, action: () => void runner?.stepBack(), enabled: () => runner?.current === 'paused' },
         { label: 'Paso adelante (solo la vista)', shortcut: 'Ctrl+Shift+F11', action: () => void runner?.stepForward(), enabled: () => runner?.current === 'paused' },

@@ -36,7 +36,9 @@ export type RuntimeEvent =
   | { type: 'restarted'; reason: string }
   | { type: 'watchdog'; seconds: number }
   /** M78: se cumplió el límite; si nadie llama a `keepWaiting` en `graceMs`, se corta. */
-  | { type: 'watchdog_ask'; seconds: number; graceMs: number };
+  | { type: 'watchdog_ask'; seconds: number; graceMs: number }
+  /** M152: cambió el estado del Worker principal o del de reserva. */
+  | { type: 'worker_state' };
 
 /** ¿Están disponibles las primitivas del Modo A? (§3.2) */
 export function modeAAvailable(): boolean {
@@ -291,6 +293,21 @@ export class Runtime {
     return this.reserve?.state ?? 'none';
   }
 
+  /** Diagnóstico del Worker principal y el de reserva (M152). */
+  workerStatus(): {
+    active: 'loading' | 'ready' | 'failed';
+    reserve: 'none' | 'loading' | 'ready' | 'failed';
+    env: EnvMode;
+    running: boolean;
+  } {
+    return {
+      active: this.active.state,
+      reserve: this.reserveState,
+      env: this.active.env,
+      running: this.running,
+    };
+  }
+
   get reserveError(): string | null {
     return this.reserve?.error ?? null;
   }
@@ -360,10 +377,18 @@ export class Runtime {
     const mem = (navigator as { deviceMemory?: number }).deviceMemory;
     if (this.reserve || (mem !== undefined && mem < 4)) return;
     const r = this.spawn();
-    r.ready.catch(() => {
-      if (this.reserve === r) this.reserve = null;
-    });
     this.reserve = r;
+    this.emit({ type: 'worker_state' });
+    void r.ready
+      .then(() => {
+        if (this.reserve === r) this.emit({ type: 'worker_state' });
+      })
+      .catch(() => {
+        if (this.reserve === r) {
+          this.reserve = null;
+          this.emit({ type: 'worker_state' });
+        }
+      });
   }
 
   start(code: string, mode: RunMode, breakpoints: number[] = [], limits: Limits = DEFAULT_LIMITS, extras: StartExtras = {}) {
@@ -592,6 +617,31 @@ export class Runtime {
     this.stopTimer = setTimeout(() => this.hardRestart('no terminó en 1 s'), STOP_GRACE_MS);
   }
 
+  /** Reinicio limpio del intérprete a pedido (M152), promoviendo la reserva si está lista. */
+  async restart(reason = 'reiniciado por el usuario'): Promise<{ python: string; ms: number; promotedReserve: boolean }> {
+    const t0 = performance.now();
+    const wasRunning = this.running;
+    const promotedReserve = this.reserve !== null && this.reserve.state === 'ready';
+    this.dogPause();
+    this.activePause();
+    clearTimeout(this.stopTimer);
+    clearTimeout(this.askTimer);
+    this.askTimer = undefined;
+    clearTimeout(this.sleepTimer);
+    this.sleepTimer = undefined;
+    this.active.terminate();
+    this.active = this.reserve ?? this.spawn();
+    this.reserve = null;
+    this.running = false;
+    this.emit({ type: 'restarted', reason });
+    if (wasRunning) this.emit({ type: 'finished', status: 'stopped' });
+    this.emit({ type: 'worker_state' });
+    const info = await this.active.ready;
+    this.emit({ type: 'worker_state' });
+    if (this.opts.reserve) this.preloadReserve();
+    return { python: info.python, ms: Math.round(performance.now() - t0), promotedReserve };
+  }
+
   private hardRestart(reason: string) {
     this.dogPause();
     clearTimeout(this.askTimer);
@@ -602,6 +652,7 @@ export class Runtime {
     this.running = false;
     this.emit({ type: 'restarted', reason });
     this.emit({ type: 'finished', status: 'stopped' });
+    this.emit({ type: 'worker_state' });
     if (this.opts.reserve) void this.active.ready.then(() => this.preloadReserve()).catch(() => {});
   }
 }

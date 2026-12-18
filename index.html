@@ -149,6 +149,7 @@
       <section id="console" aria-label="Terminal">
         <div class="panel-bar">
           <button id="console-end" type="button" title="Volver a seguir la salida del programa" hidden>Ir al final ↓</button>
+          <span id="worker-diag" class="worker-diag" title="Estado del intérprete Python y su Worker de reserva"></span>
           <span class="spacer"></span>
           <button id="preload-toggle" type="button" aria-pressed="false" aria-controls="preload-row" title="Escribir antes de ejecutar las líneas que va a leer input()">Entrada precargada</button>
           <button id="console-clear" type="button" title="Limpiar la terminal (Ctrl+L)">Limpiar</button>
@@ -156,6 +157,7 @@
         </div>
         <div id="console-more-menu" class="console-more-menu" role="menu" aria-label="Más acciones de la terminal" hidden>
           <button id="console-repeat" type="button" role="menuitem" tabindex="-1" title="Ejecutar otra vez con lo que se escribió en los input() de la última ejecución (Ctrl+Shift+F5)" disabled>Repetir con la misma entrada</button>
+          <button id="console-restart" type="button" role="menuitem" tabindex="-1" title="Reiniciar el intérprete Python y limpiar las variables del REPL">Reiniciar Python</button>
           <button id="console-copy" type="button" role="menuitem" tabindex="-1" title="Copiar la salida de la última ejecución">Copiar salida</button>
           <button id="console-save" type="button" role="menuitem" tabindex="-1" title="Descargar toda la consola como .txt">Descargar .txt</button>
         </div>

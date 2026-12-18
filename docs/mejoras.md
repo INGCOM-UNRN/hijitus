@@ -2343,7 +2343,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
   y secuencias HTML o desconocidas se escapan sin riesgo XSS (unitaria + e2e).
 - **Estado:** pendiente
 
-#### M152 · Reinicio limpio del intérprete y diagnóstico del Worker
+#### M152 · Reinicio limpio del intérprete y diagnóstico del Worker ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
 - **Qué:** botón «Reiniciar Python» que recicla el Worker activo (promoviendo el de reserva sin recargar
@@ -2351,7 +2351,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 - **Dónde:** `src/runtime/runner.ts`, `src/app/ejecucion.ts`, `src/app/menus.ts`.
 - **Hecho cuando:** reiniciar limpia variables del REPL y deja Python listo en menos de 1 s cuando el
   Worker de reserva estaba precalentado (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `Runtime.restart()` y `Runtime.workerStatus()` en `src/runtime/host.ts`, `Runner.restartInterpreter()` y `refreshWorkerDiag()` en `src/app/run.ts`, indicador `#worker-diag` y botón `#console-restart` (menú `⋯` de la terminal y menú Ejecutar). Probado en `test/e2e/debugui.e2e.test.ts`.
 
 #### Categoría 4 · Depuración y vista de memoria (M153–M162)
 

@@ -368,6 +368,10 @@ export function initRun() {
     view.focus();
   });
 
+  document.getElementById('console-restart')!.addEventListener('click', () => {
+    void runner?.restartInterpreter();
+  });
+
   // M112: menú «⋯» de la barra de la terminal (Repetir, Copiar salida, Descargar .txt).
   const moreBtn = document.getElementById('console-more-btn') as HTMLButtonElement;
   const moreMenu = document.getElementById('console-more-menu')!;

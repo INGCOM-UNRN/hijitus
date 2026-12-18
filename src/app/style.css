@@ -1714,6 +1714,15 @@ footer .warn {
   outline: none;
 }
 
+/* Diagnóstico del Worker en la barra de la terminal (M152). */
+.worker-diag {
+  font: 11px system-ui, sans-serif;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /*
  * Destello del bloque que cambió por una edición en el texto (M06): su
  * contorno se enciende y se apaga. Sin movimiento, la marca queda fija

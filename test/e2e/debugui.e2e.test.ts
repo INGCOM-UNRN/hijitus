@@ -1077,4 +1077,35 @@ describe('ejecución desde la interfaz', () => {
     expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
     expect(errors).toEqual([]);
   });
+
+  it('Reiniciar Python limpia variables del REPL y muestra diagnóstico del Worker (M152)', async () => {
+    // Esperar a que la reserva esté lista para comprobar la promoción rápida (< 1 s).
+    await page.waitForFunction(() => document.getElementById('worker-diag')?.dataset.reserve === 'ready', null, { timeout: 25_000 });
+    expect(await page.locator('#worker-diag').innerText()).toContain('Python: listo');
+    expect(await page.locator('#worker-diag').innerText()).toContain('reserva: lista');
+
+    // Definir una variable en el REPL y verificarla.
+    await page.fill('#repl-input', 'var_m152 = 99');
+    await page.press('#repl-input', 'Enter');
+    await idle();
+    await page.fill('#repl-input', 'var_m152');
+    await page.press('#repl-input', 'Enter');
+    await idle();
+    expect(await consoleText()).toContain('99');
+
+    // Reiniciar Python desde el menú «⋯» de la terminal.
+    const t0 = Date.now();
+    await page.click('#console-more-btn');
+    await page.click('#console-restart');
+    await page.waitForFunction(() => document.getElementById('console-out')?.textContent?.includes('reserva promovida'), null, { timeout: 5000 });
+    expect(Date.now() - t0).toBeLessThan(1500);
+    await idle();
+
+    // La variable del REPL ya no existe.
+    await page.fill('#repl-input', 'var_m152');
+    await page.press('#repl-input', 'Enter');
+    await idle();
+    expect(await consoleText()).toContain('NameError');
+    expect(errors).toEqual([]);
+  });
 });
