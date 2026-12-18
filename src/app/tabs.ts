@@ -4,6 +4,7 @@
 import { view } from './ctx.js';
 import { openFiles } from './project.js';
 import { runner } from './ejecucion.js';
+import { refreshTitle } from './titulo.js';
 import {
   activate,
   busy,
@@ -62,6 +63,7 @@ export function renderTabs() {
   sel?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (hadFocus) sel?.focus();
   renderExplorer();
+  refreshTitle();
 }
 
 // ------------------------------------------------------------------ panel «Archivos del proyecto»

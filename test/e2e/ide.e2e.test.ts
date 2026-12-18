@@ -508,4 +508,63 @@ describe('barra de menús y herramientas', () => {
     expect(`hijitus ${fila}`).toBe(barra);
     await page.click('#help-dialog button');
   });
+
+  it('el título de la pestaña refleja archivo, proyecto y estado, y el ícono avisa un input() en segundo plano (M108)', async () => {
+    const titleIs = (re: RegExp) =>
+      page.waitForFunction((src) => new RegExp(src).test(document.title), re.source, { timeout: 15_000 });
+    const iconHref = () => page.evaluate(() => document.querySelector('link[rel="icon"]')?.getAttribute('href'));
+    const origIcon = await iconHref();
+
+    // Título con archivo y proyecto.
+    await titleIs(/^[^●▶⏸⌨].*\.py — .+ · hijitus$/);
+
+    // Editar marca ● sin guardar y al guardarse desaparece.
+    await setText('x = input("Nombre: ")\nprint(x)\n');
+    await titleIs(/^● /);
+    await titleIs(/^[^●▶⏸⌨]/);
+
+    // Esperar input(): prefijo ⌨ y punto en el ícono cuando la pestaña está oculta.
+    await page.waitForFunction(() => !(document.getElementById('btn-run') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.click('#btn-run');
+    await titleIs(/^⌨ /);
+    expect(await iconHref()).toBe(origIcon);
+
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(await iconHref()).toMatch(/^data:image\/png;base64,/);
+
+    // Al volver a la pestaña, el ícono vuelve al original.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(await iconHref()).toBe(origIcon);
+
+    // Si vuelve a ocultarse y el programa termina, el ícono también vuelve al original.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(await iconHref()).toMatch(/^data:image\/png;base64,/);
+    await page.click('#btn-stop');
+    await titleIs(/^[^●▶⏸⌨]/);
+    expect(await iconHref()).toBe(origIcon);
+
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    // En pausa del depurador: prefijo ⏸.
+    await setText('a = 1\nb = 2\n');
+    await titleIs(/^[^●▶⏸⌨]/);
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(2, true));
+    await page.click('#btn-debug');
+    await titleIs(/^⏸ /);
+    await page.click('#btn-stop');
+    await titleIs(/^[^●▶⏸⌨]/);
+    expect(errors).toEqual([]);
+  }, 90_000);
 });

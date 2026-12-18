@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: el título de la pestaña muestra el archivo, el proyecto y el estado (▶ ejecutando, ⏸ en pausa, ⌨ esperando entrada, ● sin guardar), y el ícono marca con un punto si un `input()` espera en segundo plano
+
 - **interfaz**: en pantallas angostas (un teléfono) se ve un panel por vez, con la barra de paneles abajo; ejecutar pasa a la terminal y una pausa del depurador vuelve al código
 - **paneles**: maximizar un panel con doble clic en su pestaña, con el botón ⤢ o con Ctrl+Alt+M, y volver igual (o con Escape) a la disposición de antes
 - **interfaz**: la barra de estado tiene lugares fijos: el estado de los bloques (con los borradores y el error de sintaxis, que llevan a su línea), la línea y la columna del cursor, la sangría, el modo y la versión; y Editar › Ir a la línea… (Ctrl+G)

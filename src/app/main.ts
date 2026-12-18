@@ -38,6 +38,7 @@ import { initStatusLog } from './statusui.js';
 import { initVista } from './vista.js';
 import { initActividad } from './actividad.js';
 import { contarApartes, initStatusBar, refreshIndent, refreshPos, setSync } from './statusbar.js';
+import { initTitulo } from './titulo.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
@@ -172,6 +173,7 @@ initStatusLog();
 initVista();
 initActividad();
 initStatusBar(view, { syncNow: () => ctl.syncNow(), prefs: () => void showPrefs(), about: showAbout });
+initTitulo();
 
 // Aviso antes de cerrar si hay una ejecución en curso o un guardado pendiente (M46).
 window.addEventListener('beforeunload', (e) => {

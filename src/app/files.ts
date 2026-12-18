@@ -39,6 +39,7 @@ import { editorTheme, theme } from './theme.js';
 import { editorExtensions, refreshIndentUnit } from './editor.js';
 import { resetCanvasMarks } from './canvas.js';
 import { renderTabs } from './tabs.js';
+import { refreshTitle } from './titulo.js';
 import { external, r, runner, setExternal } from './ejecucion.js';
 import { refreshEntradas } from './entradasui.js';
 import { consigna, consignaUrl, setConsigna } from './consignaui.js';
@@ -117,6 +118,7 @@ export function scheduleSave() {
   if (!storage || !shownKey) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void saveNow(), AUTOSAVE_MS);
+  refreshTitle();
 }
 
 /** Guarda ya el archivo activo, si tiene cambios sin guardar (antes de cambiar de archivo). */
@@ -142,6 +144,7 @@ async function saveNow(): Promise<void> {
     .catch((e: unknown) => (saveState = `no se pudo guardar: ${String(e)}`))
     .finally(() => {
       saving = false;
+      refreshTitle();
     });
 }
 

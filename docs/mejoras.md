@@ -1703,7 +1703,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Desvío: no hay «⟳ sincronizando», porque parpadearía a cada tecla.
   - Lo prueban `ide.e2e` (M107) y `pantallas.e2e` (el pie en una fila, de 1024 a 320 px).
 
-#### M108 · El título de la pestaña del navegador dice qué pasa
+#### M108 · El título de la pestaña del navegador dice qué pasa ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** hoy el título es siempre «hijitus — Python ↔ bloques». Pasa a ser «programa.py — Mi proyecto
@@ -1722,7 +1722,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - el título cambia con el archivo, el proyecto y cada estado, y vuelve solo;
   - el ícono vuelve al original al terminar o al volver a la pestaña;
   - lo prueba una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `src/app/titulo.ts` actualiza `document.title` con el archivo activo, el proyecto y el prefijo del estado (`⌨`, `⏸`, `▶` o `●` si hay guardado pendiente).
+  - Con `document.hidden` y `runState === 'input'`, dibuja un punto en un `canvas` y lo pone en `link[rel="icon"]`; vuelve al original al terminar o al volver la pestaña (`visibilitychange`).
+  - Lo prueba `ide.e2e` (M108).
 
 #### M109 · Maximizar un panel ✅
 

@@ -6,6 +6,7 @@ import { limite, onLimite } from './limite.js';
 import { ctl, dock, status, view, ws } from './ctx.js';
 import { modeCHint, Runner, type RunState } from './run.js';
 import { mostrarCodigoEnPausa } from './actividad.js';
+import { setTitleRunState } from './titulo.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd } from '../runtime/protocol.js';
 import { runToHere, showSelected, toggleBreakpointHere } from './canvas.js';
@@ -129,6 +130,7 @@ function onRunState(s: RunState) {
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
   buttons.casos.disabled = s !== 'idle';
   dock.setWaiting('terminal', s === 'input');
+  setTitleRunState(s);
   if (s === 'paused') mostrarCodigoEnPausa();
   if (s === 'input') status([{ text: 'Esperando entrada (input())…', cls: 'warn' }]);
   const env = runner?.env;
