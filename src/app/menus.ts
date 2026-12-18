@@ -33,6 +33,7 @@ import {
   renameActive,
   showDataHelp,
   showProjects,
+  showTrash,
   workspace,
 } from './files.js';
 import { explorerEl, explorerToggle, focusExplorer } from './tabs.js';
@@ -190,6 +191,7 @@ export function initMenus() {
         { label: 'Exportar bloques como PNG', action: () => void exportBlocksPng(), enabled: () => ws.getTopBlocks(false).length > 0 },
         'sep',
         { label: 'Proyectos…', action: () => void showProjects() },
+        { label: 'Papelera…', action: () => showTrash() },
         { label: 'Guías…', action: () => void showGuides(), enabled: () => !busy() },
         { label: 'Entregar la guía…', action: () => void entregarGuia(), enabled: () => !busy() && workspace.guia !== undefined },
         'sep',

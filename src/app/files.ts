@@ -14,6 +14,7 @@ import { eraseAll } from './datos.js';
 import { ctl, status, view } from './ctx.js';
 import { ask, askConfirm, askText, helpDialog, showDialog, showHelp } from './dialogs.js';
 import { TEMPLATES, templateCode } from './templates.js';
+import { daysLeft, keysOfTrashItem, loadTrash, saveTrash, splitExpired, type TrashItem } from './papelera.js';
 import {
   addFile,
   closeTab,
@@ -22,6 +23,7 @@ import {
   fileNameError,
   LEGACY_KEY,
   legacyWorkspace,
+  newKey,
   newWorkspace,
   pruebasFileName,
   entradasFileName,
@@ -478,23 +480,27 @@ export async function deleteFile(clave = workspace.activo) {
   if (!canSwitch() || workspace.archivos.length <= 1) return;
   const f = workspace.archivos.find((x) => x.clave === clave);
   if (!f) return;
-  const ok = await askConfirm('Eliminar archivo', `¿Eliminar «${f.nombre}» del proyecto? Se borran también su historial de versiones y la disposición de sus bloques. No se puede deshacer.`, 'Eliminar');
+  const ok = await askConfirm('Eliminar archivo', `¿Mover «${f.nombre}» a la papelera? Vas a poder restaurarlo durante 30 días desde Archivo › Papelera…`, 'Eliminar');
   if (!ok) return;
   const wasShown = clave === shownKey;
   if (wasShown) {
-    // Lo pendiente de guardar es de este archivo: se descarta.
+    // M90: guardamos lo último antes de mandarlo a la papelera para poder restaurarlo entero.
+    await saveNow();
+    saveLayoutNow();
     clearTimeout(saveTimer);
     saveTimer = undefined;
     clearTimeout(layoutTimer);
     layoutTimer = undefined;
     shownKey = '';
   }
+  const trash = loadTrash();
+  trash.unshift({ kind: 'file', id: newKey(), workspaceId: workspace.id, workspaceName: workspace.nombre, file: f, deletedAt: Date.now() });
+  saveTrash(trash);
   fileStates.delete(clave);
   fileMeta.delete(clave);
   scrollSnapshots.delete(clave);
   workspace = removeFile(workspace, clave);
   persistWorkspace();
-  await storage?.deleteFile(clave).catch(() => {});
   if (wasShown) await loadActive(++switchToken);
   else renderTabs();
 }
@@ -591,8 +597,17 @@ export async function showProjects() {
     helpDialog.close();
     void createWorkspace();
   });
+  const papeleraBtn = document.createElement('button');
+  papeleraBtn.type = 'button';
+  papeleraBtn.id = 'project-trash';
+  const trashCount = loadTrash().length;
+  papeleraBtn.textContent = trashCount ? `Papelera (${trashCount})…` : 'Papelera…';
+  papeleraBtn.addEventListener('click', () => {
+    helpDialog.close();
+    showTrash();
+  });
   const p = document.createElement('p');
-  p.append(nuevo);
+  p.append(nuevo, ' ', papeleraBtn);
   showDialog('Proyectos', [ul, p]);
 }
 
@@ -645,13 +660,109 @@ async function renameWorkspace(w: Workspace) {
 
 async function deleteWorkspace(w: Workspace) {
   if (w.id === workspace.id) return;
-  const ok = await askConfirm('Eliminar proyecto', `¿Eliminar el proyecto «${w.nombre}» y sus ${w.archivos.length} archivo(s)? No se puede deshacer.`, 'Eliminar');
+  const ok = await askConfirm(
+    'Eliminar proyecto',
+    `¿Mover el proyecto «${w.nombre}» (${w.archivos.length} archivo(s)) a la papelera? Vas a poder restaurarlo durante 30 días.`,
+    'Eliminar',
+  );
   if (!ok) return;
   for (const f of w.archivos) {
     fileStates.delete(f.clave);
     fileMeta.delete(f.clave);
   }
-  await storage?.deleteWorkspace(w).catch(() => {});
+  const trash = loadTrash();
+  trash.unshift({ kind: 'workspace', id: newKey(), workspace: w, deletedAt: Date.now() });
+  saveTrash(trash);
+  await storage?.removeWorkspaceRecord(w.id).catch(() => {});
+}
+
+/** M90: purga los elementos de la papelera con más de 30 días, borrando sus datos de IndexedDB. */
+export async function purgeExpiredTrash(now = Date.now()) {
+  const { kept, expired } = splitExpired(loadTrash(), now);
+  if (!expired.length) return;
+  for (const item of expired) {
+    for (const k of keysOfTrashItem(item)) await storage?.deleteFile(k).catch(() => {});
+  }
+  saveTrash(kept);
+}
+
+/** M90: restaura un archivo o proyecto desde la papelera (conservando texto, historial y layout). */
+async function restoreTrashItem(item: TrashItem) {
+  if (!canSwitch()) return;
+  const rest = loadTrash().filter((x) => x.id !== item.id);
+  saveTrash(rest);
+  if (item.kind === 'workspace') {
+    await storage?.saveWorkspace(item.workspace).catch(() => {});
+    await openWorkspace(item.workspace);
+    return;
+  }
+  const nombre = uniqueFileName(item.file.nombre, workspace);
+  const restored: FileEntry = { ...item.file, nombre };
+  workspace = { ...workspace, archivos: [...workspace.archivos, restored] };
+  persistWorkspace();
+  await activate(restored.clave);
+}
+
+/** M90: borra definitivamente un elemento de la papelera (texto, historial y layout en IndexedDB). */
+async function eraseTrashItem(item: TrashItem) {
+  for (const k of keysOfTrashItem(item)) await storage?.deleteFile(k).catch(() => {});
+  saveTrash(loadTrash().filter((x) => x.id !== item.id));
+  showTrash();
+}
+
+/** M90: diálogo de Papelera (restaurar o borrar definitivamente archivos y proyectos). */
+export function showTrash() {
+  const items = loadTrash();
+  if (!items.length) {
+    const p = document.createElement('p');
+    p.textContent = 'La papelera está vacía. Los archivos y proyectos eliminados se guardan acá durante 30 días.';
+    showDialog('Papelera', [p]);
+    return;
+  }
+  const now = Date.now();
+  const fmt = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+  const ul = document.createElement('ul');
+  ul.className = 'proyectos';
+  for (const item of items) {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.className = 'proy-nombre';
+    const label = item.kind === 'file' ? `${item.file.nombre} (${item.workspaceName})` : `Proyecto: ${item.workspace.nombre}`;
+    name.textContent = label;
+    const info = document.createElement('span');
+    info.className = 'proy-info';
+    const left = daysLeft(item, now);
+    info.textContent = ` · eliminado ${fmt.format(item.deletedAt)} · quedan ${left} ${left === 1 ? 'día' : 'días'}`;
+    name.append(info);
+    const restoreBtn = document.createElement('button');
+    restoreBtn.type = 'button';
+    restoreBtn.textContent = 'Restaurar';
+    restoreBtn.disabled = busy();
+    restoreBtn.addEventListener('click', () => {
+      helpDialog.close();
+      void restoreTrashItem(item);
+    });
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.textContent = 'Borrar ya';
+    delBtn.addEventListener('click', () => void eraseTrashItem(item));
+    li.append(name, restoreBtn, delBtn);
+    ul.append(li);
+  }
+  const emptyBtn = document.createElement('button');
+  emptyBtn.type = 'button';
+  emptyBtn.id = 'trash-empty';
+  emptyBtn.textContent = 'Vaciar papelera';
+  emptyBtn.addEventListener('click', async () => {
+    for (const item of loadTrash()) {
+      for (const k of keysOfTrashItem(item)) await storage?.deleteFile(k).catch(() => {});
+    }
+    saveTrash([]);
+    showTrash();
+  });
+  const p = document.createElement('p');
+  p.append(emptyBtn);
+  showDialog('Papelera', [ul, p]);
 }
 
 /** Reemplaza el proyecto abierto (con lo que cambió) y lo guarda. */
@@ -667,6 +778,7 @@ export async function openProject() {
   } catch {
     storage = null; // Sin IndexedDB (p. ej. navegación privada estricta): sin persistencia.
   }
+  await purgeExpiredTrash();
   // Proyectos (§4.2). La primera vez, lo guardado antes queda como `programa.py`
   // de «Mi proyecto», con la misma clave: no se copia nada.
   const list = (await storage?.listWorkspaces().catch(() => [])) ?? [];

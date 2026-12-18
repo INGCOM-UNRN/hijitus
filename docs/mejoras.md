@@ -1357,7 +1357,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - Un clic en un resultado reabre el archivo y lleva el cursor a esa línea y columna.
   - Lo prueba `test/e2e/files.e2e.test.ts` (M89, con 10 archivos de 1001 líneas y pestaña cerrada).
 
-#### M90 · Papelera
+#### M90 · Papelera ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un archivo o proyecto eliminado va a una papelera durante 30 días, desde donde se
@@ -1369,7 +1369,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - pasados 30 días se borra solo;
   - «Borrar todos mis datos» (M50) vacía la papelera;
   - lo prueban unitarias y una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `src/app/papelera.ts` guarda la lista en `localStorage` (`hijitus-papelera`, sin cambiar la versión de IndexedDB) mientras texto, historial y layout permanecen bajo su clave original en IndexedDB; `storage.removeWorkspaceRecord` quita solo el registro del proyecto.
+  - Archivo › Papelera… (y desde Proyectos) permite restaurar, borrar ya o vaciar; `purgeExpiredTrash()` al arrancar elimina definitivamente los elementos con >= 30 días; «Borrar todos mis datos» (M50) limpia `localStorage` e IndexedDB.
+  - Lo prueban `test/papelera.test.ts` y `test/e2e/files.e2e.test.ts` (M90).
 
 #### M91 · Indicador de guardado en la pestaña
 

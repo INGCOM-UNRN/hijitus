@@ -422,6 +422,47 @@ describe('proyectos con varios archivos', () => {
     expect(line).toBe(500);
     expect(errors).toEqual([]);
   }, 60_000);
+
+  it('papelera: eliminar un archivo lo guarda 30 días y restaurar devuelve texto e historial (M90)', async () => {
+    await page.click('#file-new');
+    await page.locator('#ask-dialog[open] #ask-field').waitFor();
+    await page.fill('#ask-field', 'borrable.py');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'borrable.py');
+    await synced();
+    await setText('rescatable = 777\n');
+    await synced();
+    await page.waitForTimeout(2600); // guardado con versión en el historial
+
+    // Eliminar archivo: va a la papelera.
+    await page.click('#menubar >> text="Archivo"');
+    await page.click('[role="menu"]:visible >> text=Eliminar archivo…');
+    await page.locator('#ask-dialog[open] #ask-ok').click();
+    await page.waitForFunction(() => ![...document.querySelectorAll('#explorer-files .efile')].some((e) => e.textContent === 'borrable.py'));
+
+    // Abrir Papelera y restaurar: devuelve el texto y el historial.
+    await page.click('#menubar >> text="Archivo"');
+    await page.click('[role="menu"]:visible >> text=Papelera…');
+    await page.locator('#help-dialog[open]').waitFor();
+    const row = page.locator('#help-dialog li', { hasText: 'borrable.py' });
+    await row.waitFor({ state: 'visible' });
+    await row.locator('button', { hasText: 'Restaurar' }).click();
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'borrable.py');
+    await synced();
+    expect(await text()).toBe('rescatable = 777\n');
+    const versions = await page.evaluate(() => (window as any).__hijitus.versions());
+    expect(versions.length).toBeGreaterThanOrEqual(1);
+
+    // Un ítem vencido (> 30 días) se purga solo al recargar.
+    await page.evaluate(() => {
+      const old = [{ kind: 'file', id: 'viejo', workspaceId: 'x', workspaceName: 'X', file: { nombre: 'expirado.py', clave: 'archivo:expirado' }, deletedAt: 1 }];
+      localStorage.setItem('hijitus-papelera', JSON.stringify(old));
+    });
+    await page.reload();
+    await synced();
+    expect(await page.evaluate(() => localStorage.getItem('hijitus-papelera'))).toBeNull();
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('migración', () => {

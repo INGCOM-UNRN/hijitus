@@ -113,8 +113,13 @@ export class Storage {
   /** Borra el proyecto y los datos de todos sus archivos. */
   async deleteWorkspace(ws: Workspace): Promise<void> {
     for (const f of ws.archivos) await this.deleteFile(f.clave);
+    await this.removeWorkspaceRecord(ws.id);
+  }
+
+  /** M90: saca el proyecto de la lista de proyectos sin borrar los archivos (van a la papelera). */
+  async removeWorkspaceRecord(id: string): Promise<void> {
     const tx = this.db.transaction('workspaces', 'readwrite');
-    tx.objectStore('workspaces').delete(ws.id);
+    tx.objectStore('workspaces').delete(id);
     await done(tx);
   }
 
