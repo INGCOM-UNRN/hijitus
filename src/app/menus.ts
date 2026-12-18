@@ -33,7 +33,8 @@ import {
   showProjects,
   workspace,
 } from './files.js';
-import { explorerEl, explorerToggle } from './tabs.js';
+import { explorerEl, explorerToggle, focusExplorer } from './tabs.js';
+import { togglePanel } from './actividad.js';
 import { buttons, external, MODE_TEXT, r, runner, setExternal } from './ejecucion.js';
 import { openApunte } from './apunte_ui.js';
 import { detectLayoutProfile, getLayoutProfile, LAYOUT_PROFILES, type LayoutProfileId } from './layoutprofiles.js';
@@ -209,7 +210,9 @@ export function initMenus() {
         { label: 'Tamaño de letra normal', shortcut: 'Ctrl+0', action: () => cambiarTamano(0) },
         { label: 'Modo proyector', action: toggleProyector, checked: proyectorActivo },
         { label: 'Tema oscuro', action: toggleTheme, checked: () => theme === 'dark' },
-        { label: 'Archivos del proyecto', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
+        { label: 'Archivos del proyecto', shortcut: 'Ctrl+B', ayuda: 'Mostrar u ocultar el explorador de archivos', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
+        { label: 'Ir al explorador', shortcut: 'Ctrl+Shift+E', ayuda: 'Pasar el foco a los archivos del proyecto', action: focusExplorer },
+        { label: 'Terminal', shortcut: 'Ctrl+J', ayuda: 'Mostrar u ocultar la terminal', action: () => togglePanel('terminal'), checked: () => dock.isShown('terminal') },
         { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
         'sep',
         ...LAYOUT_PROFILES.map((p) => ({
@@ -283,6 +286,18 @@ export function initMenus() {
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
       openInput.click();
+    } else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyB') {
+      // M113: mostrar u ocultar el explorador.
+      e.preventDefault();
+      explorerToggle.click();
+    } else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyJ') {
+      // M113: mostrar u ocultar la terminal.
+      e.preventDefault();
+      togglePanel('terminal');
+    } else if (mod && e.shiftKey && !e.altKey && e.code === 'KeyE') {
+      // M113: pasar el foco a los archivos del explorador.
+      e.preventDefault();
+      focusExplorer();
     } else if (e.ctrlKey && e.altKey && !e.shiftKey && !e.getModifierState('AltGraph') && e.code === 'KeyM') {
       e.preventDefault();
       toggleMaximizeHere();

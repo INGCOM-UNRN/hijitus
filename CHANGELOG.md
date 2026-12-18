@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: atajos de teclado para el explorador y la terminal: Ctrl+B (mostrar u ocultar explorador), Ctrl+Shift+E (foco en archivos del explorador) y Ctrl+J (mostrar u ocultar terminal)
+
 - **terminal**: la barra de la terminal queda en una sola fila desde 320 px con Entrada precargada, Limpiar y un menú «⋯» para Repetir con la misma entrada, Copiar salida y Descargar .txt
 
 - **paneles**: cuando las pestañas de un grupo no entran, la cabecera muestra un botón «⌄» con el menú de las ocultas, y al activar una pestaña la barra se desplaza para mostrarla

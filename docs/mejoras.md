@@ -1818,7 +1818,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - «Repetir con la misma entrada», «Copiar salida» y «Descargar .txt» pasan al menú ARIA `#console-more-menu` (`role="menu"`), manejado en `ejecucion.ts` con flechas, Inicio, Fin y Escape; Repetir sigue en Ctrl+Shift+F5 y Ejecutar.
   - Lo prueban `debugui.e2e` (apariencia + una fila a 320 px + M76), `ide.e2e` (M74) y `a11y.e2e` (M112).
 
-#### M113 · Atajos para el explorador y los paneles
+#### M113 · Atajos para el explorador y los paneles ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** la barra de actividad no tiene atajos. Se proponen los de VS Code, que muchos docentes ya
@@ -1835,7 +1835,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - los atajos figuran en el menú Ver, en Ayuda › Atajos de teclado (M97) y en el `title` de cada
     botón de la barra;
   - lo prueban `paneles.e2e` en Chrome y Firefox.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `Ctrl+B` (Ver › Archivos del proyecto), `Ctrl+Shift+E` (Ver › Ir al explorador, `focusExplorer` en `tabs.ts`) y `Ctrl+J` (Ver › Terminal, `togglePanel` en `actividad.ts`).
+  - Figuran en el menú Ver, en Ayuda › Atajos de teclado (salen de `menuModel`) y en los `title` de `#explorer-toggle` y `#ab-terminal`.
+  - Verificado en Chrome y Firefox con `paneles.e2e` (M113).
 
 #### M114 · F6 recorre las regiones de la página
 

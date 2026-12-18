@@ -56,6 +56,20 @@ function icono(nombre: string): SVGSVGElement {
 const list = () => document.querySelector<HTMLElement>('#activity-bar .ab-list')!;
 const buttons = () => [...list().querySelectorAll<HTMLButtonElement>('.ab-btn')].filter((b) => !b.hidden);
 
+/** Lógica del botón de un panel en la barra de actividad (también desde Ctrl+J, M113). */
+export function togglePanel(id: PanelId) {
+  // En pantalla angosta (M111), un panel por vez: el botón pasa a él y nunca lo cierra.
+  if (dock.isCompact()) dock.show(id);
+  // Con un panel maximizado (M109), elegir otro lo maximiza a él.
+  else if (dock.maximized() !== null && !dock.isShown(id)) dock.maximize(id);
+  else if (!dock.isOpen(id) || !dock.isShown(id)) dock.show(id);
+  else dock.close(id);
+}
+
+const PANEL_SHORTCUT: Partial<Record<PanelId, string>> = {
+  terminal: 'Ctrl+J',
+};
+
 /** Un botón por panel. */
 function panelButton(id: PanelId, title: string): HTMLButtonElement {
   const b = document.createElement('button');
@@ -68,14 +82,7 @@ function panelButton(id: PanelId, title: string): HTMLButtonElement {
   sr.className = 'sr-only';
   sr.textContent = title;
   b.append(sr);
-  b.addEventListener('click', () => {
-    // En pantalla angosta (M111), un panel por vez: el botón pasa a él y nunca lo cierra.
-    if (dock.isCompact()) dock.show(id);
-    // Con un panel maximizado (M109), elegir otro lo maximiza a él.
-    else if (dock.maximized() !== null && !dock.isShown(id)) dock.maximize(id);
-    else if (!dock.isOpen(id) || !dock.isShown(id)) dock.show(id);
-    else dock.close(id);
-  });
+  b.addEventListener('click', () => togglePanel(id));
   return b;
 }
 
@@ -89,7 +96,8 @@ function refresh() {
     b.hidden = !dock.isAvailable(id);
     b.setAttribute('aria-pressed', String(open));
     b.classList.toggle('al-frente', front);
-    b.title = `${title}: ${!open ? 'abrir' : front ? 'cerrar' : 'traer al frente'}`;
+    const sc = PANEL_SHORTCUT[id];
+    b.title = `${title}: ${!open ? 'abrir' : front ? 'cerrar' : 'traer al frente'}${sc ? ` (${sc})` : ''}`;
   }
   // El que se alcanza con Tab sigue siendo uno solo, y visible.
   const all = buttons();

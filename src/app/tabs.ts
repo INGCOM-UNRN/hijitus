@@ -96,6 +96,12 @@ export function setExplorerCompact(on: boolean) {
   showExplorer(on ? false : explorerPref(), false);
 }
 
+/** M113: abre el explorador si estaba oculto y pasa el foco al archivo activo (o al primero). */
+export function focusExplorer() {
+  if (explorerEl.hidden) showExplorer(true, !compacto);
+  explorerFiles.querySelector<HTMLElement>('.efile[aria-current="true"], .efile')?.focus();
+}
+
 /** La lista de archivos del panel (se redibuja junto con las pestañas). */
 function renderExplorer() {
   const locked = busy();

@@ -347,6 +347,46 @@ describe('paneles reorganizables', () => {
     await page.keyboard.press('Escape');
   });
 
+  it('atajos del explorador y la terminal: Ctrl+B, Ctrl+J y Ctrl+Shift+E (M113)', async () => {
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    // Los title de la barra de actividad incluyen los atajos.
+    expect(await page.getAttribute('#explorer-toggle', 'title')).toContain('Ctrl+B');
+    expect(await page.getAttribute('#ab-terminal', 'title')).toContain('Ctrl+J');
+
+    // Ctrl+B alterna el explorador (desde el editor).
+    await page.click('.cm-content');
+    const expAntes = await page.locator('#explorer').isVisible();
+    await page.keyboard.press('Control+b');
+    expect(await page.locator('#explorer').isVisible()).toBe(!expAntes);
+    await page.keyboard.press('Control+b');
+    expect(await page.locator('#explorer').isVisible()).toBe(expAntes);
+
+    // Ctrl+Shift+E abre el explorador si estaba cerrado y enfoca la lista de archivos.
+    if (await page.locator('#explorer').isVisible()) await page.keyboard.press('Control+b');
+    expect(await page.locator('#explorer').isVisible()).toBe(false);
+    await page.keyboard.press('Control+Shift+E');
+    expect(await page.locator('#explorer').isVisible()).toBe(true);
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('efile'))).toBe(true);
+
+    // Ctrl+J cierra la terminal si se ve y la vuelve a abrir.
+    expect(await page.locator('#console').isVisible()).toBe(true);
+    await page.keyboard.press('Control+j');
+    expect(await page.locator('#console').isVisible()).toBe(false);
+    await page.keyboard.press('Control+j');
+    expect(await page.locator('#console').isVisible()).toBe(true);
+
+    // Figuran en Ayuda › Atajos de teclado.
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Atajos de teclado');
+    await page.locator('#help-dialog').waitFor({ state: 'visible' });
+    const help = await page.locator('#help-dialog').innerText();
+    expect(help).toContain('Ctrl+B');
+    expect(help).toContain('Ctrl+J');
+    expect(help).toContain('Ctrl+Shift+E');
+    await page.keyboard.press('Escape');
+  });
+
   it('sin errores de página', () => {
     expect(errors).toEqual([]);
   });
