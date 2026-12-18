@@ -25,6 +25,9 @@ const CPU = Number(arg('cpu', '4'));
 const MBPS = Number(arg('mbps', '10'));
 const LATENCY = Number(arg('latency', '40'));
 const OUT = arg('out', '');
+const SAVE_BASELINE = arg('save-baseline', '');
+const CHECK_BASELINE = arg('check', '');
+const TOLERANCE = Number(arg('tolerance', '0.30'));
 const OUT_DIR = 'dist-bench';
 // Muestras por métrica de sincronización: con 40, el p95 es la 38.ª; con 15 era el máximo.
 const SAMPLES = Number(arg('samples', '40'));
@@ -268,6 +271,37 @@ async function main() {
   const md = lines.join('\n');
   console.log(md);
   if (OUT) writeFileSync(OUT, md + '\n');
+
+  if (SAVE_BASELINE) {
+    const data = {
+      generatedAt: new Date().toISOString().slice(0, 10),
+      conditions: { cpu: CPU, mbps: MBPS, latency: LATENCY, samples: SAMPLES },
+      metrics: Object.fromEntries(results.map((r) => [r.name, Number(r.value.toFixed(2))])),
+    };
+    writeFileSync(SAVE_BASELINE, `${JSON.stringify(data, null, 2)}\n`);
+    console.log(`\nLínea de base guardada en ${SAVE_BASELINE}`);
+  }
+
+  if (CHECK_BASELINE) {
+    const base = JSON.parse(readFileSync(CHECK_BASELINE, 'utf8'));
+    const failures = [];
+    for (const r of results) {
+      const ref = base.metrics?.[r.name];
+      if (typeof ref !== 'number') continue;
+      // Umbral: +30 % sobre la línea de base, con piso de 5 ms de ruido para métricas muy chicas (p. ej. Stop).
+      const limit = Math.max(ref * (1 + TOLERANCE), ref + 5);
+      if (r.value > limit) {
+        const pct = (((r.value - ref) / ref) * 100).toFixed(1);
+        failures.push(`- ${r.name}: ${fmt(r.value)} (+${pct} % respecto de ${fmt(ref)}, límite ${fmt(limit)})`);
+      }
+    }
+    if (failures.length) {
+      console.error(`\nRegresión de rendimiento (> ${(TOLERANCE * 100).toFixed(0)} %):\n${failures.join('\n')}`);
+      process.exitCode = 1;
+    } else {
+      console.log(`\nPresupuesto de rendimiento OK (tolerancia +${(TOLERANCE * 100).toFixed(0)} % respecto de ${CHECK_BASELINE}).`);
+    }
+  }
 }
 
 main().catch((e) => {

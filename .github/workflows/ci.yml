@@ -73,3 +73,23 @@ jobs:
         run: npm run test:e2e
         env:
           BROWSER: ${{ matrix.browser }}
+
+  # M47: presupuesto de rendimiento (§6.1), falla si alguna métrica empeora > 30 %.
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+      - name: Dependencias
+        run: |
+          npm ci
+          uv sync
+      - name: Presupuesto de rendimiento (§6.1)
+        run: node tools/bench.mjs --cpu 4 --mbps 10 --latency 40 --samples 20 --check tools/bench-baseline.json
+        env:
+          CHROME_PATH: /usr/bin/google-chrome

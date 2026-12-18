@@ -1,0 +1,19 @@
+{
+  "generatedAt": "2026-12-18",
+  "conditions": {
+    "cpu": 4,
+    "mbps": 10,
+    "latency": 40,
+    "samples": 20
+  },
+  "metrics": {
+    "Editor usable, primera visita": 2908.38,
+    "Pyodide listo, primera visita": 10664.97,
+    "Pyodide listo, visita con caché": 4624.7,
+    "Texto → bloques": 31.7,
+    "Bloques → texto": 15.88,
+    "Paso del depurador": 98.04,
+    "Stop": 25.57,
+    "Consola: 100.000 líneas (M79)": 45.67
+  }
+}

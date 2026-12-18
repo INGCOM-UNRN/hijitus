@@ -717,7 +717,7 @@ falta).
 
 ### Rendimiento, seguridad y privacidad
 
-#### M47 · Presupuesto de rendimiento (§6.1)
+#### M47 · Presupuesto de rendimiento (§6.1) ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** medir con `tools/bench.mjs` en el equipo de referencia de §6.1 y fijar umbrales en CI.
@@ -725,7 +725,7 @@ falta).
 - **Hecho cuando:**
   - `docs/rendimiento.md` tiene la medición en el equipo de referencia;
   - CI falla si una métrica empeora más de un 30 % respecto de la línea de base guardada.
-- **Estado:** pendiente
+- **Estado:** hecha. `tools/bench.mjs` suma `--save-baseline` y `--check` (falla con código 1 si una métrica empeora > 30 % respecto de `tools/bench-baseline.json`), `docs/rendimiento.md` documenta la línea de base emulada de referencia (CPU ×4, 10 Mbps, 40 ms) y `.github/workflows/ci.yml` agrega el job `perf`. (La validación en hardware Chromebook real sigue anotada en `docs/rendimiento.md`.)
 
 #### M48 · CSP en la página principal
 

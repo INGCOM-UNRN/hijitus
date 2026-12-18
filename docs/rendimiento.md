@@ -66,6 +66,23 @@ El resaltado de CodeMirror reparsea con Lezer dentro de cada `dispatch`. Lezer e
 
 De paso apareció una fuga de memoria: los árboles de Tree-sitter viven en la memoria del WASM y nunca se liberaban (`tree.delete()`). Ahora se liberan.
 
+## Presupuesto de rendimiento en CI (M47)
+
+La línea de base en condiciones de referencia emuladas (CPU ×4, 10 Mbps, 40 ms de latencia, build de producción) se guarda en `tools/bench-baseline.json` (generada el 2026-12-18):
+
+| Métrica | Objetivo | Línea de base (CPU ×4) | Límite CI (+30 %) |
+| --- | --- | --- | --- |
+| Editor usable, primera visita | < 3 s | 2,91 s | 3,78 s |
+| Pyodide listo, primera visita | < 20 s | 10,66 s | 13,86 s |
+| Pyodide listo, visita con caché | < 4 s | 4,62 s | 6,01 s |
+| Texto → bloques (300 líneas) | < 50 ms | 31,7 ms | 41,2 ms |
+| Bloques → texto | < 16 ms | 15,9 ms | 20,9 ms |
+| Paso del depurador (Modo A) | < 100 ms | 98,0 ms | 127,5 ms |
+| Stop | < 1,5 s | 25,6 ms | 33,2 ms |
+| Consola: 100.000 líneas (M79) | < 100 ms | 45,7 ms | 59,4 ms |
+
+CI corre `node tools/bench.mjs --cpu 4 --mbps 10 --latency 40 --samples 20 --check tools/bench-baseline.json` y falla si alguna métrica empeora más de un 30 % respecto de la línea de base (con un piso mínimo de 5 ms para métricas muy chicas). Para regenerar la línea de base tras una mejora deliberada: `--save-baseline tools/bench-baseline.json`.
+
 ## Lo que queda
 
 - **Bloques → texto con CPU ×6.** Con ×4, el `dispatch` de CodeMirror bajó de ~10,7 a ~6,3 ms. Lo que queda es el reparseo de Lezer, el redibujo del resaltado, los márgenes y la lectura de la selección del DOM.
