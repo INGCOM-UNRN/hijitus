@@ -71,6 +71,14 @@ function setFlex(kids: HTMLElement[], sizes: readonly number[]) {
   });
 }
 
+function scrollTabIntoView(bar: HTMLElement, tab: HTMLElement) {
+  const br = bar.getBoundingClientRect();
+  const tr = tab.getBoundingClientRect();
+  if (br.width === 0 || tr.width === 0) return;
+  if (tr.left < br.left) bar.scrollLeft += tr.left - br.left;
+  else if (tr.right > br.right) bar.scrollLeft += tr.right - br.right;
+}
+
 export class Dock {
   private root: Node;
   private readonly specs = new Map<PanelId, PanelSpec>();
@@ -78,6 +86,8 @@ export class Dock {
   private readonly wrappers = new Map<PanelId, HTMLElement>();
   private readonly available = new Set<PanelId>();
   private only: ReadonlySet<PanelId> | null = null;
+  private headObservers: ResizeObserver[] = [];
+  private moreMenu: { el: HTMLElement; btn: HTMLButtonElement; close: (refocus?: boolean) => void } | null = null;
   /** El elemento de cada grupo, por sus paneles (activar o cambiar tamaños crea grupos nuevos, con los mismos paneles). */
   private readonly groupEls = new Map<string, HTMLElement>();
   /** Se llama después de cada cambio de la disposición (para que los paneles se acomoden). */
@@ -377,6 +387,9 @@ export class Dock {
 
   /** Arma la estructura de nuevo (después de mover un panel). Los paneles se mueven, no se recrean. */
   private render() {
+    this.closeMoreMenu();
+    for (const ro of this.headObservers) ro.disconnect();
+    this.headObservers = [];
     const focused = document.activeElement as HTMLElement | null;
     this.groupEls.clear();
     const el = this.build(this.root, []);
@@ -416,6 +429,34 @@ export class Dock {
         const front = this.shownPanel(groupOf(this.root, n.panels[0]!)!);
         if (front) this.close(front);
       });
+      // ⌄ muestra las pestañas que no entran en la cabecera (M110).
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "dock-more-btn";
+      more.textContent = "⌄";
+      more.setAttribute("aria-label", "Más paneles");
+      more.title = "Mostrar pestañas ocultas";
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-expanded", "false");
+      more.hidden = true;
+      more.addEventListener("click", () => {
+        if (this.moreMenu?.btn === more) this.closeMoreMenu(true);
+        else this.openMoreMenu(bar, more, n.panels);
+      });
+      more.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          this.openMoreMenu(bar, more, n.panels, e.key === "ArrowUp");
+        }
+      });
+      const checkOverflow = () => {
+        more.hidden = bar.scrollWidth <= bar.clientWidth + 1;
+      };
+      const ro = new ResizeObserver(checkOverflow);
+      ro.observe(head);
+      ro.observe(bar);
+      this.headObservers.push(ro);
+      bar.addEventListener("scroll", checkOverflow, { passive: true });
       // ⤢ maximiza el grupo (M109).
       const m = document.createElement("button");
       m.type = "button";
@@ -424,7 +465,7 @@ export class Dock {
         const front = this.shownPanel(groupOf(this.root, n.panels[0]!)!);
         if (front) this.toggleMaximize(front);
       });
-      head.append(bar, m, x);
+      head.append(bar, more, m, x);
       g.append(head, body);
       this.groupEls.set(key(n), g);
       return g;
@@ -467,9 +508,121 @@ export class Dock {
         tab.tabIndex = on ? 0 : -1;
         this.wrappers.get(p)!.hidden = !on;
       }
+      if (front && el && !el.hidden) {
+        const bar = el.querySelector<HTMLElement>(":scope > .dock-head > .dock-tabs");
+        if (bar) scrollTabIntoView(bar, this.tabs.get(front)!);
+      }
     }
     this.applyMax();
+    this.refreshOverflow();
     this.changed();
+  }
+
+  /** Actualiza la visibilidad del botón ⌄ de cada grupo (M110). */
+  private refreshOverflow() {
+    const run = () => {
+      for (const el of this.groupEls.values()) {
+        if (el.hidden) continue;
+        const bar = el.querySelector<HTMLElement>(":scope > .dock-head > .dock-tabs");
+        const more = el.querySelector<HTMLButtonElement>(":scope > .dock-head > .dock-more-btn");
+        if (bar && more) more.hidden = bar.scrollWidth <= bar.clientWidth + 1;
+      }
+    };
+    run();
+    requestAnimationFrame(run);
+  }
+
+  private closeMoreMenu(refocus = false) {
+    if (!this.moreMenu) return;
+    const { close } = this.moreMenu;
+    this.moreMenu = null;
+    close(refocus);
+  }
+
+  /** Menú ARIA `menu` con las pestañas ocultas (o cortadas) del grupo (M110). */
+  private openMoreMenu(bar: HTMLElement, btn: HTMLButtonElement, panels: readonly PanelId[], last = false) {
+    this.closeMoreMenu();
+    const br = bar.getBoundingClientRect();
+    const visibles = panels.filter((p) => this.usable(p));
+    const ocultas = visibles.filter((p) => {
+      const tr = this.tabs.get(p)!.getBoundingClientRect();
+      return tr.left < br.left - 1 || tr.right > br.right + 1;
+    });
+    const list = ocultas.length ? ocultas : visibles;
+    if (!list.length) return;
+
+    const menu = document.createElement("div");
+    menu.className = "dock-more-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Más paneles");
+    const items: HTMLButtonElement[] = [];
+
+    const close = (refocus = false) => {
+      menu.remove();
+      btn.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", onDoc, true);
+      window.removeEventListener("resize", onResize);
+      if (refocus && document.contains(btn)) btn.focus();
+    };
+    const onDoc = (e: PointerEvent) => {
+      const t = e.target as globalThis.Node | null;
+      if (t && (menu.contains(t) || btn.contains(t))) return;
+      this.closeMoreMenu();
+    };
+    const onResize = () => this.closeMoreMenu();
+
+    for (const p of list) {
+      const spec = this.specs.get(p)!;
+      const item = document.createElement("button");
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.tabIndex = -1;
+      item.textContent = spec.title;
+      item.addEventListener("click", () => {
+        this.closeMoreMenu();
+        this.show(p);
+        this.tabs.get(p)!.focus();
+      });
+      items.push(item);
+      menu.append(item);
+    }
+
+    menu.addEventListener("keydown", (e) => {
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.closeMoreMenu(true);
+      } else if (e.key === "Tab") {
+        this.closeMoreMenu();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        items[(i + 1) % items.length]!.focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(i - 1 + items.length) % items.length]!.focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        items[0]!.focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        items[items.length - 1]!.focus();
+      }
+    });
+
+    document.body.append(menu);
+    const r = btn.getBoundingClientRect();
+    const mw = menu.offsetWidth;
+    const mh = menu.offsetHeight;
+    const left = Math.max(4, Math.min(r.right - mw, window.innerWidth - mw - 4));
+    const top = r.bottom + mh + 4 <= window.innerHeight ? r.bottom + 2 : Math.max(4, r.top - mh - 2);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+
+    btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", onDoc, true);
+    window.addEventListener("resize", onResize);
+    this.moreMenu = { el: menu, btn, close };
+    (last ? items[items.length - 1] : items[0])!.focus();
   }
 
   // ------------------------------------------------------------------ divisores

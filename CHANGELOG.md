@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **paneles**: cuando las pestañas de un grupo no entran, la cabecera muestra un botón «⌄» con el menú de las ocultas, y al activar una pestaña la barra se desplaza para mostrarla
+
 - **interfaz**: el título de la pestaña muestra el archivo, el proyecto y el estado (▶ ejecutando, ⏸ en pausa, ⌨ esperando entrada, ● sin guardar), y el ícono marca con un punto si un `input()` espera en segundo plano
 
 - **interfaz**: en pantallas angostas (un teléfono) se ve un panel por vez, con la barra de paneles abajo; ejecutar pasa a la terminal y una pausa del depurador vuelve al código

@@ -1755,7 +1755,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Escape vuelve solo desde las pestañas: en el editor, en los bloques o en la terminal, Escape ya tiene otros usos.
   - Lo prueba `paneles.e2e` (M109).
 
-#### M110 · Pestañas que no entran en su grupo
+#### M110 · Pestañas que no entran en su grupo ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** con siete paneles en un grupo, a 820 px las últimas pestañas quedan cortadas («Esquema H…»)
@@ -1767,7 +1767,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - a 820 px se llega a todos los paneles con el mouse y con el teclado;
   - el menú sigue el patrón `menu` de ARIA;
   - lo prueban `paneles.e2e` y `a11y.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - En `dock.ts`, cada cabecera tiene un botón `⌄` (`.dock-more-btn`) controlado por un `ResizeObserver` y el evento `scroll` de `.dock-tabs`. Al activarlo abre un menú `role="menu"` (`.dock-more-menu`) con las pestañas cortadas u ocultas, navegable con flechas, Inicio, Fin, Enter y Escape.
+  - Al activar una pestaña, `scrollTabIntoView` ajusta `scrollLeft` de la barra hasta mostrarla completa.
+  - Lo prueban `paneles.e2e` (M110) y `a11y.e2e` (M110, axe-core en ambos temas).
 
 #### M111 · Pantallas angostas: un panel por vez ✅
 

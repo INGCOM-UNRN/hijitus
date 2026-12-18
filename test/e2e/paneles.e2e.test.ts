@@ -280,6 +280,51 @@ describe('paneles reorganizables', () => {
     expect(await page.evaluate(() => localStorage.getItem('hijitus-paneles'))).toBe(guardado);
   });
 
+  it('pestañas que no entran en su grupo: botón ⌄ con menú ARIA y desplazamiento al activar (M110)', async () => {
+    const vp = page.viewportSize()!;
+    await page.setViewportSize({ width: 820, height: vp.height });
+    try {
+      await page.click('#menubar >> text="Ayuda"');
+      await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+      const grp = page.locator('.dock-group', { has: page.locator('#tab-vars') });
+      const more = grp.locator('.dock-more-btn');
+      await more.waitFor({ state: 'visible' });
+      expect(await more.getAttribute('aria-haspopup')).toBe('menu');
+      expect(await more.getAttribute('aria-expanded')).toBe('false');
+
+      // Abrir con el mouse: aparece el menú con las pestañas ocultas (p. ej. Historial).
+      await more.click();
+      const menu = page.locator('.dock-more-menu[role="menu"]');
+      await menu.waitFor({ state: 'visible' });
+      expect(await more.getAttribute('aria-expanded')).toBe('true');
+      const items = await menu.locator('[role="menuitem"]').allTextContents();
+      expect(items).toContain('Historial');
+
+      // Escape cierra y devuelve el foco al botón ⌄.
+      await page.keyboard.press('Escape');
+      expect(await menu.count()).toBe(0);
+      expect(await page.evaluate(() => document.activeElement?.classList.contains('dock-more-btn'))).toBe(true);
+
+      // Con el teclado: ArrowDown abre, End va a la última (Historial) y Enter la activa y la muestra en la barra.
+      await page.keyboard.press('ArrowDown');
+      await menu.waitFor({ state: 'visible' });
+      await page.keyboard.press('End');
+      const chosen = await page.evaluate(() => document.activeElement?.textContent ?? '');
+      await page.keyboard.press('Enter');
+      expect(await menu.count()).toBe(0);
+      expect(await grp.locator('.dock-tab[aria-selected="true"]').textContent()).toBe(chosen);
+      // La pestaña activada quedó visible dentro de la barra.
+      const visible = await grp.evaluate((g) => {
+        const bar = g.querySelector('.dock-tabs')!.getBoundingClientRect();
+        const sel = g.querySelector('.dock-tab[aria-selected="true"]')!.getBoundingClientRect();
+        return sel.left >= bar.left - 1 && sel.right <= bar.right + 1;
+      });
+      expect(visible).toBe(true);
+    } finally {
+      await page.setViewportSize(vp);
+    }
+  });
+
   it('la barra de actividad se maneja con el teclado: un solo Tab, y flechas', async () => {
     await page.focus('#explorer-toggle');
     expect(await page.locator('#activity-bar .ab-btn[tabindex="0"]').count()).toBe(1);
