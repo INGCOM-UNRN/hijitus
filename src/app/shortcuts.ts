@@ -46,6 +46,7 @@ export const KEYBOARD_ONLY: ShortcutGroup[] = [
   {
     title: 'En las pestañas y los paneles',
     rows: [
+      ['F6 / Shift+F6', 'Ir a la región siguiente / anterior de la página'],
       ['Ctrl+Alt+RePág / Ctrl+Alt+AvPág', 'Archivo anterior / siguiente'],
       ['F2 / Supr', 'En la pestaña de un archivo: renombrarlo / eliminarlo'],
       ['Alt+Shift+Flechas', 'Con el foco en la pestaña de un panel, moverlo'],

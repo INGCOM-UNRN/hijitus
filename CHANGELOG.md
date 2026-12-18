@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: F6 y Shift+F6 recorren las regiones visibles de la página (menús, herramientas, barra de actividad, explorador, grupos de paneles y barra de estado) recordando el foco de cada una
+
 - **interfaz**: atajos de teclado para el explorador y la terminal: Ctrl+B (mostrar u ocultar explorador), Ctrl+Shift+E (foco en archivos del explorador) y Ctrl+J (mostrar u ocultar terminal)
 
 - **terminal**: la barra de la terminal queda en una sola fila desde 320 px con Entrada precargada, Limpiar y un menú «⋯» para Repetir con la misma entrada, Copiar salida y Descargar .txt

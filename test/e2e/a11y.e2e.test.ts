@@ -128,6 +128,66 @@ describe('accesibilidad', () => {
     }
   });
 
+  it('F6 y Shift+F6 recorren las regiones visibles, saltean las ocultas y recuerdan el foco (M114)', async () => {
+    const regionOfFocus = () =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        if (!a) return 'none';
+        if (document.getElementById('menubar')?.contains(a)) return 'menubar';
+        if (document.querySelector('.toolbar')?.contains(a)) return 'toolbar';
+        if (document.getElementById('activity-bar')?.contains(a)) return 'activity-bar';
+        if (document.getElementById('explorer')?.contains(a)) return 'explorer';
+        const g = a.closest('.dock-group');
+        if (g) return `group:${g.querySelector('.dock-tab[aria-selected="true"]')?.id ?? ''}`;
+        if (document.querySelector('footer')?.contains(a)) return 'footer';
+        return 'other';
+      });
+
+    // Empezamos desde el editor (CodeMirror): F6 no choca con CodeMirror.
+    await page.click('.cm-content');
+    expect(await regionOfFocus()).toBe('group:tab-editor');
+
+    // Recorremos hacia adelante toda la vuelta y volvemos al grupo del editor recordando .cm-content.
+    const visited: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('F6');
+      const r = await regionOfFocus();
+      visited.push(r);
+      if (r === 'group:tab-editor') break;
+    }
+    expect(visited).toContain('menubar');
+    expect(visited).toContain('toolbar');
+    expect(visited).toContain('activity-bar');
+    expect(visited).toContain('footer');
+    expect(visited[visited.length - 1]).toBe('group:tab-editor');
+    // Recordó que el foco estaba en el editor (CodeMirror).
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(true);
+
+    // Shift+F6 vuelve a la región anterior.
+    const prevExpected = visited[visited.length - 2];
+    await page.keyboard.press('Shift+F6');
+    expect(await regionOfFocus()).toBe(prevExpected);
+
+    // Si ocultamos el explorador, F6 lo saltea.
+    const expVis = await page.locator('#explorer').isVisible();
+    if (expVis) await page.click('#explorer-toggle');
+    expect(await page.locator('#explorer').isVisible()).toBe(false);
+    await page.focus('#explorer-toggle');
+    await page.keyboard.press('F6');
+    expect(await regionOfFocus()).not.toBe('explorer');
+    if (expVis) await page.click('#explorer-toggle');
+
+    // Desde Blockly, F6 tampoco choca y pasa a la región siguiente.
+    await page.evaluate(() => {
+      const { ws, Blockly } = (window as any).__hijitus;
+      const first = ws.getTopBlocks(true)[0];
+      if (first) Blockly.getFocusManager().focusNode(first);
+    });
+    const inBlocks = await regionOfFocus();
+    await page.keyboard.press('F6');
+    expect(await regionOfFocus()).not.toBe(inBlocks);
+  });
+
   it('el modo proyector pasa axe-core en ambos temas, también con la letra grande (M98)', { timeout: 120_000 }, async () => {
     const toggle = async () => {
       await page.locator('#menubar .menu-top', { hasText: /^Ver$/ }).click();

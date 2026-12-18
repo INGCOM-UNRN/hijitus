@@ -1840,7 +1840,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Figuran en el menú Ver, en Ayuda › Atajos de teclado (salen de `menuModel`) y en los `title` de `#explorer-toggle` y `#ab-terminal`.
   - Verificado en Chrome y Firefox con `paneles.e2e` (M113).
 
-#### M114 · F6 recorre las regiones de la página
+#### M114 · F6 recorre las regiones de la página ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** hoy, para ir con el teclado del editor a la barra de actividad o a otro panel hay que
@@ -1856,7 +1856,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - F6 recorre las regiones visibles y saltea las ocultas;
   - no choca con F6 dentro de Blockly ni de CodeMirror;
   - lo prueba `a11y.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `src/app/regiones.ts` atiende `F6` y `Shift+F6` en captura para no chocar con CodeMirror ni Blockly (salvo con un diálogo abierto), recorre las regiones visibles (`#menubar`, `.toolbar`, `#activity-bar`, `#explorer`, cada `.dock-group` visible y `footer`) y recuerda el último foco de cada una (`WeakMap`).
+  - Se agregó `aria-label="Barra de estado"` a `footer` y el atajo en `shortcuts.ts`.
+  - Lo prueba `a11y.e2e` (M114).
 
 #### M115 · Insignias en la barra de actividad
 
