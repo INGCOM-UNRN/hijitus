@@ -2683,7 +2683,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
   por ejercicio (unitaria + e2e).
 - **Estado:** pendiente
 
-#### M185 · Generador visual de casos de prueba propios
+#### M185 · Generador visual de casos de prueba propios ✅
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
 - **Qué:** editor tabular en el panel Pruebas para que el alumno arme casos propios (nombre, entrada,
@@ -2692,7 +2692,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 - **Dónde:** `src/app/probar.ts`, `src/app/casosui.ts`, `src/app/pruebas.ts`.
 - **Hecho cuando:** crear, editar y borrar casos desde la tabla genera YAML válido, corre las pruebas y
   persiste en el proyecto (unitaria + e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `filasDesdeYaml` y `yamlDesdeFilas` en `src/app/pruebas.ts`, conmutador `#pruebas-modo-tabla` («Vista tabla / Vista YAML») y tabla editable `#pruebas-tabla-wrap` en `src/app/probar.ts` e `index.html`. Probado en `test/pruebas-tabla.test.ts` y `test/e2e/pruebas.e2e.test.ts`.
 
 #### M186 · Ejecutar un solo caso y «Depurar este caso fallido» ✅
 

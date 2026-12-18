@@ -12,6 +12,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **pruebas**: editor visual en tabla («Vista tabla» junto a «Editar pruebas») para crear, editar y borrar casos de prueba propios (E/S y funciones) generando `pruebas.yaml` válido sin escribir YAML a mano
+
 - **pruebas**: botones «Correr solo este» y «Depurar este caso» en cada caso visible del panel Pruebas para re-ejecutar un caso puntual o depurarlo con su entrada/llamada precargada
 
 - **lienzo**: botones «Exportar PNG» y «Exportar SVG» en la barra del panel Lienzo para descargar el dibujo actual (incluyendo fondo y cursores de `turtle`)

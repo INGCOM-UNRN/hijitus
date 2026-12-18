@@ -534,3 +534,95 @@ pruebas:
   #   mensajes:
   #     mal: ¿Probaste con números negativos?
 `;
+
+// ------------------------------------------------------------------ editor visual tabular (M185)
+
+export interface FilaPrueba {
+  nombre: string;
+  tipo: 'es' | 'funcion';
+  entrada: string;
+  salida: string;
+  funcion: string;
+  argumentos: string;
+  resultado: string;
+}
+
+function valorAYaml(v: Valor): string {
+  if (v instanceof PyFloat) {
+    const s = String(v.v);
+    return s.includes('.') || s.includes('e') ? s : `${s}.0`;
+  }
+  if (v instanceof PyInt) return v.s;
+  return JSON.stringify(v);
+}
+
+/** Convierte un `pruebas.yaml` a filas editables; devuelve `null` si tiene opciones avanzadas (opaca/oculta/kwargs) o error. */
+export function filasDesdeYaml(texto: string): FilaPrueba[] | null {
+  if (!texto.trim()) return [];
+  let ps: PruebaN[];
+  try {
+    ps = cargar(texto);
+  } catch {
+    return null;
+  }
+  const out: FilaPrueba[] = [];
+  for (const p of ps) {
+    if (
+      p.opaca ||
+      p.oculta ||
+      p.huella !== undefined ||
+      p.huella_salida !== undefined ||
+      p.argumentos_py !== undefined ||
+      p.nombrados_py !== undefined ||
+      p.resultado_py !== undefined
+    ) {
+      return null;
+    }
+    if (p.tipo === 'funcion') {
+      if (p.nombrados && Object.keys(p.nombrados).length > 0) return null;
+      out.push({
+        nombre: p.nombre,
+        tipo: 'funcion',
+        entrada: p.entrada ?? '',
+        salida: p.salida ?? '',
+        funcion: p.funcion ?? '',
+        argumentos: `[${(p.argumentos ?? []).map(valorAYaml).join(', ')}]`,
+        resultado: p.resultado !== undefined ? valorAYaml(p.resultado) : '',
+      });
+    } else {
+      out.push({
+        nombre: p.nombre,
+        tipo: 'es',
+        entrada: p.entrada ?? '',
+        salida: p.salida ?? '',
+        funcion: '',
+        argumentos: '[]',
+        resultado: '',
+      });
+    }
+  }
+  return out;
+}
+
+/** Genera un `pruebas.yaml` válido a partir de filas del editor visual (M185). */
+export function yamlDesdeFilas(filas: readonly FilaPrueba[]): string {
+  if (!filas.length) return '';
+  const lines: string[] = ['formato: 1', 'pruebas:'];
+  for (const f of filas) {
+    const nombre = f.nombre.trim() || (f.tipo === 'funcion' ? f.funcion.trim() || 'caso' : 'caso');
+    lines.push(`  - nombre: ${JSON.stringify(nombre)}`);
+    if (f.tipo === 'funcion') {
+      lines.push(`    funcion: ${JSON.stringify(f.funcion.trim() || 'f')}`);
+      const rawArgs = f.argumentos.trim();
+      const args = rawArgs === '' ? '[]' : rawArgs.startsWith('[') ? rawArgs : `[${rawArgs}]`;
+      lines.push(`    argumentos: ${args}`);
+      if (f.resultado.trim() !== '') lines.push(`    resultado: ${f.resultado.trim()}`);
+      if (f.entrada !== '') lines.push(`    entrada: ${JSON.stringify(f.entrada)}`);
+      if (f.salida !== '') lines.push(`    salida: ${JSON.stringify(f.salida)}`);
+    } else {
+      if (f.entrada !== '') lines.push(`    entrada: ${JSON.stringify(f.entrada)}`);
+      lines.push(`    salida: ${JSON.stringify(f.salida)}`);
+    }
+  }
+  return `${lines.join('\n')}\n`;
+}

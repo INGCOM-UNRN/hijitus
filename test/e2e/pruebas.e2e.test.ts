@@ -244,4 +244,39 @@ describe('pruebas propias en YAML', () => {
     await page.waitForFunction(() => !(document.getElementById('btn-debug') as HTMLButtonElement).disabled, null, { timeout: 10_000 });
     expect(errors).toEqual([]);
   });
+
+  it('editor visual en tabla crea, edita y borra casos generando YAML válido (M185)', { timeout: 120_000 }, async () => {
+    await setText('x = int(input())\nprint(x + 10)\n');
+    await synced();
+    await setYaml('');
+    await page.click('#tab-casos');
+    if ((await page.locator('#pruebas-editar').getAttribute('aria-pressed')) !== 'true') {
+      await page.click('#pruebas-editar');
+    }
+    await page.click('#pruebas-modo-tabla');
+    await page.waitForSelector('#pruebas-tabla-add');
+
+    // Agregar 2 casos
+    await page.click('#pruebas-tabla-add');
+    await page.click('#pruebas-tabla-add');
+    const rows = page.locator('#pruebas-tabla-wrap tbody tr');
+    expect(await rows.count()).toBe(2);
+
+    // Editar fila 1
+    await rows.nth(0).locator('input[aria-label="Nombre del caso 1"]').fill('diez mas cinco');
+    await rows.nth(0).locator('input[aria-label="Nombre del caso 1"]').dispatchEvent('change');
+    await rows.nth(0).locator('textarea[aria-label="Entrada del caso 1"]').fill('5\n');
+    await rows.nth(0).locator('textarea[aria-label="Entrada del caso 1"]').dispatchEvent('change');
+    await rows.nth(0).locator('textarea[aria-label="Salida esperada del caso 1"]').fill('15\n');
+    await rows.nth(0).locator('textarea[aria-label="Salida esperada del caso 1"]').dispatchEvent('change');
+
+    // Borrar fila 2
+    await rows.nth(1).locator('.pruebas-tabla-del').click();
+    expect(await rows.count()).toBe(1);
+
+    await page.waitForFunction(() => document.getElementById('pruebas-estado')!.textContent!.startsWith('1 prueba'), null, { timeout: 5000 });
+    await page.click('#btn-casos');
+    await page.waitForFunction(() => document.querySelector('#casos .casos-resumen')?.textContent === '1 de 1 prueba bien', null, { timeout: 60_000 });
+    expect(errors).toEqual([]);
+  });
 });

@@ -7,7 +7,7 @@ import { fetchText, MAX_DECODED } from './share.js';
 import { siteUrl } from './catalog.js';
 import { casosDeFicha, MODOS, type Caso, type Modo, type ResultadoCaso } from './casos.js';
 import { renderCasos } from './casosui.js';
-import { aCasos, cargar, EJEMPLO_PRUEBAS, pruebasDeFicha, resumenPruebas } from './pruebas.js';
+import { aCasos, cargar, EJEMPLO_PRUEBAS, filasDesdeYaml, pruebasDeFicha, resumenPruebas, yamlDesdeFilas, type FilaPrueba } from './pruebas.js';
 import { PruebasEditor } from './pruebasui.js';
 import { sha256 } from './sha.js';
 import { activeFile, MAX_PRUEBAS, updateFile, type Ejercicio, type FileEntry } from './project.js';
@@ -260,6 +260,143 @@ const pruebasEstado = document.getElementById('pruebas-estado')!;
 const pruebasEjemplo = document.getElementById('pruebas-ejemplo') as HTMLButtonElement;
 
 const pruebasWrap = document.getElementById('pruebas-editor-wrap')!;
+const pruebasTablaBtn = document.getElementById('pruebas-modo-tabla') as HTMLButtonElement;
+const pruebasTablaWrap = document.getElementById('pruebas-tabla-wrap')!;
+let pruebasModoTabla = false;
+let pruebasFilas: FilaPrueba[] = [];
+
+function renderPruebasTabla() {
+  pruebasTablaWrap.replaceChildren();
+  const parsed = filasDesdeYaml(pruebasEditor!.view.state.doc.toString());
+  if (parsed === null) {
+    const p = document.createElement('p');
+    p.className = 'casos-nota';
+    p.textContent = 'Estas pruebas usan opciones avanzadas o tienen un error de YAML. Editalas en modo YAML.';
+    pruebasTablaWrap.append(p);
+    return;
+  }
+  pruebasFilas = parsed;
+
+  const commit = () => {
+    const yaml = yamlDesdeFilas(pruebasFilas);
+    pruebasEditor!.replace(yaml);
+  };
+
+  const table = document.createElement('table');
+  table.className = 'pruebas-tabla';
+  const thead = document.createElement('thead');
+  const hr = document.createElement('tr');
+  for (const h of ['Nombre', 'Tipo', 'Entrada / Llamada', 'Salida / Resultado', '']) {
+    const th = document.createElement('th');
+    th.textContent = h;
+    hr.append(th);
+  }
+  thead.append(hr);
+  table.append(thead);
+
+  const tbody = document.createElement('tbody');
+  pruebasFilas.forEach((fila, idx) => {
+    const tr = document.createElement('tr');
+    const mkInput = (val: string, placeholder: string, ariaLabel: string, onChange: (v: string) => void) => {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = val;
+      inp.placeholder = placeholder;
+      inp.setAttribute('aria-label', ariaLabel);
+      inp.addEventListener('change', () => {
+        onChange(inp.value);
+        commit();
+      });
+      return inp;
+    };
+    const mkArea = (val: string, placeholder: string, ariaLabel: string, onChange: (v: string) => void) => {
+      const ta = document.createElement('textarea');
+      ta.rows = 2;
+      ta.value = val;
+      ta.placeholder = placeholder;
+      ta.setAttribute('aria-label', ariaLabel);
+      ta.addEventListener('change', () => {
+        onChange(ta.value);
+        commit();
+      });
+      return ta;
+    };
+
+    const tdNombre = document.createElement('td');
+    tdNombre.append(mkInput(fila.nombre, 'caso 1', `Nombre del caso ${idx + 1}`, (v) => (fila.nombre = v)));
+
+    const tdTipo = document.createElement('td');
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', `Tipo del caso ${idx + 1}`);
+    sel.append(new Option('E/S', 'es', false, fila.tipo === 'es'), new Option('Función', 'funcion', false, fila.tipo === 'funcion'));
+    sel.addEventListener('change', () => {
+      fila.tipo = sel.value as 'es' | 'funcion';
+      commit();
+      renderPruebasTabla();
+    });
+    tdTipo.append(sel);
+
+    const tdIn = document.createElement('td');
+    const tdOut = document.createElement('td');
+    if (fila.tipo === 'funcion') {
+      tdIn.append(
+        mkInput(fila.funcion, 'sumar', `Función del caso ${idx + 1}`, (v) => (fila.funcion = v)),
+        mkInput(fila.argumentos, '[2, 3]', `Argumentos del caso ${idx + 1}`, (v) => (fila.argumentos = v)),
+      );
+      tdOut.append(mkInput(fila.resultado, '5', `Resultado esperado del caso ${idx + 1}`, (v) => (fila.resultado = v)));
+    } else {
+      tdIn.append(mkArea(fila.entrada, 'línea 1\nlínea 2', `Entrada del caso ${idx + 1}`, (v) => (fila.entrada = v)));
+      tdOut.append(mkArea(fila.salida, 'salida esperada', `Salida esperada del caso ${idx + 1}`, (v) => (fila.salida = v)));
+    }
+
+    const tdDel = document.createElement('td');
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'pruebas-tabla-del';
+    del.textContent = '✕';
+    del.title = `Borrar caso ${idx + 1}`;
+    del.setAttribute('aria-label', `Borrar caso ${idx + 1}`);
+    del.addEventListener('click', () => {
+      pruebasFilas.splice(idx, 1);
+      commit();
+      renderPruebasTabla();
+    });
+    tdDel.append(del);
+
+    tr.append(tdNombre, tdTipo, tdIn, tdOut, tdDel);
+    tbody.append(tr);
+  });
+  table.append(tbody);
+
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.id = 'pruebas-tabla-add';
+  addBtn.textContent = '+ Agregar caso';
+  addBtn.addEventListener('click', () => {
+    pruebasFilas.push({
+      nombre: `caso ${pruebasFilas.length + 1}`,
+      tipo: 'es',
+      entrada: '',
+      salida: '',
+      funcion: '',
+      argumentos: '[]',
+      resultado: '',
+    });
+    commit();
+    renderPruebasTabla();
+  });
+
+  pruebasTablaWrap.append(table, addBtn);
+}
+
+function setPruebasTablaMode(on: boolean) {
+  pruebasModoTabla = on;
+  pruebasTablaBtn.setAttribute('aria-pressed', String(on));
+  pruebasTablaBtn.textContent = on ? 'Vista YAML' : 'Vista tabla';
+  pruebasTablaWrap.hidden = !pruebasEditing || !on;
+  pruebasWrap.hidden = !pruebasEditing || on;
+  if (pruebasEditing && on) renderPruebasTabla();
+}
 
 function showPruebasEstado(texto: string) {
   const r0 = resumenPruebas(texto);
@@ -304,9 +441,12 @@ function onPruebasChange(texto: string) {
 function setPruebasEditing(on: boolean) {
   pruebasEditing = on;
   pruebasBtn.setAttribute('aria-pressed', String(on));
-  pruebasWrap.hidden = !on;
+  pruebasTablaBtn.hidden = !on;
+  pruebasTablaWrap.hidden = !on || !pruebasModoTabla;
+  pruebasWrap.hidden = !on || pruebasModoTabla;
   showPruebasEstado(pruebasEditor!.view.state.doc.toString());
-  if (on) pruebasEditor!.view.focus();
+  if (on && pruebasModoTabla) renderPruebasTabla();
+  else if (on) pruebasEditor!.view.focus();
 }
 
 /** Crea el editor de las pruebas y conecta sus botones. */
@@ -318,6 +458,8 @@ export function initProbar() {
     r.showTab('casos');
     setPruebasEditing(!pruebasEditing);
   });
+
+  pruebasTablaBtn.addEventListener('click', () => setPruebasTablaMode(!pruebasModoTabla));
 
   pruebasEjemplo.addEventListener('click', () => {
     pruebasEditor!.replace(EJEMPLO_PRUEBAS);

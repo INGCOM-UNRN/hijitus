@@ -1743,6 +1743,49 @@ footer .warn {
   border-color: var(--accent, #2563eb);
 }
 
+/* Editor visual tabular de pruebas propias (M185). */
+.pruebas-tabla-wrap {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.pruebas-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font: 12px system-ui, sans-serif;
+  margin-bottom: 0.45rem;
+}
+.pruebas-tabla th,
+.pruebas-tabla td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.pruebas-tabla input,
+.pruebas-tabla textarea,
+.pruebas-tabla select {
+  width: 100%;
+  box-sizing: border-box;
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.pruebas-tabla input + input {
+  margin-top: 0.2rem;
+}
+.pruebas-tabla-del {
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--button);
+  color: var(--fg);
+  cursor: pointer;
+}
+
 /*
  * Destello del bloque que cambió por una edición en el texto (M06): su
  * contorno se enciende y se apaga. Sin movimiento, la marca queda fija
