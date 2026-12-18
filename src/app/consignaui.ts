@@ -2,6 +2,8 @@
  * La consigna del archivo (M17; §4.3): Markdown con sus enlaces y pistas,
  * descargada de una dirección o abierta de un archivo.
  */
+import { setInsignia } from './actividad.js';
+import { dock } from './ctx.js';
 import { helpDialog, showDialog } from './dialogs.js';
 import { renderMarkdown, safeHref, splitFrontMatter } from './markdown.js';
 import { consignaAddress, fetchConsigna } from './share.js';
@@ -120,12 +122,14 @@ function showConsignaSource() {
  * había (por ejemplo, sin conexión).
  */
 async function loadConsignaUrl(url: string, opts: { show?: boolean } = {}): Promise<boolean> {
+  const prev = consigna;
   const had = consigna.trim() !== '';
   if (!had) consignaMessage(`Descargando la consigna de ${url}…`);
   if (opts.show) r.showTab('consigna');
   try {
     const md = await fetchConsigna(url, location.href);
     setConsigna(md, { show: opts.show ?? false, url });
+    if (had && md !== prev && !dock.isShown('consigna')) setInsignia('consigna', '•', 'actualizada');
     return true;
   } catch (e) {
     const msg = `No se pudo cargar la consigna de ${url}: ${(e as Error).message}.`;
@@ -174,5 +178,9 @@ export function initConsigna() {
     const file = openMd.files?.[0];
     openMd.value = '';
     if (file) setConsigna(await file.text(), { show: true });
+  });
+
+  dock.subscribe(() => {
+    if (dock.isShown('consigna')) setInsignia('consigna', null);
   });
 }

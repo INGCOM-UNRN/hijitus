@@ -70,6 +70,35 @@ const PANEL_SHORTCUT: Partial<Record<PanelId, string>> = {
   terminal: 'Ctrl+J',
 };
 
+const insignias = new Map<PanelId, { texto: string; etiqueta: string }>();
+
+/** Muestra o quita la insignia sobre el ícono de un panel en la barra de actividad (M115). */
+export function setInsignia(id: PanelId, texto: string | null, etiqueta = '') {
+  if (!texto) insignias.delete(id);
+  else insignias.set(id, { texto, etiqueta });
+  applyInsignia(id);
+}
+
+function applyInsignia(id: PanelId) {
+  const b = document.getElementById(`ab-${id}`) as HTMLButtonElement | null;
+  if (!b) return;
+  const title = b.dataset.title ?? '';
+  const lbl = b.querySelector<HTMLElement>('.ab-lbl');
+  const badge = b.querySelector<HTMLElement>('.ab-badge');
+  const ins = insignias.get(id);
+  if (lbl) lbl.textContent = ins?.etiqueta ? `${title}, ${ins.etiqueta}` : title;
+  if (badge) {
+    badge.hidden = !ins;
+    const isDot = ins?.texto === '•';
+    badge.classList.toggle('ab-badge-dot', isDot);
+    badge.textContent = ins && !isDot ? ins.texto : '';
+  }
+  const open = dock.isOpen(id);
+  const front = open && dock.isShown(id);
+  const sc = PANEL_SHORTCUT[id];
+  b.title = `${title}${ins?.etiqueta ? ` (${ins.etiqueta})` : ''}: ${!open ? 'abrir' : front ? 'cerrar' : 'traer al frente'}${sc ? ` (${sc})` : ''}`;
+}
+
 /** Un botón por panel. */
 function panelButton(id: PanelId, title: string): HTMLButtonElement {
   const b = document.createElement('button');
@@ -77,11 +106,17 @@ function panelButton(id: PanelId, title: string): HTMLButtonElement {
   b.className = 'ab-btn';
   b.id = `ab-${id}`;
   b.dataset.panel = id;
+  b.dataset.title = title;
   b.append(icono(id));
   const sr = document.createElement('span');
-  sr.className = 'sr-only';
+  sr.className = 'sr-only ab-lbl';
   sr.textContent = title;
   b.append(sr);
+  const badge = document.createElement('span');
+  badge.className = 'ab-badge';
+  badge.setAttribute('aria-hidden', 'true');
+  badge.hidden = true;
+  b.append(badge);
   b.addEventListener('click', () => togglePanel(id));
   return b;
 }
@@ -90,14 +125,12 @@ function panelButton(id: PanelId, title: string): HTMLButtonElement {
 function refresh() {
   for (const b of document.querySelectorAll<HTMLButtonElement>('#ab-panels .ab-btn')) {
     const id = b.dataset.panel as PanelId;
-    const title = b.textContent ?? '';
     const open = dock.isOpen(id);
     const front = open && dock.isShown(id);
     b.hidden = !dock.isAvailable(id);
     b.setAttribute('aria-pressed', String(open));
     b.classList.toggle('al-frente', front);
-    const sc = PANEL_SHORTCUT[id];
-    b.title = `${title}: ${!open ? 'abrir' : front ? 'cerrar' : 'traer al frente'}${sc ? ` (${sc})` : ''}`;
+    applyInsignia(id);
   }
   // El que se alcanza con Tab sigue siendo uno solo, y visible.
   const all = buttons();

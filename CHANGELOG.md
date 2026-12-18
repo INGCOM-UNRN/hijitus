@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: insignias en la barra de actividad: Terminal avisa con ⌨ si espera entrada o un punto si llegó salida tapada, Pruebas muestra el resultado («3/5» o ✖) y Consigna marca si cambió al actualizarla
+
 - **interfaz**: F6 y Shift+F6 recorren las regiones visibles de la página (menús, herramientas, barra de actividad, explorador, grupos de paneles y barra de estado) recordando el foco de cada una
 
 - **interfaz**: atajos de teclado para el explorador y la terminal: Ctrl+B (mostrar u ocultar explorador), Ctrl+Shift+E (foco en archivos del explorador) y Ctrl+J (mostrar u ocultar terminal)

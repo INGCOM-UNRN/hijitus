@@ -387,6 +387,49 @@ describe('paneles reorganizables', () => {
     await page.keyboard.press('Escape');
   });
 
+  it('insignias en la barra de actividad: salida tapada, espera entrada y pruebas (M115)', async () => {
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    const badge = (id: string) => page.locator(`#ab-${id} .ab-badge`);
+    const lbl = (id: string) => page.locator(`#ab-${id} .ab-lbl`);
+
+    // Con el código maximizado (terminal tapada), ejecutar print() muestra un punto en Terminal.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'print("hola")\n' } });
+    });
+    await synced();
+    await page.dblclick('#tab-editor');
+    await page.waitForFunction(() => !(document.getElementById('btn-run') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    await badge('terminal').waitFor({ state: 'visible' });
+    expect(await badge('terminal').evaluate((e) => e.classList.contains('ab-badge-dot'))).toBe(true);
+    expect(await lbl('terminal').textContent()).toBe('Terminal, salida nueva');
+
+    // Al ver la terminal, el punto se va.
+    await page.click('#ab-terminal');
+    expect(await badge('terminal').isHidden()).toBe(true);
+    expect(await lbl('terminal').textContent()).toBe('Terminal');
+    await page.dblclick('#tab-terminal');
+
+    // Con input() esperando entrada, muestra ⌨ y el nombre accesible dice «espera entrada».
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'x = input("? ")\n' } });
+    });
+    await synced();
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'input', null, { timeout: 60_000 });
+    expect(await badge('terminal').isVisible()).toBe(true);
+    expect(await badge('terminal').textContent()).toBe('⌨');
+    expect(await lbl('terminal').textContent()).toBe('Terminal, espera entrada');
+    await page.click('#btn-stop');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    expect(await badge('terminal').isHidden()).toBe(true);
+    expect(await lbl('terminal').textContent()).toBe('Terminal');
+  }, 90_000);
+
   it('sin errores de página', () => {
     expect(errors).toEqual([]);
   });

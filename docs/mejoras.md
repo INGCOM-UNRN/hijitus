@@ -1861,7 +1861,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Se agregó `aria-label="Barra de estado"` a `footer` y el atajo en `shortcuts.ts`.
   - Lo prueba `a11y.e2e` (M114).
 
-#### M115 · Insignias en la barra de actividad
+#### M115 · Insignias en la barra de actividad ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** un panel cerrado o tapado no avisa lo que pasa adentro. La barra de actividad muestra, sobre
@@ -1878,7 +1878,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - la insignia aparece y se va con el estado;
   - se lee con lector de pantalla;
   - lo prueba `paneles.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `setInsignia(id, texto, etiqueta)` en `actividad.ts` agrega `.ab-badge` (o `.ab-badge-dot` para el punto) sobre el ícono y actualiza el texto `.ab-lbl` (`.sr-only`) y el `title` del botón.
+  - Conectado en `ejecucion.ts` (`⌨` cuando espera entrada, punto cuando llega salida con la terminal oculta/tapada y se limpia al verla), `probar.ts` (`N/M` o `✖`) y `consignaui.ts` (punto si cambia al actualizarla oculta y se limpia al verla).
+  - Lo prueba `paneles.e2e` (M115).
 
 #### M116 · Explorador más útil
 

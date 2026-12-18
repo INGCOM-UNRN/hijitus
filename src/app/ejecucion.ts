@@ -5,7 +5,7 @@
 import { limite, onLimite } from './limite.js';
 import { ctl, dock, status, view, ws } from './ctx.js';
 import { modeCHint, Runner, type RunState } from './run.js';
-import { mostrarCodigoEnPausa } from './actividad.js';
+import { mostrarCodigoEnPausa, setInsignia } from './actividad.js';
 import { setTitleRunState } from './titulo.js';
 import { detectEnv, modeAAvailable, Runtime } from '../runtime/host.js';
 import { Cmd } from '../runtime/protocol.js';
@@ -118,6 +118,14 @@ export const buttons = {
 const modeLabel = document.getElementById('run-mode')!;
 
 const runLabel = buttons.run.querySelector('.lbl')!;
+let waitingInput = false;
+let unreadOutput = false;
+
+function refreshTerminalBadge() {
+  if (waitingInput) setInsignia('terminal', '⌨', 'espera entrada');
+  else if (unreadOutput) setInsignia('terminal', '•', 'salida nueva');
+  else setInsignia('terminal', null);
+}
 
 function onRunState(s: RunState) {
   buttons.run.disabled = !(s === 'idle' || s === 'paused');
@@ -130,6 +138,8 @@ function onRunState(s: RunState) {
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
   buttons.casos.disabled = s !== 'idle';
   dock.setWaiting('terminal', s === 'input');
+  waitingInput = s === 'input';
+  refreshTerminalBadge();
   setTitleRunState(s);
   if (s === 'paused') mostrarCodigoEnPausa();
   if (s === 'input') status([{ text: 'Esperando entrada (input())…', cls: 'warn' }]);
@@ -304,6 +314,22 @@ export function initRun() {
   document.getElementById('external-ok')!.addEventListener('click', () => {
     externalBadge.hidden = true;
     view.focus();
+  });
+
+  // M115: insignia de la terminal en la barra de actividad (⌨ si espera entrada, punto si llegó salida tapada).
+  const outEl = document.getElementById('console-out')!;
+  const outObs = new MutationObserver(() => {
+    if (!dock.isShown('terminal') && outEl.textContent?.trim()) {
+      unreadOutput = true;
+      refreshTerminalBadge();
+    }
+  });
+  outObs.observe(outEl, { childList: true, subtree: true, characterData: true });
+  dock.subscribe(() => {
+    if (dock.isShown('terminal') && unreadOutput) {
+      unreadOutput = false;
+      refreshTerminalBadge();
+    }
   });
 
   // M112: menú «⋯» de la barra de la terminal (Repetir, Copiar salida, Descargar .txt).

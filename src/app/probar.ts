@@ -1,6 +1,7 @@
 /**
  * Probar casos (M17; §4.4) y las pruebas propias en YAML (deckard-python §3.5).
  */
+import { setInsignia } from './actividad.js';
 import { view } from './ctx.js';
 import { fetchText, MAX_DECODED } from './share.js';
 import { siteUrl } from './catalog.js';
@@ -100,8 +101,17 @@ const resumenPie = document.getElementById('casos-resumen') as HTMLButtonElement
  */
 function showResumenPie(rs: ResultadoCaso[] | undefined, desactualizado = false) {
   resumenPie.hidden = !rs;
-  if (!rs) return;
+  if (!rs) {
+    setInsignia('casos', null);
+    return;
+  }
   const bien = rs.filter((x) => x.veredicto === 'ok').length;
+  const huboError = rs.some((x) => x.veredicto === 'error' || x.veredicto === 'tiempo');
+  setInsignia(
+    'casos',
+    huboError ? '✖' : `${bien}/${rs.length}`,
+    huboError ? `error en las pruebas, ${bien} de ${rs.length} bien` : `${bien} de ${rs.length} pruebas bien`,
+  );
   resumenPie.textContent = `${bien === rs.length ? '✔' : '✘'} ${bien}/${rs.length} ${rs.length === 1 ? 'caso' : 'casos'}${desactualizado ? ' (cambiaste el programa)' : ''}`;
   resumenPie.classList.toggle('todos', bien === rs.length);
   resumenPie.classList.toggle('desactualizado', desactualizado);
