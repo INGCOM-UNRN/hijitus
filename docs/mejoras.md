@@ -3,8 +3,9 @@
 Las mejoras propuestas en diciembre de 2026, sobre la versión 0.2.0, en el formato en que se
 implementan: una ficha por mejora, con un criterio de terminado que se puede verificar. Este archivo es
 la fuente de verdad del estado de cada una. M01–M50 salen del diagnóstico del anexo A; M51–M100 son
-mejoras de calidad de vida: fricciones del uso diario, casi todas chicas y sin dependencias. M107–M122
-son una segunda tanda de calidad de vida, de la interfaz en general.
+mejoras de calidad de vida: fricciones del uso diario, casi todas chicas y sin dependencias. M101–M106
+cubren el Apunte integrado y perfiles de ventanas. M107–M122 son una segunda tanda de calidad de vida
+de la interfaz en general. M123–M222 reúnen 100 mejoras adicionales organizadas en 10 categorías.
 
 ## Cómo se trabaja con este plan
 
@@ -40,6 +41,7 @@ falta).
 | 5. Largo plazo     | Alto costo o valor más acotado                                                                  | M07, M08, M23, M27, M28, M36                                                                                                                                                                                                                                                 |
 | 6. Calidad de vida | Fricciones del uso diario. Casi todas sin dependencias: se pueden intercalar con las otras olas | Alta: M55, M75, M77, M81, M92, M64, M98, M107, M109, M111. Media: M51, M52, M54, M57, M58, M59, M61, M65, M66, M68, M70, M71, M72, M73, M74, M76, M78, M79, M82, M83, M84, M87, M91, M93, M95, M96, M97, M108, M110, M112, M113, M114, M115, M116, M119, M122. Baja: M53, M56, M60, M62, M63, M67, M69, M80, M85, M86, M88, M89, M90, M94, M99, M100, M117, M118, M120, M121 |
 | 7. Apunte integrado | Leer y estudiar el apunte del curso dentro de hijitus sin frontera de confianza, con perfiles de ventanas | M101, M102, M103, M104, M105, M106 |
+| 8. Expansión | 100 mejoras nuevas categorizadas en 10 áreas (bloques, editor, runtime, depurador, lienzo, proyectos, bancos, apunte, accesibilidad y operación) | M123–M222 |
 
 ## 2. Fichas
 
@@ -149,7 +151,7 @@ falta).
   - hay un PR upstream;
   - con la gramática corregida, `13_divergencias.py` no reporta divergencias;
   - se decide si se quitan las defensas de `G` (`needsTupleParens`) o se dejan.
-- **Estado:** Ola 7
+- **Estado:** pendiente
 
 ### Calidad y pruebas
 
@@ -205,7 +207,7 @@ falta).
       a `validate`, y lo aceptado cumple el tipo.
   - Las e2e del depurador, las trazas y los modos pasan igual.
 
-#### M11 · Fallas de WebKit ✅?
+#### M11 · Fallas de WebKit
 
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 1 · **Depende de:** —
 - **Qué:** que la suite e2e pase completa en WebKit. Fallas en la corrida 48837338683:
@@ -685,7 +687,7 @@ falta).
   Prueba: `test/e2e/teclado.e2e.test.ts` (edición completa, foco después de un redibujo, etiquetas en
   español y axe sobre el lienzo), en Chrome y Firefox.
 
-#### M44 · Tablets ✅?
+#### M44 · Tablets
 
 - **Prioridad / esfuerzo:** media · M · **Ola:** 3 · **Depende de:** M11
 - **Qué:** arrastre, zoom con dos dedos y menú contextual con pulsación larga en el lienzo.
@@ -704,7 +706,7 @@ falta).
   pero los destellos y paneles no.
 - **Dónde:** `style.css`, `main.ts`.
 - **Hecho cuando:** una e2e con `reducedMotion: 'reduce'` verifica que no hay transiciones.
-- **Estado:** pendiente
+- **Estado:** en curso. Parcialmente cubierto: `.hijitus-destello`, `.dock-tab.waiting` y `.apunte-spinner` ya tienen `@media (prefers-reduced-motion: reduce)` en `src/app/style.css`, y `test/e2e/app.e2e.test.ts` verifica el destello con `reducedMotion: 'reduce'`. Falta cubrir las transiciones restantes (`transition` en `style.css` y `apunte-aparece`) y la prueba e2e general que verifique que no quedan transiciones decorativas.
 
 #### M46 · Aviso antes de cerrar ✅
 
@@ -939,7 +941,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   paleta que se crea en el lienzo (soltado, buscado o pegado), no lo que crea la sincronización. Se
   guardan los bloques (con sus preparados, M63), no solo los tipos, en `hijitus-recientes`.
 
-#### M63 · Bloques preparados en la paleta ✅v
+#### M63 · Bloques preparados en la paleta ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** variantes armadas de los bloques más usados: `for x in range(___)`, `print(___)`,
@@ -2040,6 +2042,1049 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Componente común `.panel-empty` / `.panel-empty-actions` en `style.css`.
   - Variables (`#vars-empty`, botón «Depurar», sincronizado con `MutationObserver` sobre `#vars-body`), Lienzo (`#lienzo-empty`, botón «Insertar un ejemplo», se oculta al dibujar en `run.ts`), Consigna (`consignaui.ts`, «Abrir una guía» y «Abrir una consigna»), Pruebas (`probar.ts`, explicación y «Escribir pruebas propias`) y Esquema (`outline.ts` + `main.ts`, explicación y «Ir al código»).
   - Lo prueban `paneles.e2e` (M122, los 5 paneles) y `a11y.e2e` (M122, axe-core en ambos temas).
+
+### Expansión categorizada (M123–M222)
+
+Cien mejoras adicionales organizadas en diez categorías temáticas (diez por área), todas pensadas
+sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
+
+#### Categoría 1 · Sincronización, parser y bloques (M123–M132)
+
+#### M123 · Bloques para `with … as …:` (gestores de contexto)
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** representar `with expr as nombre:` y `with expr:` como bloque propio (incluyendo múltiples
+  ítems separados por coma), sacando la lectura de archivos del bloque opaco.
+- **Dónde:** `src/sync/model.ts`, `src/sync/toBlocks.ts`, `src/sync/generate.ts`, `src/blocks/defs.ts`,
+  `src/blocks/convert.ts`.
+- **Hecho cuando:** pasa round-trip en corpus y pruebas de propiedades, el informe `docs/opacos.md`
+  baja la cuenta de `with_statement`, y una e2e edita el nombre del `as` desde bloques.
+- **Estado:** pendiente
+
+#### M124 · Bloques para comprensiones de diccionario y conjunto
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** sumar bloques para `{k: v for …}` y `{x for …}` (con filtro `if` opcional), en línea con
+  el bloque de comprensión de listas de M04.
+- **Dónde:** `src/sync/model.ts`, `src/sync/toBlocks.ts`, `src/sync/generate.ts`, `src/blocks/defs.ts`.
+- **Hecho cuando:** pasan round-trip y propiedades en Node, aparecen en la paleta y una e2e arma y
+  edita ambos bloques.
+- **Estado:** pendiente
+
+#### M125 · Bloques para `match` / `case` básico
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** bloque `match expr:` con ramas `case patrón:` (literales, comodín `_`, `|` y guarda `if`),
+  dejando patrones avanzados en opaco con motivo explícito.
+- **Dónde:** `src/sync/model.ts`, `src/sync/toBlocks.ts`, `src/sync/generate.ts`, `src/blocks/defs.ts`.
+- **Hecho cuando:** pasa corpus y propiedades en Python 3.14 y una e2e agrega y reordena ramas `case`
+  desde bloques.
+- **Estado:** pendiente
+
+#### M126 · Bloques para `yield` y generadores simples
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** bloques para `yield expr` y `yield from expr`, respetando la sintaxis Python y las reglas
+  de borrador y paréntesis.
+- **Dónde:** `src/sync/model.ts`, `src/sync/toBlocks.ts`, `src/sync/generate.ts`, `src/blocks/defs.ts`.
+- **Hecho cuando:** pasa round-trip, propiedades y ejecución en Pyodide, con un caso en el corpus.
+- **Estado:** pendiente
+
+#### M127 · Bloques para anotaciones de tipo en funciones y variables
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** preservar y editar anotaciones de tipo (`def f(x: int) -> str:` y `n: int = 0`) en bloques
+  sin caer en opaco, ocultándolas en la paleta básica pero mostrándolas cuando están en el código.
+- **Dónde:** `src/sync/model.ts`, `src/sync/toBlocks.ts`, `src/sync/generate.ts`, `src/blocks/defs.ts`.
+- **Hecho cuando:** un programa anotado hace round-trip sin opacos y se puede editar el tipo desde el
+  bloque (unitarias + e2e).
+- **Estado:** pendiente
+
+#### M128 · Bloques para desempaquetado con asterisco (`*resto`)
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** soportar asignaciones y lazos con estrella (`a, *medio, b = xs`, `for a, *bs in filas:`)
+  sin degradar a opaco.
+- **Dónde:** `src/sync/toBlocks.ts`, `src/sync/generate.ts`, `src/blocks/defs.ts`.
+- **Hecho cuando:** pasa round-trip y propiedades en Node, y una e2e edita un desempaquetado con `*`.
+- **Estado:** pendiente
+
+#### M129 · Conversión de bloque opaco a bloques al editar su código
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** botón o acción contextual «Convertir a bloques» en un bloque opaco cuando su código ya
+  pertenece al subconjunto soportado, mostrando el motivo exacto (M05) si todavía no se puede.
+- **Dónde:** `src/blocks/fieldcode.ts`, `src/app/blockcmds.ts`, `src/app/sync/controller.ts`.
+- **Hecho cuando:** al corregir un opaco para que sea convertible, pasa a bloques en un paso con
+  deshacer íntegro (e2e).
+- **Estado:** pendiente
+
+#### M130 · Refactorizaciones desde bloques («Extraer a variable» y «Extraer a función»)
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** desde el menú contextual de una expresión o pila de sentencias, extraerla a una variable
+  local o a una función `def` con los parámetros libres calculados con `scope.ts`, aplicado como una
+  sola transacción de CodeMirror.
+- **Dónde:** `src/sync/scope.ts`, `src/app/blockcmds.ts`, `src/app/editor.ts`.
+- **Hecho cuando:** las dos extracciones preservan el resultado del programa, se deshacen en un paso
+  y pasan una e2e.
+- **Estado:** pendiente
+
+#### M131 · Colapsar y expandir todos los bloques del lienzo o por función
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** acciones en el menú Ver y menú contextual del lienzo para colapsar o expandir todas las
+  definiciones `def`/`class` o todas las pilas de una vez.
+- **Dónde:** `src/app/canvas.ts`, `src/app/menus.ts`, `src/app/blockcmds.ts`.
+- **Hecho cuando:** el texto no cambia, el estado colapsado persiste al editar otra función y lo
+  prueba una e2e.
+- **Estado:** pendiente
+
+#### M132 · Búsqueda y minimapa dentro del lienzo de bloques
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** buscar bloques por tipo, variable o texto literal dentro del lienzo (resaltando coincidencias
+  y saltando con Enter/Shift+Enter) y un minimapa opcional en la esquina para archivos largos.
+- **Dónde:** `src/app/canvas.ts`, `src/app/style.css`, `src/app/prefs.ts`.
+- **Hecho cuando:** buscar un nombre centra el bloque coincidente y navega entre resultados con teclado
+  (e2e).
+- **Estado:** pendiente
+
+#### Categoría 2 · Editor de texto y escritura de Python (M133–M142)
+
+#### M133 · Ir a la definición (`F12` / `Ctrl+clic`)
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** saltar desde cualquier uso de función, clase, parámetro o variable a su definición en el
+  archivo actual o en un módulo importado del proyecto (M22), con botón «Volver» (`Alt+←`).
+- **Dónde:** `src/sync/scope.ts`, `src/app/editor.ts`, `src/app/tabs.ts`.
+- **Hecho cuando:** `F12` salta entre definiciones locales y de otro archivo del proyecto, y `Alt+←`
+  regresa al punto original (e2e).
+- **Estado:** pendiente
+
+#### M134 · Resaltar ocurrencias del símbolo bajo el cursor por ámbito
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** al posicionar el cursor sobre un identificador, subrayar solo las ocurrencias que pertenecen
+  al mismo ámbito léxico (usando `scope.ts`), distinguiendo escritura de lectura.
+- **Dónde:** `src/sync/scope.ts`, `src/app/editor.ts`, `src/app/style.css`.
+- **Hecho cuando:** una variable local `x` dentro de `f` no resalta la `x` de `g`, probado en e2e.
+- **Estado:** pendiente
+
+#### M135 · Ayuda de firma de llamada (*parameter hints*)
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** al escribir `(` después de una función propia, un builtin (`range`, `print`, `open`, `len`)
+  o funciones de `lienzo`/`turtle`, mostrar un tooltip no intrusivo con los parámetros y resaltar el
+  argumento activo.
+- **Dónde:** `src/app/pylang.ts`, `src/app/editor.ts`, `src/sync/scope.ts`.
+- **Hecho cuando:** el tooltip aparece al abrir paréntesis, avanza de parámetro con cada coma y pasa
+  axe (e2e).
+- **Estado:** pendiente
+
+#### M136 · Documentación rápida al pasar el cursor (*hover* de builtins y docstrings)
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** mostrar en español una ficha breve al pasar el cursor (o con `Ctrl+K Ctrl+I`) sobre builtins,
+  métodos de `str`/`list`/`dict` y funciones del proyecto que tengan docstring.
+- **Dónde:** `src/app/pylang.ts`, `src/app/editor.ts`.
+- **Hecho cuando:** funciona para builtins, `lienzo`/`turtle` y funciones con docstring propio, sin
+  depender de Pyodide (e2e).
+- **Estado:** pendiente
+
+#### M137 · Selección inteligente expandible por nodo del AST
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** `Alt+Shift+→` expande la selección al nodo Tree-sitter padre (identificador → expresión →
+  sentencia → bloque → función) y `Alt+Shift+←` la contrae.
+- **Dónde:** `src/app/editor.ts`, `src/app/sync/controller.ts`.
+- **Hecho cuando:** expande y contrae respetando el árbol sintáctico real y tiene prueba unitaria + e2e.
+- **Estado:** pendiente
+
+#### M138 · Plantillas (*snippets*) de Python con saltos de tabulación
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** plantillas en el autocompletado para `def`, `for`, `forr` (`for i in range(...)`), `if`,
+  `try`, `class` y `main`, con campos editables navegables con `Tab`.
+- **Dónde:** `src/app/pylang.ts`.
+- **Hecho cuando:** insertar una plantilla y tabular entre huecos deja Python válido y sincronizado con
+  los bloques (e2e).
+- **Estado:** pendiente
+
+#### M139 · Avisos estáticos suaves en línea (variables sin usar, código muerto, sombreado)
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** subrayado suave (informativo, no bloquea Ejecutar) en el editor y en los bloques para
+  variables asignadas y nunca leídas, código tras `return`/`break`, y sombreado de builtins (`list`,
+  `str`, `sum`, `input`).
+- **Dónde:** `src/sync/lint.ts`, `src/app/editor.ts`, `src/app/canvas.ts`.
+- **Hecho cuando:** detecta los tres casos con pruebas unitarias en `test/` y se puede silenciar desde
+  Preferencias (e2e).
+- **Estado:** pendiente
+
+#### M140 · Correcciones rápidas (*quick fixes*) en errores comunes
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** M139
+- **Qué:** ofrecer una acción de un clic (`Ctrl+.`) para arreglos mecánicos frecuentes: falta `:` al
+  final de `if`/`for`/`while`/`def`, `=` en vez de `==` en condición, paréntesis sin cerrar y renombrar
+  un builtin sombreado.
+- **Dónde:** `src/app/editor.ts`, `src/sync/lint.ts`.
+- **Hecho cuando:** aplicar cada corrección rápida es una transacción deshacible de CodeMirror que
+  elimina el diagnóstico (e2e).
+- **Estado:** pendiente
+
+#### M141 · Regla de ancho de línea (79/88 columnas) y ajuste de línea configurable
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** preferencia para mostrar una línea vertical guía en 79 u 88 caracteres (PEP 8 / ruff) y
+  alternar ajuste de línea (*word wrap*) desde Ver y Preferencias.
+- **Dónde:** `src/app/prefs.ts`, `src/app/prefsui.ts`, `src/app/editor.ts`, `src/app/style.css`.
+- **Hecho cuando:** ambas preferencias persisten tras recargar y se reflejan en CodeMirror (e2e).
+- **Estado:** pendiente
+
+#### M142 · Plegado de funciones y clases en el margen del editor
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** habilitar `foldGutter` de CodeMirror basado en indentación/Tree-sitter para plegar `def`,
+  `class`, `if` y `for` largos, con atajos para plegar/desplegar todo.
+- **Dónde:** `src/app/editor.ts`, `src/app/menus.ts`.
+- **Hecho cuando:** plegar en el texto no altera el archivo ni rompe la sincronización con bloques (e2e).
+- **Estado:** pendiente
+
+#### Categoría 3 · Ejecución, Pyodide y REPL (M143–M152)
+
+#### M143 · Historial persistente y búsqueda inversa (`Ctrl+R`) en el REPL
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** guardar las últimas 200 entradas del REPL en `localStorage` por proyecto y permitir buscarlas
+  hacia atrás con `Ctrl+R` sin perder el prompt actual.
+- **Dónde:** `src/app/repl.ts`, `src/app/storage.ts`.
+- **Hecho cuando:** el historial sobrevive a la recarga y `Ctrl+R` filtra y selecciona entradas previas
+  (e2e).
+- **Estado:** pendiente
+
+#### M144 · Autocompletado de nombres y atributos en el REPL
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** al apretar `Tab` en el REPL, consultar al Worker (`dir()` sobre el namespace o el objeto
+  antes del punto) sin ejecutar efectos secundarios y ofrecer completado en línea.
+- **Dónde:** `src/runtime/harness.py`, `src/runtime/protocol.ts`, `src/app/repl.ts`.
+- **Hecho cuando:** `Tab` completa variables definidas y atributos (p. ej. `s.up` → `s.upper`) con
+  validación estricta del mensaje de protocolo (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M145 · Ejecutar selección o función actual en el REPL (`Shift+Enter`)
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** enviar el texto seleccionado (o la sentencia/función bajo el cursor) al REPL activo para
+  experimentar rápido sin re-ejecutar todo el programa.
+- **Dónde:** `src/app/editor.ts`, `src/app/ejecucion.ts`, `src/app/repl.ts`.
+- **Hecho cuando:** `Shift+Enter` ejecuta el fragmento en el REPL, muestra el resultado y no modifica el
+  archivo (e2e).
+- **Estado:** pendiente
+
+#### M146 · Métricas de corrida (tiempo total y contador de pasos/llamadas)
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** al terminar una ejecución, mostrar en el pie de la consola el tiempo transcurrido y, en modo
+  depuración o a pedido, la cantidad de llamadas a funciones del alumno.
+- **Dónde:** `src/runtime/harness.py`, `src/runtime/protocol.ts`, `src/app/ejecucion.ts`.
+- **Hecho cuando:** cada corrida muestra su duración formateada en español y el mensaje del Worker pasa
+  `validate` (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M147 · Redirección de entrada estándar (`stdin`) desde un archivo del proyecto
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** permitir elegir un archivo `.txt` del proyecto como entrada estándar de la corrida (equivalente
+  a `python prog.py < datos.txt`), usable en los modos A, B y C.
+- **Dónde:** `src/app/ejecucion.ts`, `src/runtime/runner.ts`, `src/app/files.ts`.
+- **Hecho cuando:** `input()` y `sys.stdin` leen las líneas del archivo elegido y el programa termina sin
+  colgarse al llegar a EOF (e2e).
+- **Estado:** pendiente
+
+#### M148 · Argumentos de línea de comandos (`sys.argv`) configurables por corrida
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** campo opcional en el panel de ejecución para pasar argumentos estilo shell (respetando comillas)
+  que llegan en `sys.argv[1:]` al código del alumno.
+- **Dónde:** `src/app/ejecucion.ts`, `src/runtime/harness.py`, `src/runtime/protocol.ts`.
+- **Hecho cuando:** `sys.argv` recibe el nombre del archivo y los argumentos parseados; probado con
+  espacios y comillas (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M149 · Variables de entorno (`os.environ`) de prueba editables por proyecto
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** tabla opcional clave/valor en el proyecto para inyectar variables en `os.environ` al correr
+  el programa, aisladas del resto del entorno.
+- **Dónde:** `src/app/project.ts`, `src/app/ejecucion.ts`, `src/runtime/harness.py`.
+- **Hecho cuando:** las variables se guardan en el proyecto, `os.getenv` las lee en ejecución y no
+  filtran entre proyectos (e2e).
+- **Estado:** pendiente
+
+#### M150 · Perfiles guardados de entrada precargada
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** guardar varios conjuntos con nombre en el área de entrada precargada («Caso vacío», «Caso
+  largo», etc.) para cambiar rápido al probar programas en Modo C o con muchos `input()`.
+- **Dónde:** `src/app/ejecucion.ts`, `src/app/project.ts`.
+- **Hecho cuando:** se crean, renombran, seleccionan y borran perfiles por proyecto, persistiendo en
+  IndexedDB (e2e).
+- **Estado:** pendiente
+
+#### M151 · Consola con soporte básico de colores ANSI y retorno de carro (`\r`)
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** interpretar secuencias ANSI SGR seguras (colores básicos, negrita, reset) y `\r` para
+  sobreescribir la línea actual, siempre construyendo nodos DOM seguros (`textContent`, nunca `innerHTML`).
+- **Dónde:** `src/app/console.ts` (o módulo de terminal), `src/app/style.css`.
+- **Hecho cuando:** `\x1b[31mhola\x1b[0m` se muestra en rojo con contraste AA, `\r` actualiza la línea,
+  y secuencias HTML o desconocidas se escapan sin riesgo XSS (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M152 · Reinicio limpio del intérprete y diagnóstico del Worker
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** botón «Reiniciar Python» que recicla el Worker activo (promoviendo el de reserva sin recargar
+  la pestaña) y muestra en el panel el estado del Worker principal y del de reserva.
+- **Dónde:** `src/runtime/runner.ts`, `src/app/ejecucion.ts`, `src/app/menus.ts`.
+- **Hecho cuando:** reiniciar limpia variables del REPL y deja Python listo en menos de 1 s cuando el
+  Worker de reserva estaba precalentado (e2e).
+- **Estado:** pendiente
+
+#### Categoría 4 · Depuración y vista de memoria (M153–M162)
+
+#### M153 · Breakpoints con contador de pasadas (*hit count*)
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** además de la condición booleana, permitir configurar «pausar en la pasada N» o «cada N pasadas»
+  en un breakpoint, ideal para depurar la iteración 50 de un lazo sin apretar F10 cincuenta veces.
+- **Dónde:** `src/runtime/harness.py`, `src/runtime/protocol.ts`, `src/app/breakpoints.ts` / `canvas.ts`.
+- **Hecho cuando:** un breakpoint con `hitCount = 5` pausa exactamente en la quinta pasada y muestra el
+  contador actual (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M154 · Puntos de registro (*logpoints*) que imprimen sin pausar
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** variante de breakpoint que evalúa una plantilla `{expr}` en el marco actual y la imprime en
+  consola con una marca de depuración sin detener el programa ni ensuciar el `.py` con `print()`.
+- **Dónde:** `src/runtime/harness.py`, `src/runtime/protocol.ts`, `src/app/editor.ts`, `src/app/canvas.ts`.
+- **Hecho cuando:** el logpoint registra valores en cada pasada sin modificar el texto del programa y
+  tiene ícono distinto en margen y bloque (e2e).
+- **Estado:** pendiente
+
+#### M155 · Pausar automáticamente ante excepciones
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** casilla en el panel Variables/Depurar «Pausar en excepciones no capturadas» (y opción «Todas
+  las excepciones») usando los eventos `PY_UNWIND` / `RAISE` de `sys.monitoring`.
+- **Dónde:** `src/runtime/harness.py`, `src/runtime/protocol.ts`, `src/app/debugui.ts`.
+- **Hecho cuando:** al lanzarse un `ZeroDivisionError` o `IndexError` en modo Depurar, la ejecución pausa
+  en la línea culpable con las variables visibles antes de desenrollar la pila (e2e).
+- **Estado:** pendiente
+
+#### M156 · «Ejecutar hasta el cursor» (`Ctrl+F10`)
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** continuar (o iniciar depuración) con un breakpoint temporal en la línea del cursor o en el
+  bloque seleccionado, que se elimina automáticamente al pausar.
+- **Dónde:** `src/app/ejecucion.ts`, `src/app/editor.ts`, `src/app/blockcmds.ts`, `src/runtime/runner.ts`.
+- **Hecho cuando:** funciona tanto desde el editor de texto como desde el menú contextual de un bloque y
+  no deja breakpoints residuales (e2e).
+- **Estado:** pendiente
+
+#### M157 · Editar el valor de una variable simple durante una pausa
+
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** en una pausa del depurador, doble clic sobre el valor de un `int`, `float`, `str` o `bool` en
+  Variables permite escribir un nuevo literal y aplicarlo en el marco actual (`f_locals`) antes de seguir.
+- **Dónde:** `src/runtime/harness.py`, `src/runtime/protocol.ts`, `src/app/debugui.ts`.
+- **Hecho cuando:** cambiar `x` de `3` a `10` en pausa afecta el resto de la corrida y rechaza
+  expresiones arbitrarias no literales (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M158 · Inspección paginada y búsqueda en colecciones grandes
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** cuando una lista, tupla o diccionario tiene cientos de elementos en Variables, mostrarlos en
+  bloques de 50 (`[0..49]`, `[50..99]`) con filtro por clave o valor sin congelar el navegador.
+- **Dónde:** `src/runtime/harness.py`, `src/app/debugui.ts`.
+- **Hecho cuando:** inspeccionar una lista de 5.000 elementos mantiene el render debajo de 100 ms y
+  permite filtrar por índice o subcadena (e2e).
+- **Estado:** pendiente
+
+#### M159 · Diferencia de variables respecto de la pausa anterior
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** resaltar las variables cuyo valor cambió desde el paso anterior mostrando en tooltip (o
+  subtexto) `antes → ahora`, para seguir acumuladores y contadores sin esfuerzo.
+- **Dónde:** `src/app/debugui.ts`, `src/app/style.css`.
+- **Hecho cuando:** al avanzar un paso donde cambia `suma`, se marca el cambio con el valor anterior y
+  cumple contraste AA en ambos temas (e2e).
+- **Estado:** pendiente
+
+#### M160 · Árbol de llamadas recursivas en vivo
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** vista opcional dentro del panel Memoria que dibuja el árbol de llamadas de funciones del
+  alumno (`fib(4)` → `fib(3)`, `fib(2)`…), marcando llamadas activas y valores de retorno.
+- **Dónde:** `src/runtime/harness.py`, `src/app/memory.ts`, `src/app/style.css`.
+- **Hecho cuando:** una función recursiva pequeña genera el árbol completo con sus retornos, con tope de
+  nodos configurable para evitar desbordes (e2e).
+- **Estado:** pendiente
+
+#### M161 · Exportar el diagrama de la vista de memoria como SVG o PNG
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** botón en el panel Memoria para descargar el grafo actual de marcos y objetos del heap en SVG
+  o PNG con el tema activo, útil para informes y clases.
+- **Dónde:** `src/app/memory.ts`, `src/app/style.css`.
+- **Hecho cuando:** descarga un SVG válido y un PNG no vacío con todos los marcos y flechas visibles
+  (e2e).
+- **Estado:** pendiente
+
+#### M162 · Paso a paso automático (*play* con velocidad regulable)
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** botón «Avance automático» en la barra del depurador con deslizador de velocidad (de 0,2 s a
+  2 s por paso) que ejecuta `stepOver` en bucle hasta pausar manualmente, llegar a un breakpoint o
+  terminar.
+- **Dónde:** `src/app/ejecucion.ts`, `src/app/debugui.ts`.
+- **Hecho cuando:** avanza solo respetando la velocidad elegida, se detiene de inmediato al apretar Pausa
+  o Detener y funciona con teclado (e2e).
+- **Estado:** pendiente
+
+#### Categoría 5 · Lienzo gráfico, Turtle y medios (M163–M172)
+
+#### M163 · Exportar el dibujo del lienzo y de `turtle` como PNG y SVG
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** botones en la barra del panel Lienzo para descargar la imagen actual en PNG (desde el canvas)
+  y en SVG (reconstruyendo las primitivas dibujadas en la corrida).
+- **Dónde:** `src/app/lienzo.ts` (o `run.ts`), `src/runtime/turtle.py`.
+- **Hecho cuando:** ambos formatos descargan el dibujo completo con el fondo correcto, probado en e2e.
+- **Estado:** pendiente
+
+#### M164 · Grabar una animación del lienzo o de `turtle` como WebM o GIF
+
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** botón «Grabar» en el panel Lienzo que captura cuadros del `<canvas>` con `MediaRecorder`
+  (WebM) o codificador liviano de GIF para compartir animaciones del alumno.
+- **Dónde:** `src/app/lienzo.ts`, `src/app/ejecucion.ts`.
+- **Hecho cuando:** grabar una corrida de `turtle` produce un archivo descargable no vacío y se detiene
+  automáticamente al finalizar el programa (e2e).
+- **Estado:** pendiente
+
+#### M165 · Grilla de coordenadas y lectura de `(x, y)` y color bajo el cursor
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** botón para superponer una grilla con ejes y marcas en el panel Lienzo (sin afectar el dibujo
+  del alumno) y mostrar en el pie las coordenadas `(x, y)` y el color `#rrggbb` bajo el puntero.
+- **Dónde:** `src/app/lienzo.ts`, `src/app/style.css`.
+- **Hecho cuando:** activar la grilla alinea con el sistema de coordenadas de `lienzo` y de `turtle`
+  (origen centrado en turtle), probado en e2e.
+- **Estado:** pendiente
+
+#### M166 · Zoom y paneo en el panel Lienzo
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** controles `+`, `−`, `100 %` y «Ajustar» en el panel Lienzo, con rueda del mouse y arrastre
+  para inspeccionar dibujos grandes o píxeles finos.
+- **Dónde:** `src/app/lienzo.ts`, `src/app/style.css`.
+- **Hecho cuando:** el zoom no distorsiona el canvas interno ni rompe el tamaño reportado al código
+  Python (e2e).
+- **Estado:** pendiente
+
+#### M167 · Controles de reproducción propios para `turtle`
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** barra dedicada cuando corre `turtle` con pausa/reanudación de la animación, paso de un trazo,
+  multiplicador de velocidad (0,5× a instantáneo) y botón «Ver de nuevo».
+- **Dónde:** `src/app/lienzo.ts`, `src/app/ejecucion.ts`.
+- **Hecho cuando:** cambiar la velocidad en vivo acelera o frena los trazos sin re-ejecutar Python y
+  «Ver de nuevo» reproduce la secuencia grabada (e2e).
+- **Estado:** pendiente
+
+#### M168 · Eventos de teclado y mouse en `lienzo`
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** extender el módulo `lienzo` con lectura no bloqueante de teclas presionadas y clics del mouse
+  en Modo A y B, para armar simulaciones y juegos simples en clase.
+- **Dónde:** `src/runtime/lienzo.py`, `src/runtime/protocol.ts`, `src/app/lienzo.ts`.
+- **Hecho cuando:** un ejemplo interactivo responde a flechas y clic del mouse, con degradación limpia
+  en Modo C (e2e).
+- **Estado:** pendiente
+
+#### M169 · Soporte para imágenes del proyecto en `lienzo`
+
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** permitir guardar `.png`/`.jpg` chicos en el proyecto y dibujarlos con `lienzo.imagen(ruta, x,
+  y, ancho, alto)` sin romper el sandbox ni CSP.
+- **Dónde:** `src/app/project.ts`, `src/runtime/lienzo.py`, `src/app/lienzo.ts`.
+- **Hecho cuando:** una imagen subida al proyecto se dibuja en el lienzo dentro del límite de tamaño y
+  persiste en el `.zip` del proyecto (e2e).
+- **Estado:** pendiente
+
+#### M170 · Galería de ejemplos curados de `lienzo` y `turtle`
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** selector en el estado vacío del Lienzo y en Ayuda con 6–8 ejemplos cortos listos para probar
+  (bandera argentina, espiral, árbol fractal, sistema solar simple, reloj, mosaico).
+- **Dónde:** `src/app/ejecucion.ts`, `src/app/ejemplos.ts` (nuevo).
+- **Hecho cuando:** cada ejemplo carga código válido (sin opacos), corre sin errores y dibuja en el
+  lienzo (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M171 · Módulo didáctico `sonido` (síntesis Web Audio segura)
+
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** módulo `import sonido` con funciones `nota("C4", 0.3)` y `tono(440, 0.2)` sintetizadas en el
+  hilo principal con Web Audio API, con botón de silencio en la barra y tope de duración/volumen.
+- **Dónde:** `src/runtime/sonido.py`, `src/runtime/protocol.ts`, `src/app/sonido.ts`.
+- **Hecho cuando:** las notas se reproducen tras gesto del usuario, el botón de silencio corta el audio al
+  instante y los mensajes pasan `validate` (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M172 · Módulo `graficos` liviano en el lienzo (sin `matplotlib`)
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** módulo `import graficos` con `barras(etiquetas, valores)`, `lineas(xs, ys)` y `dispersion(xs,
+  ys)` dibujados sobre el panel Lienzo con ejes, títulos y leyenda, sin descargar decenas de MB.
+- **Dónde:** `src/runtime/graficos.py`, `src/app/lienzo.ts`.
+- **Hecho cuando:** los tres tipos de gráfico se dibujan con ejes legibles en tema claro y oscuro y
+  funcionan offline en los modos A, B y C (e2e).
+- **Estado:** pendiente
+
+#### Categoría 6 · Proyectos, archivos y datos (M173–M182)
+
+#### M173 · Carpetas dentro de un proyecto y paquetes Python
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** permitir crear subcarpetas en el explorador del proyecto (`datos/entrada.txt`, `paquete/util.py`)
+  y reflejarlas en el sistema de archivos del Worker para que funcionen imports de paquetes y rutas
+  relativas con `open()`.
+- **Dónde:** `src/app/project.ts`, `src/app/files.ts`, `src/runtime/harness.py`.
+- **Hecho cuando:** `from paquete import util` y `open("datos/entrada.txt")` funcionan en ejecución y
+  sobreviven a exportar/importar `.zip` (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M174 · Buscar y reemplazar en todos los archivos del proyecto (`Ctrl+Shift+F`)
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** buscador multiarchivo en el panel lateral o modal con coincidencia de mayúsculas, palabra
+  completa, expresión regular opcional y reemplazo por archivo o global con vista previa.
+- **Dónde:** `src/app/files.ts`, `src/app/editor.ts`, `src/app/menus.ts`.
+- **Hecho cuando:** encuentra coincidencias en archivos no abiertos, salta a la línea al hacer clic y
+  reemplazar en el archivo activo es una transacción deshacible (e2e).
+- **Estado:** pendiente
+
+#### M175 · Vista de tabla para archivos `.csv` y `.json` del proyecto
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** al abrir un `.csv` o `.json` en el proyecto, ofrecer un conmutador «Texto / Tabla» de solo
+  lectura (o edición simple de celdas en `.csv`) para inspeccionar datasets del curso sin salir de
+  hijitus.
+- **Dónde:** `src/app/files.ts`, `src/app/tabs.ts`, `src/app/style.css`.
+- **Hecho cuando:** un `.csv` con comillas y acentos se renderiza como tabla accesible (pasa axe) y
+  alterna a texto sin perder ediciones (e2e).
+- **Estado:** pendiente
+
+#### M176 · Comparador de diferencias (*diff*) entre archivos o contra la plantilla
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** abrir una vista de diferencias lado a lado o unificada entre dos archivos del proyecto, o entre
+  el archivo actual de un ejercicio y su código inicial de la guía.
+- **Dónde:** `src/app/versiones.ts` (reutilizando el motor de diff de M35), `src/app/files.ts`.
+- **Hecho cuando:** muestra agregados y borrados con marcas no dependientes solo del color y permite
+  copiar bloques o restaurar la plantilla (e2e).
+- **Estado:** pendiente
+
+#### M177 · Etiquetas, búsqueda y archivado en el gestor de proyectos
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** agregar búsqueda por nombre, etiquetas libres (p. ej. «guía 3», «parcial») y opción «Archivar»
+  para proyectos viejos en el diálogo de proyectos.
+- **Dónde:** `src/app/project.ts`, `src/app/storage.ts`, `src/app/files.ts`.
+- **Hecho cuando:** los proyectos archivados se ocultan por defecto con un filtro para verlos, y las
+  etiquetas persisten en IndexedDB con migración segura (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M178 · Papelera de reciclaje de archivos y proyectos (7 días)
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** al borrar un archivo o un proyecto, moverlo a una papelera en IndexedDB durante 7 días antes
+  de purgarlo, evitando pérdidas accidentales en clase.
+- **Dónde:** `src/app/storage.ts`, `src/app/files.ts`.
+- **Hecho cuando:** un proyecto o archivo borrado se puede restaurar intacto desde la papelera y se
+  purga automáticamente vencido el plazo (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M179 · Sincronización opcional con una carpeta local (File System Access API)
+
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** en navegadores compatibles (Chromium), permitir vincular un proyecto a una carpeta del disco
+  del usuario para leer y guardar `.py` directamente, con degradación limpia en Firefox/Safari.
+- **Dónde:** `src/app/files.ts`, `src/app/menus.ts`.
+- **Hecho cuando:** guardar actualiza el archivo local sin diálogo repetido y en navegadores sin la API
+  la opción no aparece o explica cómo usar exportar/importar `.zip` (e2e).
+- **Estado:** pendiente
+
+#### M180 · Respaldo completo de proyectos y preferencias en un solo `.zip`
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** en Preferencias › Datos, botón «Exportar todo» que empaqueta todos los proyectos, el progreso
+  de guías/apunte y las preferencias en un `.zip`, y «Importar respaldo» con vista previa de conflictos.
+- **Dónde:** `src/app/storage.ts`, `src/app/prefsui.ts`.
+- **Hecho cuando:** exportar e importar en un navegador vacío restaura todos los proyectos y
+  preferencias sin duplicar ni pisar en silencio (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M181 · Arrastrar y soltar archivos sobre la ventana
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** soltar archivos `.py`, `.txt`, `.csv`, `.hijitus.md` o `.zip` sobre hijitus para agregarlos
+  al proyecto actual o abrir la consigna/proyecto con un indicador visual claro de zona de caída.
+- **Dónde:** `src/app/files.ts`, `src/app/consignaui.ts`, `src/app/style.css`.
+- **Hecho cuando:** soltar un `.py` lo agrega y abre como archivo externo (o propio tras confirmación)
+  respetando el aislamiento de §5 (e2e).
+- **Estado:** pendiente
+
+#### M182 · Plantillas de proyecto nuevo
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** al crear un proyecto nuevo, elegir entre plantillas cortas: «Vacío», «Programa con `main()`»,
+  «Dibujo con `lienzo`», «Dibujo con `turtle`» y «Proyecto con pruebas propias».
+- **Dónde:** `src/app/files.ts`, `src/app/dialogs.ts`.
+- **Hecho cuando:** cada plantilla crea archivos válidos sin opacos y se puede crear un proyecto vacío
+  con un solo Enter (e2e).
+- **Estado:** pendiente
+
+#### Categoría 7 · Bancos de ejercicios, pruebas y entregas (M183–M192)
+
+#### M183 · Filtros por tema, dificultad y estado en el catálogo de guías
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** barra de búsqueda y filtros rápidos (tema/etiqueta, dificultad y estado: sin empezar, en
+  curso, aprobado) en el panel de Guías.
+- **Dónde:** `src/app/guias.ts`, `src/app/banco.ts`, `src/app/style.css`.
+- **Hecho cuando:** filtrar por texto o estado actualiza la lista al instante y anuncia la cantidad de
+  resultados para lectores de pantalla (e2e).
+- **Estado:** pendiente
+
+#### M184 · Pistas progresivas revelables de a una en las consignas
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** reconocer un bloque de pistas ordenadas en `.hijitus.md` (compatible con deckard-python) que
+  el alumno revela de a una («Mostrar pista 1 de 3»), recordando cuáles abrió.
+- **Dónde:** `src/app/markdown.ts`, `src/app/consignaui.ts`.
+- **Hecho cuando:** las pistas empiezan ocultas, se revelan en orden con teclado y su estado persiste
+  por ejercicio (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M185 · Generador visual de casos de prueba propios
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** editor tabular en el panel Pruebas para que el alumno arme casos propios (nombre, entrada,
+  salida esperada o llamada a función) que se guardan en el `pruebas.yaml` del proyecto sin escribir
+  YAML a mano.
+- **Dónde:** `src/app/probar.ts`, `src/app/casosui.ts`, `src/app/pruebas.ts`.
+- **Hecho cuando:** crear, editar y borrar casos desde la tabla genera YAML válido, corre las pruebas y
+  persiste en el proyecto (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M186 · Ejecutar un solo caso y «Depurar este caso fallido»
+
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** cada fila del panel Pruebas tiene botones «Correr solo este» y «Depurar este caso», que
+  precarga exactamente la entrada/llamada del caso fallido e inicia el depurador en el primer paso.
+- **Dónde:** `src/app/casosui.ts`, `src/app/probar.ts`, `src/app/ejecucion.ts`.
+- **Hecho cuando:** al hacer clic en «Depurar este caso» sobre un caso visible fallido, el depurador
+  arranca con esa entrada y respeta el ocultamiento de casos con `huella` (e2e).
+- **Estado:** pendiente
+
+#### M187 · Resumen de avance personal por guía
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** barra de progreso y tarjeta resumen en la cabecera de cada guía (ejercicios aprobados, en
+  curso, pendientes y fecha del último intento), calculado localmente en IndexedDB.
+- **Dónde:** `src/app/guias.ts`, `src/app/storage.ts`.
+- **Hecho cuando:** aprobar un ejercicio actualiza el contador y la barra de su guía sin recargar (e2e).
+- **Estado:** pendiente
+
+#### M188 · Comprobación previa a la entrega (*checklist* automático)
+
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** antes de armar el `.zip` de entrega (`formato: 1`), correr una verificación automática que
+  avisa si faltan ejercicios, hay centinelas `___`, errores de sintaxis, pruebas visibles fallidas o
+  falta el legajo/nombre, dejando entregar igual si el alumno confirma.
+- **Dónde:** `src/app/entregaui.ts`, `src/app/entrega.ts`.
+- **Hecho cuando:** detecta cada problema en una lista clara con enlace al ejercicio culpable y no
+  bloquea entregas parciales tras confirmación explícita (e2e).
+- **Estado:** pendiente
+
+#### M189 · Soporte para múltiples bancos de ejercicios simultáneos
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** permitir agregar más de una URL de catálogo de deckard (cátedra oficial, práctica adicional,
+  repaso) y alternar entre ellos desde el panel Guías sin mezclar entregas.
+- **Dónde:** `src/app/banco.ts`, `src/app/guias.ts`, `src/app/storage.ts`.
+- **Hecho cuando:** se agregan, seleccionan y quitan bancos, validando el catálogo de cada uno y
+  respetando las reglas de seguridad de enlaces (e2e).
+- **Estado:** pendiente
+
+#### M190 · Comparación tolerante en pruebas (espacios, mayúsculas y flotantes)
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** soportar opciones declaradas en `pruebas.yaml` para ignorar espacios al final de línea,
+  mayúsculas/minúsculas o comparar números de punto flotante con tolerancia relativa/absoluta.
+- **Dónde:** `src/app/pruebas.ts`, `src/app/casos.ts`.
+- **Hecho cuando:** pasa casos unitarios para cada modo de comparación, manteniendo compatibilidad
+  exacta con `pruebas.yaml` existentes (sin romper la interfaz pública).
+- **Estado:** pendiente
+
+#### M191 · Pruebas de funciones con verificación de no-mutación de argumentos
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** cuando un caso de `pruebas.yaml` marca `inmutable: true` (o similar de deckard-python),
+  verificar que la función del alumno devolvió el resultado esperado sin modificar las listas o
+  diccionarios recibidos por parámetro.
+- **Dónde:** `src/app/pruebas.ts`, `src/runtime/harness.py`, `src/app/casosui.ts`.
+- **Hecho cuando:** una función que hace `xs.sort()` en vez de `sorted(xs)` falla el caso con un mensaje
+  claro en español («la función modificó el argumento 1») (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M192 · Enlaces compartibles con entrada precargada y perfil de paneles
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** extender el generador de enlaces (`share.ts`) con opciones opcionales `#entrada=` y `#perfil=`
+  (compatibles hacia atrás con enlaces existentes) para compartir ejemplos reproducibles de clase.
+- **Dónde:** `src/app/share.ts`, `src/app/guias.ts`, `src/app/layoutprofiles.ts`.
+- **Hecho cuando:** abrir el enlace carga código, entrada precargada y perfil de paneles respetando el
+  aislamiento de §5, con pruebas unitarias y e2e.
+- **Estado:** pendiente
+
+#### Categoría 8 · Apunte integrado y estudio (M193–M202)
+
+#### M193 · Resaltado de pasajes y notas personales en el Apunte
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** seleccionar texto dentro del Apunte para resaltarlo o adjuntar una nota personal guardada en
+  IndexedDB por capítulo/sección, con una lista de todas las notas del alumno.
+- **Dónde:** `src/app/apunte_ui.ts`, `src/app/storage.ts`, `src/app/style.css`.
+- **Hecho cuando:** los resaltados y notas sobreviven a la recarga, se pueden borrar y cumplen contraste
+  AA en ambos temas (e2e).
+- **Estado:** pendiente
+
+#### M194 · Marcadores (*bookmarks*) de secciones del Apunte
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** botón de marcador en cada encabezado o barra del Apunte para guardar secciones favoritas y
+  saltar a ellas desde un desplegable rápido.
+- **Dónde:** `src/app/apunte_ui.ts`, `src/app/storage.ts`.
+- **Hecho cuando:** agregar, visitar y quitar marcadores funciona con teclado y persiste en IndexedDB
+  (e2e).
+- **Estado:** pendiente
+
+#### M195 · Preguntas rápidas de autocomprobación embebidas en el Apunte
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** renderizar bloques declarativos de opción múltiple o «¿qué imprime este fragmento?» del Apunte
+  con verificación inmediata local y explicación de la respuesta.
+- **Dónde:** `src/app/apunte_ui.ts`, `src/app/markdown.ts`.
+- **Hecho cuando:** el alumno responde, recibe devolución accesible (`aria-live`) y el progreso se
+  registra localmente (unitaria + e2e).
+- **Estado:** pendiente
+
+#### M196 · Glosario emergente de términos en el Apunte
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** al hacer clic o activar con teclado un término marcado del glosario en el Apunte (p. ej.
+  «alcance», «inmutable», «iterador»), mostrar su definición breve en un popover sin perder la posición
+  de lectura.
+- **Dónde:** `src/app/apunte_ui.ts`, `src/app/style.css`.
+- **Hecho cuando:** abre con clic y teclado, se cierra con `Escape`, pasa axe y no saca el foco de la
+  sección (e2e).
+- **Estado:** pendiente
+
+#### M197 · «Ver qué cambié» en ejemplos del Apunte
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** cuando el alumno abre un ejemplo del Apunte en el editor y lo modifica, un botón permite ver
+  la diferencia contra el ejemplo original y restaurarlo con un clic (deshacible).
+- **Dónde:** `src/app/apunte_ui.ts`, `src/app/versiones.ts`, `src/app/editor.ts`.
+- **Hecho cuando:** muestra el diff exacto contra el fragmento original y restaurar es una transacción
+  de CodeMirror (e2e).
+- **Estado:** pendiente
+
+#### M198 · Exportar notas y pasajes resaltados del Apunte
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** M193
+- **Qué:** descargar todas las notas personales y pasajes resaltados como un archivo `.md` ordenado por
+  capítulo (o abrir vista imprimible).
+- **Dónde:** `src/app/apunte_ui.ts`.
+- **Hecho cuando:** genera un Markdown limpio con encabezados por capítulo y citas, probado en unitaria
+  y e2e.
+- **Estado:** pendiente
+
+#### M199 · Enlace entre el capítulo del Apunte y los ejercicios de la guía
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** mostrar al pie de cada capítulo del Apunte (si hay metadatos de relación) los ejercicios de la
+  guía activa sobre ese tema, con su estado actual y botón para abrirlos.
+- **Dónde:** `src/app/apunte_ui.ts`, `src/app/guias.ts`.
+- **Hecho cuando:** hacer clic en un ejercicio sugerido abre su consigna y código, actualizando el estado
+  al aprobarlo (e2e).
+- **Estado:** pendiente
+
+#### M200 · Modo presentación / proyector para clases
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** conmutador en el menú Ver (y atajo) que aumenta de golpe la tipografía de editor, bloques,
+  consola y Apunte, sube el contraste y oculta paneles secundarios para proyectar en el aula.
+- **Dónde:** `src/app/prefs.ts`, `src/app/menus.ts`, `src/app/style.css`.
+- **Hecho cuando:** activar y desactivar vuelve a los tamaños previos exactos y pasa contraste AAA en
+  los paneles principales (e2e).
+- **Estado:** pendiente
+
+#### M201 · Enlaces directos desde el catálogo de errores al Apunte
+
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** cada error explicado del catálogo de hijitus (`IndexError`, `IndentationError`, `TypeError`,
+  `NameError`, etc.) ofrece un enlace «Leer en el Apunte» que abre directamente la sección pertinente.
+- **Dónde:** `src/runtime/errors.ts` (o catálogo de errores), `src/app/apunte_ui.ts`, `src/app/ejecucion.ts`.
+- **Hecho cuando:** al producirse un error mapeado y hacer clic en el enlace, se abre el panel Apunte en
+  el ancla correspondiente, con prueba unitaria de que todos los anclas existen.
+- **Estado:** pendiente
+
+#### M202 · Descarga selectiva offline del Apunte con indicador de espacio
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** M105
+- **Qué:** botón «Guardar Apunte para usar sin conexión» que precarga capítulos e imágenes en el caché
+  del Service Worker mostrando progreso y MB ocupados, con opción de liberar ese caché.
+- **Dónde:** `src/app/apunte_ui.ts`, `public/hijitus-sw.js`.
+- **Hecho cuando:** tras pulsar el botón, todos los capítulos cargan con `offline: true` y el tamaño
+  reportado refleja los recursos cacheados (e2e).
+- **Estado:** pendiente
+
+#### Categoría 9 · Accesibilidad, interfaz y dispositivos (M203–M212)
+
+#### M203 · Tema de alto contraste (WCAG AAA)
+
+- **Prioridad / esfuerzo:** alta · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** tercer tema seleccionable en Preferencias (y detección de `forced-colors` / `prefers-contrast:
+  more`) con contraste ≥ 7:1 en texto, bloques de Blockly, consola, diffs y vista de memoria.
+- **Dónde:** `src/app/theme.ts`, `src/app/style.css`, `src/blocks/theme.ts`.
+- **Hecho cuando:** pasa `axe-core` con reglas AAA de contraste en los paneles principales y en bloques
+  (`a11y.e2e`).
+- **Estado:** pendiente
+
+#### M204 · Paletas aptas para daltonismo en bloques, diffs y pruebas
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** opción en Preferencias para usar una paleta segura para daltonismo (Okabe-Ito) en categorías
+  de bloques, marcas de pruebas (aprobado/fallido) y diferencias, siempre combinada con íconos o tramas.
+- **Dónde:** `src/app/prefs.ts`, `src/app/theme.ts`, `src/blocks/theme.ts`, `src/app/style.css`.
+- **Hecho cuando:** activar la paleta actualiza bloques y UI en vivo, persiste tras recargar y pasa axe
+  (e2e).
+- **Estado:** pendiente
+
+#### M205 · Tipografía opcional de alta legibilidad y espaciado ajustable
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** ofrecer en Preferencias una fuente de alta legibilidad embebida localmente (p. ej. Atkinson
+  Hyperlegible para UI/Apunte y fuente monoespaciada clara con distinción `0`/`O` y `1`/`l`/`I`), más
+  interlineado configurable.
+- **Dónde:** `src/app/prefs.ts`, `src/app/prefsui.ts`, `src/app/style.css`, `public/fonts/`.
+- **Hecho cuando:** funciona 100 % offline sin fuentes externas (cumpliendo CSP de M48) y persiste tras
+  recargar (e2e).
+- **Estado:** pendiente
+
+#### M206 · Anuncios `aria-live` completos para sincronización, depuración y pruebas
+
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** región `aria-live="polite"` dedicada que anuncia en español claro eventos clave sin saturar:
+  pausa del depurador («Pausado en línea 12, función sumar»), resultado de pruebas («4 de 5 casos
+  aprobados») y errores de sincronización.
+- **Dónde:** `src/app/statusui.ts`, `src/app/ejecucion.ts`, `src/app/probar.ts`.
+- **Hecho cuando:** cada evento actualiza la región con texto conciso (sin duplicar ni cortar el foco) y
+  lo verifica `a11y.e2e`.
+- **Estado:** pendiente
+
+#### M207 · Personalización de atajos de teclado desde Preferencias
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** tabla editable de atajos en Preferencias que permite reasignar los comandos de `menuModel`,
+  detecta choques con otros atajos o con el navegador y ofrece «Restablecer por defecto».
+- **Dónde:** `src/app/shortcuts.ts`, `src/app/menus.ts`, `src/app/prefsui.ts`.
+- **Hecho cuando:** reasignar un atajo actualiza el menú, el `title` y `aria-keyshortcuts` del botón
+  (M120) y persiste tras recargar (e2e).
+- **Estado:** pendiente
+
+#### M208 · Paleta de comandos extendida con búsqueda difusa y salto a símbolos
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** mejorar la paleta de comandos (`Ctrl+Shift+P`) con coincidencia difusa (*fuzzy*), acciones
+  recientes arriba y prefijos (`@` para saltar a funciones/clases del archivo, `:` para ir a línea,
+  `>` para comandos).
+- **Dónde:** `src/app/menus.ts`, `src/app/outline.ts`.
+- **Hecho cuando:** escribir `@sum` salta a `def sumar`, `:25` va a la línea 25 y la lista recuerda los
+  últimos comandos usados (e2e).
+- **Estado:** pendiente
+
+#### M209 · Selector rápido de vista en pantallas chicas y tablets en vertical
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** en anchos menores a 768 px, barra inferior fija con pestañas grandes («Código», «Bloques»,
+  «Consola», «Consigna») para alternar sin arrastrar divisores y con objetivos táctiles ≥ 44×44 px.
+- **Dónde:** `src/app/dock.ts`, `src/app/style.css`.
+- **Hecho cuando:** en viewport de 390×844 px se puede editar código, pasar a bloques, ejecutar y leer
+  la salida sin desborde horizontal, pasando axe (e2e).
+- **Estado:** pendiente
+
+#### M210 · Modo enfoque (*Zen*)
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** atajo y opción en Ver que oculta la barra de actividad, barra de estado y paneles auxiliares
+  dejando solo el panel activo (código o bloques) a pantalla completa, con botón discreto y `Escape`
+  para salir.
+- **Dónde:** `src/app/dock.ts`, `src/app/menus.ts`, `src/app/style.css`.
+- **Hecho cuando:** entrar y salir restaura exactamente la disposición previa y no rompe el foco del
+  editor (e2e).
+- **Estado:** pendiente
+
+#### M211 · Zoom independiente por panel (editor, bloques, consola, Apunte)
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** permitir ajustar el tamaño de fuente por separado para código, consola y Apunte (además del
+  zoom de bloques ya existente), con atajos `Ctrl++` / `Ctrl+-` / `Ctrl+0` sobre el panel enfocado.
+- **Dónde:** `src/app/prefs.ts`, `src/app/prefsui.ts`, `src/app/style.css`.
+- **Hecho cuando:** cada panel mantiene su escala independiente tras recargar sin afectar los demás
+  (e2e).
+- **Estado:** pendiente
+
+#### M212 · Catálogo estructurado de cadenas de interfaz (`i18n`)
+
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** centralizar los textos visibles de `src/app/` en un módulo de mensajes tipado (con español
+  rioplatense como idioma por defecto) para mantener consistencia terminológica («lazo», voseo) y
+  facilitar futuras traducciones.
+- **Dónde:** `src/app/i18n.ts` (nuevo), módulos de `src/app/`.
+- **Hecho cuando:** los menús, diálogos y estados vacíos leen del catálogo tipado y una prueba unitaria
+  verifica que no haya claves huérfanas ni sin traducir.
+- **Estado:** pendiente
+
+#### Categoría 10 · Calidad, herramientas, offline y operación (M213–M222)
+
+#### M213 · Instalable como PWA completa con actualización controlada
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** agregar `manifest.webmanifest`, íconos en tamaños estándar y un aviso no intrusivo «Hay una
+  versión nueva de hijitus · Actualizar» cuando el Service Worker descarga un build nuevo, sin recargar
+  en mitad de una corrida.
+- **Dónde:** `public/manifest.webmanifest`, `index.html`, `public/hijitus-sw.js`, `src/app/main.ts`.
+- **Hecho cuando:** el manifiesto pasa validación, el aviso aparece al haber un SW en espera y aceptar
+  activa la versión nueva tras guardar pendientes (e2e).
+- **Estado:** pendiente
+
+#### M214 · Panel de diagnóstico y soporte en «Acerca de»
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** ampliar «Acerca de hijitus» con una ficha técnica copiable: versión y commit, modo activo
+  (A/B/C/J), aislamiento COOP/COEP, estado del Service Worker, uso/cuota de IndexedDB y botón «Probar
+  entorno» que ejecuta una suma en Pyodide.
+- **Dónde:** `src/app/dialogs.ts`, `src/app/ejecucion.ts`.
+- **Hecho cuando:** muestra todos los indicadores reales, copia el resumen sin código del alumno y lo
+  prueba una e2e.
+- **Estado:** pendiente
+
+#### M215 · Pruebas de regresión visual en CI
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** capturas de referencia deterministas en Chrome (tema claro y oscuro) para el lienzo de
+  bloques, la vista de memoria, los paneles vacíos y el Apunte, comparadas con umbral estricto en CI.
+- **Dónde:** `test/e2e/visual.e2e.test.ts` (nuevo), `.github/workflows/ci.yml`.
+- **Hecho cuando:** un cambio deliberado en los colores de bloques o el layout falla la prueba y un
+  comando dedicado regenera las capturas de referencia.
+- **Estado:** pendiente
+
+#### M216 · Pruebas de estrés de memoria y fugas en sesiones largas
+
+- **Prioridad / esfuerzo:** baja · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** prueba automatizada en Chrome (usando `performance.memory` / CDP `HeapProfiler`) que abre y
+  cierra proyectos, sincroniza 200 ediciones y ejecuta 50 corridas/depuraciones, verificando que los
+  nodos DOM y el heap JS no crecen sin cota.
+- **Dónde:** `test/e2e/memoria-fugas.e2e.test.ts` (nuevo).
+- **Hecho cuando:** detecta fugas de oyentes o nodos SVG huérfanos de Blockly y pasa con un margen
+  documentado.
+- **Estado:** pendiente
+
+#### M217 · Recarga automática en `hijitus-serve` para autores de consignas
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** flag `--watch <carpeta>` en `devserver/hijitus_devserver/` que sirve una carpeta local de
+  bancos/consignas con cabeceras CORS y notifica por SSE cuando cambia un `.hijitus.md` o `pruebas.yaml`
+  para refrescar la vista previa sin recargar toda la página.
+- **Dónde:** `devserver/hijitus_devserver/server.py`, `devserver/tests/test_server.py`.
+- **Hecho cuando:** editar un `.md` en la carpeta vigilada emite el evento SSE y las pruebas de
+  `uv run pytest` lo verifican (sin dependencias fuera de la stdlib).
+- **Estado:** pendiente
+
+#### M218 · Empaquetador offline para aulas sin internet (`hijitus-pack`)
+
+- **Prioridad / esfuerzo:** media · M · **Ola:** 8 · **Depende de:** —
+- **Qué:** comando Python (en `tools/` o `devserver/`) que combina `dist/`, Pyodide local, un banco de
+  ejercicios y el Apunte en una carpeta autocontenida lista para copiar en pendrive o servidor de
+  laboratorio sin salida a internet.
+- **Dónde:** `tools/pack.py` (nuevo), `devserver/`.
+- **Hecho cuando:** el paquete generado arranca con `hijitus-serve` sin red, carga ejercicios, Apunte y
+  corre Python en Modo A (verificado por prueba e2e offline).
+- **Estado:** pendiente
+
+#### M219 · Verificador de enlaces rotos e integridad de documentación en CI
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** script en `tools/` corrido en CI que valida que todos los enlaces relativos entre `README.md`,
+  `AGENTS.md`, `SPEC.md` y `docs/**/*.md` apunten a archivos y anclas existentes, y que no haya IDs de
+  mejoras repetidos o salteados en `docs/mejoras.md`.
+- **Dónde:** `tools/check-docs.mjs` (o `.py`), `.github/workflows/ci.yml`.
+- **Hecho cuando:** falla si se rompe una referencia interna o se duplica un `MXXX`, y corre en menos de
+  2 s en CI.
+- **Estado:** pendiente
+
+#### M220 · HUD de métricas de rendimiento en vivo (modo desarrollo)
+
+- **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** superposición activable con `?perf=1` (solo en desarrollo o a pedido) que muestra los últimos
+  tiempos de Tree-sitter, `toBlocks`, `reconcile`, `render` y `Worker` para diagnosticar lentitud en
+  archivos reales sin abrir DevTools.
+- **Dónde:** `src/app/sync/controller.ts`, `src/app/perfhud.ts` (nuevo).
+- **Hecho cuando:** con `?perf=1` actualiza los tiempos tras cada edición y sin el parámetro no agrega
+  overhead ni código al camino crítico.
+- **Estado:** pendiente
+
+#### M221 · Limpieza inteligente de cachés del Service Worker y versiones viejas
+
+- **Prioridad / esfuerzo:** media · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** al activar un nuevo Service Worker, borrar cachés de versiones anteriores; y en IndexedDB,
+  compactar versiones antiguas cuando el uso supere el 80 % de la cuota (`navigator.storage.estimate`),
+  avisando antes de borrar datos del usuario.
+- **Dónde:** `public/hijitus-sw.js`, `src/app/storage.ts`.
+- **Hecho cuando:** una prueba verifica que cachés obsoletos se eliminan al activar y que nunca se
+  borra el proyecto activo al compactar.
+- **Estado:** pendiente
+
+#### M222 · Pruebas de compatibilidad de migraciones de IndexedDB y `localStorage`
+
+- **Prioridad / esfuerzo:** alta · S · **Ola:** 8 · **Depende de:** —
+- **Qué:** fixtures congelados con esquemas de versiones anteriores (`v1`, `v2`…) de IndexedDB y
+  `localStorage` para garantizar en CI que cualquier actualización futura migra proyectos, preferencias
+  y entregas de alumnos sin pérdida de datos (interfaz pública de `AGENTS.md`).
+- **Dónde:** `test/migraciones.test.ts` (nuevo), `src/app/storage.ts`, `src/app/prefs.ts`.
+- **Hecho cuando:** la suite unitaria carga cada fixture histórico, aplica la migración vigente y
+  verifica que todos los archivos, versiones y preferencias se conservan intactos.
+- **Estado:** pendiente
 
 ## Anexo A. Diagnóstico (diciembre de 2026)
 
