@@ -1904,7 +1904,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - `renderExplorer` muestra las marcas de ejercicio (`○ ◐ ✔ ✉`, alimentadas desde `refreshGuide`) y el indicador `.running` en el archivo en ejecución.
   - Lo prueban `files.e2e` (M116) y `a11y.e2e` (M116).
 
-#### M117 · Abrir rápido un archivo (Ctrl+P)
+#### M117 · Abrir rápido un archivo (Ctrl+P) ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M96
 - **Qué:** la paleta de comandos (M96) en modo archivos: una lista filtrable con los archivos del
@@ -1916,7 +1916,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - filtra con la misma normalización que los comandos (sin tildes ni mayúsculas);
   - no deja cambiar de archivo durante una ejecución (`canSwitch`);
   - lo prueba `ide.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `openQuickOpen` en `commands.ts` reutiliza el diálogo `combobox` de la paleta con `quickOpenItems()` de `files.ts` (archivos del proyecto actual y proyectos recientes de IndexedDB) y pasa a comandos al escribir `>`.
+  - Conectado en `menus.ts` (Ver › Abrir rápido…, `Ctrl+P`). Durante una ejecución los demás archivos y proyectos quedan deshabilitados y `activate`/`openWorkspace` siguen pasando por `canSwitch`.
+  - Lo prueba `ide.e2e` (M117).
 
 #### M118 · Novedades de la versión
 

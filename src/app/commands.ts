@@ -58,6 +58,8 @@ let input: HTMLInputElement;
 let list: HTMLUListElement;
 let live: HTMLElement;
 let all: Command[] = [];
+let fileItems: Command[] = [];
+let mode: 'commands' | 'files' = 'commands';
 let shown: Command[] = [];
 let active = 0;
 let returnFocus: HTMLElement | null = null;
@@ -142,7 +144,10 @@ function setActive(i: number) {
 }
 
 function render(sel: number) {
-  shown = filterCommands(all, input.value);
+  const isCmd = mode === 'commands' || input.value.startsWith('>');
+  const source = isCmd ? all : fileItems;
+  const query = mode === 'files' && isCmd ? input.value.slice(1) : input.value;
+  shown = filterCommands(source, query);
   list.replaceChildren(
     ...shown.map((c, i) => {
       const li = document.createElement('li');
@@ -170,7 +175,9 @@ function render(sel: number) {
   );
   active = 0;
   setActive(Math.min(sel, Math.max(0, shown.length - 1)));
-  live.textContent = shown.length ? `${shown.length} ${shown.length === 1 ? 'comando' : 'comandos'}` : 'Ningún comando coincide.';
+  const singular = isCmd ? 'comando' : 'resultado';
+  const plural = isCmd ? 'comandos' : 'resultados';
+  live.textContent = shown.length ? `${shown.length} ${shown.length === 1 ? singular : plural}` : isCmd ? 'Ningún comando coincide.' : 'Ningún archivo o proyecto coincide.';
 }
 
 function run(i: number) {
@@ -193,7 +200,29 @@ export function openPalette(menus: readonly Menu[], skip?: (it: Item) => boolean
   dialog ??= build();
   if (dialog.open) return;
   returnFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  mode = 'commands';
   all = commandList(menus, skip);
+  fileItems = [];
+  dialog.setAttribute('aria-label', 'Paleta de comandos');
+  input.placeholder = 'Buscá un comando…';
+  input.setAttribute('aria-label', 'Buscar un comando');
+  input.value = '';
+  render(0);
+  dialog.showModal();
+  input.focus();
+}
+
+/** M117: abre la paleta en modo archivos y proyectos (escribir `>` pasa a los comandos). */
+export function openQuickOpen(files: readonly Command[], menus: readonly Menu[], skip?: (it: Item) => boolean) {
+  dialog ??= build();
+  if (dialog.open) return;
+  returnFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  mode = 'files';
+  fileItems = [...files];
+  all = commandList(menus, skip);
+  dialog.setAttribute('aria-label', 'Abrir rápido');
+  input.placeholder = 'Abrir archivo o proyecto… (escribí > para comandos)';
+  input.setAttribute('aria-label', 'Buscar un archivo o proyecto');
   input.value = '';
   render(0);
   dialog.showModal();

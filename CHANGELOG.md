@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **archivos**: Abrir rápido (Ctrl+P): filtra los archivos del proyecto y los proyectos recientes sin tildes ni mayúsculas, y escribir `>` pasa a la paleta de comandos
+
 - **archivos**: el explorador tiene borde arrastrable (con mouse y teclado, guardado en el navegador), menú contextual por archivo (Renombrar, Duplicar, Descargar y Eliminar), marcas de ejercicio de la guía (○ ◐ ✔ ✉) y marca del archivo en ejecución
 
 - **interfaz**: insignias en la barra de actividad: Terminal avisa con ⌨ si espera entrada o un punto si llegó salida tapada, Pruebas muestra el resultado («3/5» o ✖) y Consigna marca si cambió al actualizarla

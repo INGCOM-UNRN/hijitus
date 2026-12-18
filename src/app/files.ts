@@ -3,6 +3,7 @@
  * el archivo del editor, el guardado en IndexedDB (SPEC §2.6, §6.2) y los
  * diálogos de proyectos.
  */
+import type { Command } from './commands.js';
 import { EditorState, type StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { clampCursor, loadCursores, saveCursor } from './cursores.js';
@@ -464,6 +465,31 @@ export async function deleteFile(clave = workspace.activo) {
   await storage?.deleteFile(clave).catch(() => {});
   if (wasShown) await loadActive(++switchToken);
   else renderTabs();
+}
+
+/** M117: lista de archivos del proyecto y proyectos recientes para Abrir rápido (Ctrl+P). */
+export async function quickOpenItems(): Promise<Command[]> {
+  const files: Command[] = workspace.archivos.map((f) => ({
+    menu: 'Archivo',
+    item: {
+      label: f.nombre,
+      ...(f.clave === workspace.activo ? { shortcut: 'actual' } : {}),
+      enabled: () => f.clave === workspace.activo || !busy(),
+      action: () => void activate(f.clave),
+    },
+  }));
+  const projects = ((await storage?.listWorkspaces().catch(() => [])) ?? [])
+    .filter((w) => w.id !== workspace.id)
+    .map<Command>((w) => ({
+      menu: 'Proyecto',
+      item: {
+        label: w.nombre,
+        shortcut: `${w.archivos.length} ${w.archivos.length === 1 ? 'archivo' : 'archivos'}`,
+        enabled: () => !busy(),
+        action: () => void openWorkspace(w),
+      },
+    }));
+  return [...files, ...projects];
 }
 
 /** Abre otro proyecto (guardando antes lo pendiente del actual). */

@@ -11,7 +11,7 @@ import { showHelp, showShortcuts } from './dialogs.js';
 import { formatPython } from './format.js';
 import { buildMenubar, type Menu } from './menubar.js';
 import { shortcutHelp } from './shortcuts.js';
-import { openPalette } from './commands.js';
+import { openPalette, openQuickOpen } from './commands.js';
 import { cambiarTamano, proyectorActivo, toggleProyector } from './vista.js';
 import { activeFile, neighbor, openFiles } from './project.js';
 import { theme, toggleTheme } from './theme.js';
@@ -28,6 +28,7 @@ import {
   eraseEverything,
   newFile,
   openInput,
+  quickOpenItems,
   renameActive,
   showDataHelp,
   showProjects,
@@ -86,6 +87,12 @@ export function showShortcutHelp() {
 /** La paleta de comandos (M96), con todo lo de los menús menos ella misma. */
 function showPalette() {
   openPalette(menuModel, (it) => it.action === showPalette);
+}
+
+/** Abrir rápido (M117): archivos del proyecto y proyectos recientes, o comandos con `>`. */
+async function showQuickOpen() {
+  const items = await quickOpenItems();
+  openQuickOpen(items, menuModel, (it) => it.action === showPalette);
 }
 
 /** Arma los menús y conecta la barra de herramientas y los atajos globales. */
@@ -204,6 +211,7 @@ export function initMenus() {
       label: 'Ver',
       items: [
         { label: 'Paleta de comandos…', shortcut: 'Ctrl+Shift+P o F1', ayuda: 'Paleta de comandos: buscar y ejecutar cualquier acción de los menús', action: showPalette },
+        { label: 'Abrir rápido…', shortcut: 'Ctrl+P', ayuda: 'Buscar y abrir un archivo del proyecto o un proyecto reciente (escribí > para comandos)', action: () => void showQuickOpen() },
         { label: 'Configuración…', shortcut: 'Ctrl+,', ayuda: 'Configuración: tema, letra, sangría, límite de tiempo y la terminal', action: () => void showPrefs() },
         { label: 'Agrandar la letra', shortcut: 'Ctrl+=', ayuda: 'Agrandar la letra del código, los bloques, la terminal y las variables', action: () => cambiarTamano(1) },
         { label: 'Achicar la letra', shortcut: 'Ctrl+-', ayuda: 'Achicar la letra', action: () => cambiarTamano(-1) },
@@ -323,6 +331,10 @@ export function initMenus() {
     } else if ((mod && e.shiftKey && !e.altKey && e.code === 'KeyP') || (e.key === 'F1' && !mod && !e.shiftKey && !e.altKey)) {
       e.preventDefault();
       showPalette();
+    } else if (mod && !e.shiftKey && !e.altKey && e.code === 'KeyP') {
+      // M117: Abrir rápido (reemplaza a imprimir, que no tiene uso en hijitus).
+      e.preventDefault();
+      void showQuickOpen();
     } else if (mod && !e.altKey && e.key === '?' && !e.defaultPrevented) {
       // M97. En un teclado en inglés es Ctrl+Shift+/: en el texto, ese es el borrador (ya atendido).
       e.preventDefault();

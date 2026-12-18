@@ -569,4 +569,46 @@ describe('barra de menús y herramientas', () => {
     await titleIs(/^[^●▶⏸⌨]/);
     expect(errors).toEqual([]);
   }, 90_000);
+
+  it('abrir rápido con Ctrl+P: filtra archivos sin tildes, pasa a comandos con > y respeta ejecución (M117)', async () => {
+    // Creamos un segundo archivo con tilde para probar el filtrado sin tildes.
+    await page.click('#file-new');
+    await page.locator('#ask-dialog[open] #ask-field').waitFor();
+    await page.fill('#ask-field', 'cálculo.py');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'cálculo.py');
+
+    // Ctrl+P abre la paleta en modo archivos; buscamos «programa» y Enter cambia a programa.py.
+    await page.keyboard.press('Control+p');
+    await page.locator('#cmd-palette[open]').waitFor();
+    await page.fill('#cmd-input', 'programa');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelector('#file-tabs [aria-selected="true"]')?.textContent === 'programa.py');
+
+    // Buscar «calculo» sin tilde encuentra «cálculo.py».
+    await page.keyboard.press('Control+p');
+    await page.locator('#cmd-palette[open]').waitFor();
+    await page.fill('#cmd-input', 'calculo');
+    expect(await page.locator('#cmd-list [role="option"]').first().textContent()).toContain('cálculo.py');
+    // Escribir `>` pasa a los comandos.
+    await page.fill('#cmd-input', '>tema oscuro');
+    expect(await page.locator('#cmd-list [role="option"]').first().textContent()).toContain('Tema oscuro');
+    await page.keyboard.press('Escape');
+
+    // Durante una ejecución no deja cambiar de archivo.
+    await setText('x = input("? ")\n');
+    await page.waitForFunction(() => !(document.getElementById('btn-run') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.click('#btn-run');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'input', null, { timeout: 60_000 });
+    await page.keyboard.press('Control+p');
+    await page.locator('#cmd-palette[open]').waitFor();
+    await page.fill('#cmd-input', 'calculo');
+    expect(await page.locator('#cmd-list [role="option"]').first().getAttribute('aria-disabled')).toBe('true');
+    await page.keyboard.press('Enter');
+    expect(await page.locator('#cmd-live').textContent()).toContain('no está disponible');
+    await page.keyboard.press('Escape');
+    await page.click('#btn-stop');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    expect(errors).toEqual([]);
+  }, 90_000);
 });
