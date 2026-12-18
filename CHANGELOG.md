@@ -12,6 +12,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **seguridad**: Content-Security-Policy estricta sin `'unsafe-inline'` en `script-src` para la página principal (vía `<meta>`, Service Worker y `hijitus-serve`) y para el iframe aislado (`public/hijitus-sandbox.js`)
+
 - **archivos**: la pestaña del archivo muestra ● (con texto accesible «sin guardar») mientras hay cambios pendientes de guardarse en el navegador
 
 - **archivos**: papelera de 30 días (Archivo › Papelera… y en Proyectos): los archivos y proyectos eliminados se pueden restaurar con su texto, historial y layout, y se purgan solos pasados 30 días

@@ -47,6 +47,8 @@ def test_aislamiento_y_cors(site: Path):
         assert h["Cross-Origin-Embedder-Policy"] == "require-corp"
         assert h["Access-Control-Allow-Origin"] == "*"
         assert h["Cache-Control"] == "no-cache"
+        assert "script-src 'self'" in h["Content-Security-Policy"]
+        assert "'unsafe-inline'" not in h["Content-Security-Policy"].split("script-src", 1)[1].split(";", 1)[0]
     finally:
         srv.shutdown()
 

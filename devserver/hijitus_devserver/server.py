@@ -33,6 +33,19 @@ ISOLATION = {
     "Cross-Origin-Embedder-Policy": "require-corp",
 }
 CORS = {"Access-Control-Allow-Origin": "*"}
+PAGE_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'wasm-unsafe-eval'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob: https:; "
+    "font-src 'self' data:; "
+    "media-src 'self' data:; "
+    "worker-src 'self' blob:; "
+    "connect-src 'self' https: http://127.0.0.1:* http://localhost:* data: blob:; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
 
 TYPES = {
     ".wasm": "application/wasm",
@@ -102,6 +115,8 @@ class HijitusHandler(SimpleHTTPRequestHandler):
         elif path == "/hijitus-sw.js" or path.endswith(".html") or path == "/":
             # El Service Worker y la página siempre se revalidan.
             self.send_header("Cache-Control", "no-cache")
+            if path.endswith(".html") or path == "/":
+                self.send_header("Content-Security-Policy", PAGE_CSP)
         super().end_headers()
 
     def copyfile(self, source, outputfile) -> None:  # noqa: ANN001 — firma de la clase base

@@ -152,3 +152,26 @@ describe('archivos externos en la interfaz', () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe('CSP en la página principal (M48)', () => {
+  it('bloquea un <script> inline inyectado y la página carga sin violaciones', async () => {
+    const res = await page.evaluate(async () => {
+      let violated = false;
+      const onV = (e: SecurityPolicyViolationEvent) => {
+        if (e.violatedDirective.startsWith('script-src')) violated = true;
+      };
+      document.addEventListener('securitypolicyviolation', onV);
+      (window as any).__csp_probe = false;
+      const s = document.createElement('script');
+      s.textContent = 'window.__csp_probe = true;';
+      document.body.append(s);
+      await new Promise((r) => setTimeout(r, 100));
+      s.remove();
+      document.removeEventListener('securitypolicyviolation', onV);
+      return { ran: Boolean((window as any).__csp_probe), violated };
+    });
+    expect(res.ran).toBe(false);
+    expect(res.violated).toBe(true);
+    expect(errors).toEqual([]);
+  });
+});

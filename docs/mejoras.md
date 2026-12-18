@@ -727,7 +727,7 @@ falta).
   - CI falla si una métrica empeora más de un 30 % respecto de la línea de base guardada.
 - **Estado:** hecha. `tools/bench.mjs` suma `--save-baseline` y `--check` (falla con código 1 si una métrica empeora > 30 % respecto de `tools/bench-baseline.json`), `docs/rendimiento.md` documenta la línea de base emulada de referencia (CPU ×4, 10 Mbps, 40 ms) y `.github/workflows/ci.yml` agrega el job `perf`. (La validación en hardware Chromebook real sigue anotada en `docs/rendimiento.md`.)
 
-#### M48 · CSP en la página principal
+#### M48 · CSP en la página principal ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** una Content-Security-Policy estricta para la página (hoy solo el `iframe` aislado tiene la
@@ -735,7 +735,10 @@ falta).
 - **Hecho cuando:**
   - la suite e2e pasa sin violaciones de CSP;
   - la prueba de seguridad verifica que un `<script>` inyectado no corre.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - CSP estricta sin `'unsafe-inline'` en `script-src` (`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; ...`) entregada en `<meta>` (`index.html`), en el Service Worker (`public/hijitus-sw.js`, navegaciones) y en `hijitus-serve` (`devserver/hijitus_devserver/server.py`, `.html` y `/`).
+  - El puente del iframe aislado pasó a `public/hijitus-sandbox.js` (`<script crossorigin="anonymous" src="…">`), eliminando `'unsafe-inline'` también del sandbox.
+  - Lo prueban `devserver/tests/test_server.py`, `test/e2e/security.e2e.test.ts` (M48: `<script>` inyectado bloqueado + 0 violaciones) y `test/e2e/a11y.e2e.test.ts` (con `bypassCSP: true` para `axe-core`).
 
 #### M49 · Almacenamiento persistente ✅
 

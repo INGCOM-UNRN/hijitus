@@ -54,13 +54,18 @@ function isApunteAsset(url) {
   return url.pathname.includes('/hijitus-apunte/') || url.pathname.startsWith(`${SCOPE}apunte-local/`);
 }
 
-/** Copia de la respuesta con COOP/COEP (y CORP, para que se pueda embeber). */
-function isolate(res) {
+/** CSP estricta para la página principal (M48): bloquea scripts inline inyectados. */
+const PAGE_CSP =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' data:; worker-src 'self' blob:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'";
+
+/** Copia de la respuesta con COOP/COEP (y CORP, para que se pueda embeber) y CSP en navegaciones. */
+function isolate(res, isNav = false, isSandbox = false) {
   if (res.status === 0 || res.type === 'opaque') return res;
   const headers = new Headers(res.headers);
   headers.set('Cross-Origin-Opener-Policy', 'same-origin');
   headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
-  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  headers.set('Cross-Origin-Resource-Policy', isSandbox ? 'cross-origin' : 'same-origin');
+  if (isNav) headers.set('Content-Security-Policy', PAGE_CSP);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
@@ -95,7 +100,15 @@ async function handle(e, url) {
   } else {
     res = await fetch(req);
   }
-  return inject ? isolate(res) : res;
+  const isNav = req.mode === 'navigate';
+  const isSandbox = url.pathname.endsWith('/hijitus-sandbox.js');
+  if (inject) return isolate(res, isNav, isSandbox);
+  if (isNav && res.status !== 0 && res.type !== 'opaque') {
+    const headers = new Headers(res.headers);
+    headers.set('Content-Security-Policy', PAGE_CSP);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  }
+  return res;
 }
 
 self.addEventListener('message', (e) => {

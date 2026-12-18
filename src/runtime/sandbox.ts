@@ -17,77 +17,8 @@ import workerUrl from './worker.ts?worker&url';
 import { BP_MAX, BP_SIGNAL, BPS, BPS_BYTES, validate, type EnvMode, type FromWorker, type StartMsg, type SyncReply } from './protocol.js';
 import type { ExecSlot } from './host.js';
 
-/**
- * Script puente que corre dentro del iframe (como texto: va en el srcdoc).
- * Ojo: es una template literal, así que una secuencia como barra-n escrita
- * acá se convierte en un salto de línea real en el script generado (incluso
- * dentro de un comentario); para obtenerla en el script hay que duplicar la barra.
- */
-function bridgeScript(origin: string, workerHref: string, indexURL: string): string {
-  return `
-"use strict";
-const ORIGIN = ${JSON.stringify(origin)};
-const P = window.parent;
-const env = self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined' ? 'A' : 'C';
-const toParent = (m) => P.postMessage({ src: 'hijitus-sandbox', ...m }, ORIGIN);
-// El Worker se crea desde una URL blob: (un origen opaco no puede cargar un
-// script de otro origen como Worker). Tiene que ser clásico: en Chrome, un
-// Worker de módulo desde blob: falla en un iframe con origen opaco. El módulo
-// real se carga con import() dinámico (CORS); los mensajes que llegan antes
-// se guardan y se reenvían cuando el módulo ya instaló su onmessage.
-const wrapper = [
-  'const q = []; self.onmessage = (e) => q.push(e);',
-  'import(' + JSON.stringify(${JSON.stringify(workerHref)}) + ').then(',
-  '  () => { for (const e of q) self.onmessage(e); },',
-  '  (err) => postMessage({ type: "fatal", message: "Worker aislado: " + err }),',
-  ');',
-].join('\\n');
-const worker = new Worker(URL.createObjectURL(new Blob([wrapper], { type: 'text/javascript' })));
-worker.onmessage = (e) => toParent({ msg: e.data });
-worker.onerror = (e) => toParent({ msg: { type: 'fatal', message: 'Worker aislado: ' + (e.message || 'error al cargar') } });
-let ctrl = null, inputBuf = null, interrupt = null, bps = null;
-const init = { type: 'init', indexURL: ${JSON.stringify(indexURL)}, env };
-if (env === 'A') {
-  const c = new SharedArrayBuffer(16), i = new SharedArrayBuffer(65536), k = new SharedArrayBuffer(1);
-  const b = new SharedArrayBuffer(${BPS_BYTES});
-  ctrl = new Int32Array(c); inputBuf = new Uint8Array(i); interrupt = new Uint8Array(k); bps = new Int32Array(b);
-  Object.assign(init, { ctrl: c, input: i, interrupt: k, bps: b });
-}
-// Igual que writeBreakpoints de protocol.ts (seqlock).
-const writeBps = (lines) => {
-  if (!Array.isArray(lines)) return;
-  const n = Math.min(lines.length, ${BP_MAX});
-  Atomics.add(bps, ${BPS.VERSION}, 1);
-  for (let j = 0; j < n; j++) Atomics.store(bps, ${BPS.LINES} + j, lines[j] | 0);
-  Atomics.store(bps, ${BPS.COUNT}, n);
-  Atomics.add(bps, ${BPS.VERSION}, 1);
-};
-worker.postMessage(init);
-toParent({ hello: env });
-window.addEventListener('message', (e) => {
-  if (e.source !== P || e.origin !== ORIGIN) return;
-  const m = e.data;
-  if (!m || typeof m !== 'object') return;
-  if (m.kind === 'start') {
-    if (ctrl) { Atomics.store(ctrl, 0, 0); interrupt[0] = 0; writeBps(m.msg.breakpoints); }
-    worker.postMessage(m.msg);
-  } else if (m.kind === 'reply' && ctrl) {
-    if (typeof m.reply.text === 'string') {
-      const b = new TextEncoder().encode(m.reply.text).slice(0, 65536);
-      inputBuf.set(b);
-      Atomics.store(ctrl, 3, b.length);
-    }
-    Atomics.store(ctrl, 1, m.reply.cmd);
-    Atomics.store(ctrl, 0, 1);
-    Atomics.notify(ctrl, 0);
-  } else if (m.kind === 'interrupt' && interrupt) {
-    interrupt[0] = 2;
-  } else if (m.kind === 'breakpoints' && bps) {
-    writeBps(m.lines);
-    if (m.signal) Atomics.compareExchange(interrupt, 0, 0, ${BP_SIGNAL});
-  }
-});
-`;
+function escAttr(s: string): string {
+  return s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 }
 
 export class SandboxSlot implements ExecSlot {
@@ -104,11 +35,12 @@ export class SandboxSlot implements ExecSlot {
     const origin = location.origin;
     const absIndex = new URL(indexURL, location.href).href;
     const workerHref = new URL(workerUrl, location.href).href;
+    const sandboxHref = new URL(`${import.meta.env.BASE_URL}hijitus-sandbox.js`, location.href).href;
     // CSP del iframe (§5): red solo hacia el origen estático del IDE; scripts
-    // del origen, blob: (el Worker) y 'wasm-unsafe-eval' (Pyodide).
+    // del origen, blob: (el Worker) y 'wasm-unsafe-eval' (Pyodide), sin unsafe-inline.
     const csp = [
       "default-src 'none'",
-      `script-src 'unsafe-inline' ${origin} blob: 'wasm-unsafe-eval'`,
+      `script-src ${origin} blob: 'wasm-unsafe-eval'`,
       // Firefox aplica worker-src (no script-src) a los import() dentro del
       // Worker; el origen del IDE hace falta para cargar el módulo real.
       `worker-src blob: ${origin}`,
@@ -121,8 +53,12 @@ export class SandboxSlot implements ExecSlot {
     this.iframe.hidden = true;
     this.iframe.title = 'Ejecución aislada';
     this.iframe.srcdoc =
-      `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">` +
-      `<script>${bridgeScript(origin, workerHref, absIndex)}</` + `script>`;
+      `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escAttr(csp)}">` +
+      `<script crossorigin="anonymous" src="${escAttr(sandboxHref)}"` +
+      ` data-origin="${escAttr(origin)}" data-worker="${escAttr(workerHref)}" data-index="${escAttr(absIndex)}"` +
+      ` data-bp-max="${BP_MAX}" data-bp-signal="${BP_SIGNAL}" data-bps-bytes="${BPS_BYTES}"` +
+      ` data-bps-version="${BPS.VERSION}" data-bps-count="${BPS.COUNT}" data-bps-lines="${BPS.LINES}"></` +
+      `script>`;
 
     let resolve!: (v: { python: string; ms: number }) => void;
     let reject!: (e: Error) => void;

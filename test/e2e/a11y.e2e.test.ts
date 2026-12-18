@@ -18,7 +18,7 @@ beforeAll(async () => {
   server = await createServer({ server: { port: 0 }, logLevel: 'silent' });
   await server.listen();
   browser = await launchBrowser();
-  page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page = await browser.newPage({ viewport: { width: 1400, height: 900 }, bypassCSP: true });
   await page.goto(server.resolvedUrls!.local[0]!);
   await page.waitForFunction(() => (window as any).__hijitus?.runner()?.current === 'idle', null, { timeout: 60_000 });
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') });
