@@ -3597,3 +3597,55 @@ body.compacto .toolbar > .tb-group:not(.run) {
 .dock-undo-close:hover {
   color: var(--fg);
 }
+/* M122: estado vacío común para paneles sin contenido. */
+.panel-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 1.25rem 1rem;
+  text-align: center;
+  color: var(--muted);
+  font: 13px/1.45 system-ui, sans-serif;
+}
+.panel-empty[hidden] {
+  display: none;
+}
+.panel-empty p {
+  margin: 0;
+  max-width: 24rem;
+}
+.panel-empty code {
+  font: 12px ui-monospace, monospace;
+  color: var(--fg);
+  background: var(--button);
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+}
+.panel-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.panel-empty-actions button {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--button);
+  color: var(--fg);
+  font: 13px system-ui, sans-serif;
+  cursor: pointer;
+}
+.panel-empty-actions button:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+.panel-empty-actions button:focus-visible {
+  outline: 2px solid var(--step);
+  outline-offset: 1px;
+}
+.panel-empty-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

@@ -234,11 +234,25 @@
           <button id="history-next" type="button">Siguiente ▶</button>
           <button id="history-live" type="button">Volver a la pausa actual</button>
         </div>
+        <div id="vars-empty" class="panel-empty">
+          <p>Las variables aparecen al depurar.</p>
+          <div class="panel-empty-actions">
+            <button id="vars-empty-debug" type="button">Depurar</button>
+          </div>
+        </div>
         <div id="vars-body"></div>
       </section>
       <section id="esquema" class="esquema" aria-label="Esquema del programa"></section>
       <section id="historial" class="historial" aria-label="Historial de versiones"></section>
-      <div id="lienzo-wrap"><div class="lienzo-capas"><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas><canvas id="lienzo-tortugas" width="400" height="300" aria-hidden="true"></canvas></div></div>
+      <div id="lienzo-wrap">
+        <div id="lienzo-empty" class="panel-empty">
+          <p>Este panel muestra lo que dibuja <code>import lienzo</code> o <code>import turtle</code>.</p>
+          <div class="panel-empty-actions">
+            <button id="lienzo-empty-example" type="button">Insertar un ejemplo</button>
+          </div>
+        </div>
+        <div class="lienzo-capas"><canvas id="lienzo" width="400" height="300" aria-label="Lienzo del programa"></canvas><canvas id="lienzo-tortugas" width="400" height="300" aria-hidden="true"></canvas></div>
+      </div>
     </main>
     </div>
     <dialog id="help-dialog" aria-labelledby="help-title">

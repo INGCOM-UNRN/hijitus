@@ -204,6 +204,33 @@ describe('accesibilidad', () => {
     }
   });
 
+  it('los estados vacíos de los paneles (M122) pasan axe-core en ambos temas', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: '' } });
+    });
+    await page.waitForTimeout(400);
+    const panels: [string, string][] = [
+      ['#tab-vars', '#vars'],
+      ['#tab-lienzo', '#lienzo-wrap'],
+      ['#tab-consigna', '#consigna-wrap'],
+      ['#tab-casos', '#casos-wrap'],
+      ['#tab-esquema', '#esquema'],
+    ];
+    for (const t of ['light', 'dark']) {
+      await page.evaluate((x) => (window as any).__hijitus.setTheme(x), t);
+      await page.waitForTimeout(150);
+      for (const [tab, sel] of panels) {
+        await page.click(tab);
+        const r = await page.evaluate(async (s) => {
+          const res = await (window as any).axe.run(s, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });
+          return res.violations.flatMap((v: any) => v.nodes.map((n: any) => `${v.id}: ${n.target.join(' ')} — ${n.any[0]?.message ?? v.help}`)) as string[];
+        }, sel);
+        expect(r, `${t} ${sel}`).toEqual([]);
+      }
+    }
+  });
+
   it('el modo proyector pasa axe-core en ambos temas, también con la letra grande (M98)', { timeout: 120_000 }, async () => {
     const toggle = async () => {
       await page.locator('#menubar .menu-top', { hasText: /^Ver$/ }).click();

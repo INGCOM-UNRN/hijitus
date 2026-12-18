@@ -10,6 +10,7 @@ import { consignaAddress, fetchConsigna } from './share.js';
 import { activeFile, updateFile } from './project.js';
 import { scheduleSave, updateWorkspace, workspace } from './files.js';
 import { r } from './ejecucion.js';
+import { showGuides } from './guias.js';
 
 /** Consigna del proyecto, en Markdown ('' si no hay). */
 export let consigna = '';
@@ -52,7 +53,25 @@ export function setConsigna(md: string, opts: { show?: boolean; save?: boolean; 
   if (md.trim()) {
     consignaEl.replaceChildren(renderMarkdown(body, document, { ...(base ? { base } : {}), onEntrada: (t) => r.usePreload(t) }));
     setupPistas();
-  } else consignaMessage('No hay consigna. Se carga desde Archivo › Abrir consigna, o con un enlace que la traiga.');
+  } else {
+    const empty = document.createElement('div');
+    empty.className = 'panel-empty consigna-vacia';
+    const p = document.createElement('p');
+    p.textContent = 'No hay consigna cargada en este archivo.';
+    const actions = document.createElement('div');
+    actions.className = 'panel-empty-actions';
+    const btnGuia = document.createElement('button');
+    btnGuia.type = 'button';
+    btnGuia.textContent = 'Abrir una guía';
+    btnGuia.addEventListener('click', () => void showGuides());
+    const btnAbrir = document.createElement('button');
+    btnAbrir.type = 'button';
+    btnAbrir.textContent = 'Abrir una consigna';
+    btnAbrir.addEventListener('click', () => openMd.click());
+    actions.append(btnGuia, btnAbrir);
+    empty.append(p, actions);
+    consignaEl.replaceChildren(empty);
+  }
   showConsignaLinks(meta);
   showConsignaSource();
   if (opts.show && md.trim()) r.showTab('consigna');

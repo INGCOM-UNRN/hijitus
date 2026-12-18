@@ -134,6 +134,8 @@ function onRunState(s: RunState) {
   runLabel.textContent = s === 'paused' ? 'Continuar' : 'Ejecutar';
   buttons.run.title = s === 'paused' ? 'Continuar hasta el próximo breakpoint (F5)' : 'Ejecutar (F5)';
   buttons.debug.disabled = s !== 'idle';
+  const varsEmptyDbg = document.getElementById('vars-empty-debug') as HTMLButtonElement | null;
+  if (varsEmptyDbg) varsEmptyDbg.disabled = buttons.debug.disabled;
   for (const b of [buttons.over, buttons.into, buttons.out, buttons.here]) b.disabled = s !== 'paused';
   buttons.stop.disabled = !(s === 'running' || s === 'paused' || s === 'input');
   buttons.casos.disabled = s !== 'idle';
@@ -336,6 +338,26 @@ export function initRun() {
       unreadOutput = false;
       refreshTerminalBadge();
     }
+  });
+
+  // M122: estado vacío de Variables y Lienzo.
+  const varsBody = document.getElementById('vars-body')!;
+  const varsEmpty = document.getElementById('vars-empty')!;
+  const syncVarsEmpty = () => {
+    varsEmpty.hidden = varsBody.childElementCount > 0;
+  };
+  new MutationObserver(syncVarsEmpty).observe(varsBody, { childList: true });
+  syncVarsEmpty();
+  document.getElementById('vars-empty-debug')!.addEventListener('click', () => buttons.debug.click());
+
+  document.getElementById('lienzo-empty-example')!.addEventListener('click', () => {
+    const ejemplo = 'import lienzo\nlienzo.rect(40, 40, 320, 220, "navy", relleno=True)\nlienzo.circulo(200, 150, 60, "gold", relleno=True)\n';
+    const doc = view.state.doc.toString();
+    const insert = doc.trim() === '' ? ejemplo : `${doc.endsWith('\n') ? '' : '\n'}\n${ejemplo}`;
+    const from = doc.trim() === '' ? 0 : doc.length;
+    view.dispatch({ changes: { from, to: doc.length, insert }, selection: { anchor: from + insert.length } });
+    dock.show('editor');
+    view.focus();
   });
 
   // M112: menú «⋯» de la barra de la terminal (Repetir, Copiar salida, Descargar .txt).

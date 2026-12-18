@@ -473,6 +473,75 @@ describe('paneles reorganizables', () => {
     await toast.locator('.dock-undo-close').click();
   });
 
+  it('paneles vacíos con texto y acción que desaparecen al haber contenido (M122)', async () => {
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+
+    // 1. Variables: antes de depurar muestra texto y botón Depurar; al depurar desaparece.
+    await page.click('#tab-vars');
+    await page.locator('#vars-empty').waitFor({ state: 'visible' });
+    expect(await page.locator('#vars-empty').innerText()).toContain('Las variables aparecen al depurar');
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'a = 1\nb = 2\n' } });
+    });
+    await synced();
+    await page.waitForFunction(() => !(document.getElementById('vars-empty-debug') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(2, true));
+    await page.click('#vars-empty-debug');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'paused', null, { timeout: 60_000 });
+    expect(await page.locator('#vars-empty').isHidden()).toBe(true);
+    await page.click('#btn-stop');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+
+    // 2. Lienzo: texto y «Insertar un ejemplo»; al ejecutar el ejemplo, desaparece.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: '' } });
+    });
+    await synced();
+    await page.click('#tab-lienzo');
+    await page.locator('#lienzo-empty').waitFor({ state: 'visible' });
+    expect(await page.locator('#lienzo-empty').innerText()).toContain('import lienzo');
+    await page.click('#lienzo-empty-example');
+    expect(await page.evaluate(() => (window as any).__hijitus.view.state.doc.toString())).toContain('import lienzo');
+    await synced();
+    await page.click('#btn-run');
+    await page.waitForFunction(() => document.getElementById('lienzo-empty')!.hidden === true, null, { timeout: 60_000 });
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    expect(await page.locator('#lienzo-empty').isHidden()).toBe(true);
+
+    // 3. Consigna: botones «Abrir una guía» y «Abrir una consigna».
+    await page.click('#tab-consigna');
+    const cEmpty = page.locator('#consigna .panel-empty');
+    await cEmpty.waitFor({ state: 'visible' });
+    expect(await cEmpty.locator('button').allTextContents()).toEqual(['Abrir una guía', 'Abrir una consigna']);
+
+    // 4. Pruebas: explicación y «Escribir pruebas propias» abre el editor de pruebas.
+    await page.click('#tab-casos');
+    const pEmpty = page.locator('#casos .panel-empty');
+    await pEmpty.waitFor({ state: 'visible' });
+    await pEmpty.locator('button', { hasText: 'Escribir pruebas propias' }).click();
+    await page.locator('#pruebas-editor-wrap').waitFor({ state: 'visible' });
+
+    // 5. Esquema: vacío en archivo sin código, desaparece al escribir código.
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: '' } });
+    });
+    await synced();
+    await page.click('#tab-esquema');
+    await page.locator('#esquema .outline-empty').waitFor({ state: 'visible' });
+    await page.locator('#esquema .outline-empty button').click();
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(true);
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: 'def f():\n    pass\n' } });
+    });
+    await page.waitForFunction(() => (document.querySelector('#esquema .outline-empty') as HTMLElement).hidden === true);
+    expect(await page.locator('#esquema .outline-empty').isHidden()).toBe(true);
+  }, 90_000);
+
   it('sin errores de página', () => {
     expect(errors).toEqual([]);
   });

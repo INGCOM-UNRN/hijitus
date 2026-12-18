@@ -44,20 +44,33 @@ export function outlineKey(items: OutlineItem[]): string {
 export class Outline {
   private key = '';
   private readonly tree: HTMLUListElement;
-  private readonly empty: HTMLParagraphElement;
+  private readonly empty: HTMLDivElement;
   private current: string | null = null;
 
   constructor(
     host: HTMLElement,
     private readonly pick: (id: string) => void,
+    onEmptyAction?: () => void,
   ) {
     this.tree = document.createElement('ul');
     this.tree.className = 'outline-tree';
     this.tree.setAttribute('role', 'tree');
     this.tree.setAttribute('aria-label', 'Esquema del programa');
-    this.empty = document.createElement('p');
-    this.empty.className = 'outline-empty';
-    this.empty.textContent = 'Sin funciones, clases ni código todavía.';
+    this.empty = document.createElement('div');
+    this.empty.className = 'panel-empty outline-empty';
+    const p = document.createElement('p');
+    p.textContent = 'El esquema muestra las funciones, clases y el código principal del archivo.';
+    this.empty.append(p);
+    if (onEmptyAction) {
+      const actions = document.createElement('div');
+      actions.className = 'panel-empty-actions';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Ir al código';
+      btn.addEventListener('click', onEmptyAction);
+      actions.append(btn);
+      this.empty.append(actions);
+    }
     host.append(this.tree, this.empty);
     this.tree.addEventListener('keydown', (e) => this.onKey(e));
     this.tree.addEventListener('click', (e) => {

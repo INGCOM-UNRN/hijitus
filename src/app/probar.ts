@@ -129,13 +129,27 @@ export async function refreshCasos() {
   if (!rs) showResumenPie(undefined);
   if (!rs) {
     const p = e?.probado;
+    if (!p && !e && !propias) {
+      const empty = document.createElement('div');
+      empty.className = 'panel-empty';
+      const txt = document.createElement('p');
+      txt.textContent = 'Las pruebas verifican automáticamente si tu programa da las salidas esperadas. Este archivo todavía no tiene pruebas.';
+      const actions = document.createElement('div');
+      actions.className = 'panel-empty-actions';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'Escribir pruebas propias';
+      btn.addEventListener('click', () => setPruebasEditing(true));
+      actions.append(btn);
+      empty.append(txt, actions);
+      casosEl.replaceChildren(empty);
+      return;
+    }
     renderCasos(casosEl, {
       message: {
         text: p
           ? `Última prueba: ${p.bien} de ${p.total} casos bien (${new Date(p.fecha).toLocaleString('es-AR')}). Volvé a probar para ver el detalle.`
-          : e || propias
-            ? 'Probá el programa con «Probar casos»: corre cada prueba y compara lo que hace el programa con lo esperado.'
-            : 'Este programa no tiene pruebas. Con «Editar pruebas» podés escribir las tuyas, de entrada y salida o de funciones (es opcional).',
+          : 'Probá el programa con «Probar casos»: corre cada prueba y compara lo que hace el programa con lo esperado.',
       },
     });
     return;

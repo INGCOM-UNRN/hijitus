@@ -1997,7 +1997,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - `undoLayout()` restaura la disposición y los paneles cerrados exactos.
   - Lo prueba `paneles.e2e` (M121).
 
-#### M122 · Paneles vacíos que dicen qué hacer
+#### M122 · Paneles vacíos que dicen qué hacer ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** varios paneles se ven vacíos sin explicar por qué, y cada uno pasa a mostrar un texto corto
@@ -2016,7 +2016,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - desaparece en cuanto hay contenido;
   - pasa axe en los dos temas;
   - lo prueban `a11y.e2e` y una e2e por panel.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - Componente común `.panel-empty` / `.panel-empty-actions` en `style.css`.
+  - Variables (`#vars-empty`, botón «Depurar», sincronizado con `MutationObserver` sobre `#vars-body`), Lienzo (`#lienzo-empty`, botón «Insertar un ejemplo», se oculta al dibujar en `run.ts`), Consigna (`consignaui.ts`, «Abrir una guía» y «Abrir una consigna»), Pruebas (`probar.ts`, explicación y «Escribir pruebas propias`) y Esquema (`outline.ts` + `main.ts`, explicación y «Ir al código»).
+  - Lo prueban `paneles.e2e` (M122, los 5 paneles) y `a11y.e2e` (M122, axe-core en ambos temas).
 
 ## Anexo A. Diagnóstico (diciembre de 2026)
 

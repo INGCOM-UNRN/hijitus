@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: los paneles vacíos (Variables, Lienzo, Consigna, Pruebas y Esquema) muestran un texto corto con su acción correspondiente y desaparecen en cuanto hay contenido
+
 - **paneles**: cerrar o mover un panel, cambiar de perfil o restablecer los paneles muestra un aviso «Deshacer» que devuelve la disposición y los paneles cerrados exactos de antes
 
 - **interfaz**: todos los botones con atajo derivan su `title` («Acción (Atajo)») y `aria-keyshortcuts` del modelo de menús, y Depurar paso a paso suma el atajo Ctrl+F5

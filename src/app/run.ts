@@ -1902,6 +1902,8 @@ export class Runner {
 
   /** Dibuja las operaciones del `lienzo` (ya validadas por el protocolo). */
   private draw(ops: DrawOp[]) {
+    const empty = document.getElementById('lienzo-empty');
+    if (empty) empty.hidden = true;
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
     if (!this.drewThisRun) {

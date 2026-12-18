@@ -127,7 +127,10 @@ function goToStmt(id: string) {
   view.dispatch({ selection: { anchor: at }, scrollIntoView: true });
   view.focus();
 }
-const outline = new Outline(byId('esquema'), goToStmt);
+const outline = new Outline(byId('esquema'), goToStmt, () => {
+  dock.show('editor');
+  view.focus();
+});
 
 const PERF = new URLSearchParams(location.search).get('perf') === '1';
 
