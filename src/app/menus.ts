@@ -68,7 +68,7 @@ const memToggle = document.getElementById('mem-toggle') as HTMLButtonElement;
 export function applyLayoutProfile(id: LayoutProfileId) {
   const p = getLayoutProfile(id);
   document.body.classList.remove('apunte-reading');
-  dock.setLayout(p.build());
+  dock.setLayout(p.build(), { undoLabel: `Perfil «${p.label}»` });
   if (id === 'estudiar') void openApunte();
   status([{ text: `${p.label} — ${p.description}.` }]);
 }

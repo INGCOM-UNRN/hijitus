@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **paneles**: cerrar o mover un panel, cambiar de perfil o restablecer los paneles muestra un aviso «Deshacer» que devuelve la disposición y los paneles cerrados exactos de antes
+
 - **interfaz**: todos los botones con atajo derivan su `title` («Acción (Atajo)») y `aria-keyshortcuts` del modelo de menús, y Depurar paso a paso suma el atajo Ctrl+F5
 
 - **interfaz**: los errores inesperados de la interfaz (`error` y `unhandledrejection`) se muestran en la barra de estado y en Avisos con «Copiar detalles» (versión, navegador, modo y pila, sin el código del alumno)

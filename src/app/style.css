@@ -3558,3 +3558,42 @@ body.compacto .toolbar > .tb-group:not(.run) {
 .status-copy-btn:hover {
   background: var(--button-hover);
 }
+/* M121: aviso flotante «Deshacer» para cambios de disposición. */
+.dock-undo {
+  position: fixed;
+  right: 1rem;
+  bottom: 2.2rem;
+  z-index: 54;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font: 13px system-ui, sans-serif;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+.dock-undo-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--step);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.dock-undo-close {
+  border: 0;
+  background: none;
+  padding: 0 0.25rem;
+  margin-left: 0.2rem;
+  color: var(--muted);
+  font: 16px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.dock-undo-close:hover {
+  color: var(--fg);
+}

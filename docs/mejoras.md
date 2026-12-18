@@ -1981,7 +1981,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Depurar paso a paso lleva el atajo `Ctrl+F5` (atendido en captura en `ejecucion.ts`, verificado con `preventDefault` en Chrome y Firefox).
   - Lo prueba `ide.e2e` (M120).
 
-#### M121 · Deshacer los cambios de la disposición
+#### M121 · Deshacer los cambios de la disposición ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** cerrar un panel, cambiar de perfil (M106), Restablecer los paneles o mover un panel a otro
@@ -1992,7 +1992,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Deshacer devuelve la disposición y los paneles cerrados;
   - el aviso no roba el foco y se alcanza con el teclado;
   - lo prueba `paneles.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - En `dock.ts`, `close`, `setLayout` (perfiles y `reset`), arrastrar y mover con teclado guardan un snapshot (`root`, `closed`, `max`) y muestran el aviso flotante `#dock-undo` (`role="status"`, sin robar el foco, alcanzable con teclado) con «Deshacer» durante 8 s.
+  - `undoLayout()` restaura la disposición y los paneles cerrados exactos.
+  - Lo prueba `paneles.e2e` (M121).
 
 #### M122 · Paneles vacíos que dicen qué hacer
 

@@ -430,6 +430,49 @@ describe('paneles reorganizables', () => {
     expect(await lbl('terminal').textContent()).toBe('Terminal');
   }, 90_000);
 
+  it('deshacer los cambios de la disposición: cerrar un panel y cambiar de perfil (M121)', async () => {
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    const antes = await groups();
+
+    // Cerrar la terminal con Ctrl+J (o botón): aparece el aviso sin robar el foco.
+    await page.click('.cm-content');
+    await page.keyboard.press('Control+j');
+    expect(await page.locator('#console').isVisible()).toBe(false);
+    const toast = page.locator('#dock-undo');
+    await toast.waitFor({ state: 'visible' });
+    expect(await toast.innerText()).toContain('Se cerró Terminal');
+    // No robó el foco del editor.
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(true);
+
+    // Cambiar de perfil encima de la terminal cerrada: Deshacer devuelve la disposición Y la terminal cerrada.
+    const layoutConCerrada = await page.evaluate(() => localStorage.getItem('hijitus-paneles'));
+    await page.keyboard.press('Alt+5');
+    await toast.waitFor({ state: 'visible' });
+    expect(await toast.innerText()).toContain('Perfil');
+    expect(await page.locator('#console').isVisible()).toBe(true);
+
+    // Alcanzable con el teclado: enfocar el botón Deshacer y presionar Enter.
+    const btn = toast.locator('.dock-undo-btn');
+    await btn.focus();
+    await page.keyboard.press('Enter');
+    expect(await toast.count()).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem('hijitus-paneles'))).toBe(layoutConCerrada);
+    expect(await page.locator('#console').isVisible()).toBe(false);
+
+    // Restablecer y luego deshacer también vuelve al estado con la terminal cerrada.
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    expect(await groups()).toEqual(antes);
+    await toast.locator('.dock-undo-btn').click();
+    expect(await page.locator('#console').isVisible()).toBe(false);
+
+    // Dejamos restablecido.
+    await page.click('#menubar >> text="Ayuda"');
+    await page.click('[role="menu"]:visible >> text=Restablecer los paneles');
+    await toast.locator('.dock-undo-close').click();
+  });
+
   it('sin errores de página', () => {
     expect(errors).toEqual([]);
   });

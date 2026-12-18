@@ -88,6 +88,8 @@ export class Dock {
   private only: ReadonlySet<PanelId> | null = null;
   private headObservers: ResizeObserver[] = [];
   private moreMenu: { el: HTMLElement; btn: HTMLButtonElement; close: (refocus?: boolean) => void } | null = null;
+  private prevLayout: { root: Node; closed: PanelId[]; max: PanelId | null } | null = null;
+  private undoToast: { el: HTMLElement; timer: ReturnType<typeof setTimeout> } | null = null;
   /** El elemento de cada grupo, por sus paneles (activar o cambiar tamaños crea grupos nuevos, con los mismos paneles). */
   private readonly groupEls = new Map<string, HTMLElement>();
   /** Se llama después de cada cambio de la disposición (para que los paneles se acomoden). */
@@ -161,6 +163,7 @@ export class Dock {
   /** Cierra el panel (queda en su lugar, oculto). El foco pasa a la pestaña que queda al frente. */
   close(id: PanelId) {
     if (!this.specs.has(id) || this.closed.has(id)) return;
+    const snap = this.snapshot();
     const hadFocus = this.wrappers.get(id)?.contains(document.activeElement) || this.tabs.get(id) === document.activeElement;
     this.closed.add(id);
     this.saveClosed();
@@ -170,6 +173,7 @@ export class Dock {
       const front = g && this.groupShown(g) ? this.shownPanel(g) : undefined;
       if (front) this.tabs.get(front)!.focus();
     }
+    this.offerUndo(`Se cerró ${this.specs.get(id)!.title}`, snap);
   }
 
   // ------------------------------------------------------------------ API
@@ -302,11 +306,12 @@ export class Dock {
 
   /** Vuelve a la disposición por omisión. */
   reset() {
-    this.setLayout(this.defaults());
+    this.setLayout(this.defaults(), { undoLabel: "Se restablecieron los paneles" });
   }
 
   /** Aplica una disposición completa (p. ej. un perfil de ventanas) y la guarda. */
-  setLayout(node: Node) {
+  setLayout(node: Node, opts?: { undoLabel?: string }) {
+    const snap = this.snapshot();
     this.root = node;
     // Una disposición completa (un perfil, la de siempre) se ve entera, sin maximizado.
     this.closed.clear();
@@ -314,6 +319,67 @@ export class Dock {
     this.saveClosed();
     this.save();
     this.render();
+    if (opts?.undoLabel !== "") this.offerUndo(opts?.undoLabel ?? "Se cambió la disposición", snap);
+  }
+
+  /** M121: deshace el último cambio de disposición (cerrar, mover, perfil o restablecer). */
+  undoLayout(): boolean {
+    if (!this.prevLayout) return false;
+    const snap = this.prevLayout;
+    this.prevLayout = null;
+    this.clearUndoToast();
+    this.root = snap.root;
+    this.closed.clear();
+    for (const id of snap.closed) this.closed.add(id);
+    this.max = snap.max;
+    this.saveClosed();
+    this.save();
+    this.render();
+    return true;
+  }
+
+  private snapshot() {
+    return { root: structuredClone(this.root), closed: [...this.closed], max: this.max };
+  }
+
+  private clearUndoToast() {
+    if (!this.undoToast) return;
+    clearTimeout(this.undoToast.timer);
+    this.undoToast.el.remove();
+    this.undoToast = null;
+  }
+
+  private offerUndo(label: string, snap: { root: Node; closed: PanelId[]; max: PanelId | null }) {
+    this.prevLayout = snap;
+    this.clearUndoToast();
+    const el = document.createElement("div");
+    el.id = "dock-undo";
+    el.className = "dock-undo";
+    el.setAttribute("role", "status");
+    const txt = document.createElement("span");
+    txt.textContent = `${label} · `;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "dock-undo-btn";
+    btn.textContent = "Deshacer";
+    btn.addEventListener("click", () => this.undoLayout());
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "dock-undo-close";
+    closeBtn.setAttribute("aria-label", "Cerrar aviso");
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("click", () => this.clearUndoToast());
+    el.append(txt, btn, closeBtn);
+    document.body.append(el);
+    const schedule = () =>
+      setTimeout(() => {
+        if (el.contains(document.activeElement)) {
+          el.addEventListener("focusout", () => this.clearUndoToast(), { once: true });
+        } else {
+          this.clearUndoToast();
+        }
+      }, 8000);
+    this.undoToast = { el, timer: schedule() };
   }
 
   layout(): Node {
@@ -771,14 +837,18 @@ export class Dock {
         drop?.remove();
         document.body.classList.remove("dock-dragging");
         if (!apply || !ghost || !target) return;
+        const snap = this.snapshot();
         const t: Target = target;
-        this.root =
+        const next =
           t.kind === "edge"
             ? movePanelToEdge(this.root, id, t.side)
             : movePanel(this.root, id, t.panel, t.zone);
+        if (next === this.root) return;
+        this.root = next;
         this.save();
         this.render();
         tab.focus({ preventScroll: true });
+        this.offerUndo(`Se movió ${this.specs.get(id)!.title}`, snap);
       };
       const up = () => finish(true);
       const cancel = () => finish(false);
@@ -861,10 +931,12 @@ export class Dock {
       e.preventDefault();
       const next = moveToward(this.root, id, side, (g) => this.groupShown(g));
       if (next === this.root) return;
+      const snap = this.snapshot();
       this.root = activate(next, id);
       this.save();
       this.render();
       this.tabs.get(id)!.focus();
+      this.offerUndo(`Se movió ${this.specs.get(id)!.title}`, snap);
       return;
     }
     if (e.altKey || e.ctrlKey || e.metaKey) return;
