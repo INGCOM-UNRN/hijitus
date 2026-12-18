@@ -58,7 +58,7 @@ falta).
     `descartada`.
 - **Estado:** pendiente
 
-#### M02 · Corrida semanal de la prueba generativa
+#### M02 · Corrida semanal de la prueba generativa ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** un workflow programado que corre la prueba de sincronización con semilla aleatoria y
@@ -68,7 +68,7 @@ falta).
   - corre una vez por semana y a pedido (`workflow_dispatch`);
   - si falla, abre un issue con la semilla, el programa y las operaciones (el mensaje de la prueba);
   - no abre un issue repetido si ya hay uno abierto con la misma etiqueta.
-- **Estado:** pendiente
+- **Estado:** hecha. `.github/workflows/sync-semanal.yml` corre todos los lunes (`0 6 * * 1`) y por `workflow_dispatch` con semilla aleatoria (o manual) y `E2E_SYNC_ALL=1` en Chrome; si falla, verifica si ya hay un issue abierto con etiqueta `sync-generativa` antes de abrir uno nuevo con la semilla, el comando para reproducir y el mensaje del fallo.
 
 #### M03 · Más operaciones en la prueba generativa
 

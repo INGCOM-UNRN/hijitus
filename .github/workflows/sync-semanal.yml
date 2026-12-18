@@ -1,0 +1,97 @@
+# Corrida semanal de la prueba generativa de sincronización (M02).
+# Corre todo el corpus sintético (`E2E_SYNC_ALL=1`) en Chrome con semilla
+# aleatoria; si falla, abre un issue (sin duplicar si ya hay uno abierto).
+name: Sincronización semanal
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: 'Semilla opcional (vacío = aleatoria)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sync-semanal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dependencias
+        run: npm ci
+
+      - name: Elegir semilla
+        id: seed
+        run: |
+          if [ -n "${{ github.event.inputs.seed }}" ]; then
+            SEED="${{ github.event.inputs.seed }}"
+          else
+            SEED=$(node -e 'console.log(Math.floor(Math.random() * 2147483647))')
+          fi
+          echo "value=$SEED" >> "$GITHUB_OUTPUT"
+          echo "Semilla: $SEED"
+
+      - name: Prueba generativa de sincronización (E2E_SYNC_ALL=1)
+        id: run
+        run: |
+          set -o pipefail
+          npx vitest run -c vitest.e2e.config.ts test/e2e/sincronizacion.e2e.test.ts 2>&1 | tee sync-out.log
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          E2E_SYNC_ALL: '1'
+          E2E_SYNC_SEED: ${{ steps.seed.outputs.value }}
+
+      - name: Abrir issue si falló (sin duplicar)
+        if: failure()
+        uses: actions/github-script@v7
+        env:
+          SEED: ${{ steps.seed.outputs.value }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const label = 'sync-generativa';
+            const { owner, repo } = context.repo;
+            const open = await github.rest.issues.listForRepo({ owner, repo, labels: label, state: 'open', per_page: 5 });
+            if (open.data.length > 0) {
+              core.info(`Ya existe un issue abierto con la etiqueta ${label}: #${open.data[0].number}`);
+              return;
+            }
+            let tail = '(sin salida capturada)';
+            if (fs.existsSync('sync-out.log')) {
+              tail = fs.readFileSync('sync-out.log', 'utf8').slice(-4000);
+            }
+            const seed = process.env.SEED;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const body = [
+              `La corrida semanal de \`test/e2e/sincronizacion.e2e.test.ts\` falló con \`E2E_SYNC_ALL=1\` y semilla \`${seed}\`.`,
+              '',
+              `- Corrida: ${runUrl}`,
+              `- Reproducir: \`E2E_SYNC_ALL=1 E2E_SYNC_SEED=${seed} npx vitest run -c vitest.e2e.config.ts test/e2e/sincronizacion.e2e.test.ts\``,
+              '',
+              '<details><summary>Salida del fallo</summary>',
+              '',
+              '```',
+              tail,
+              '```',
+              '',
+              '</details>',
+            ].join('\n');
+            await github.rest.issues.create({
+              owner,
+              repo,
+              title: `Fallo en prueba generativa de sincronización (semilla ${seed})`,
+              body,
+              labels: [label],
+            });
