@@ -10,6 +10,7 @@ import {
   openFiles,
   reopenTab,
   copyName,
+  duplicateWorkspace,
   exerciseFileName,
   fileNameError,
   findExercise,
@@ -173,6 +174,47 @@ print(json.dumps({i.filename: [z.read(i).decode(), i.compress_type, list(i.date_
     const solo = removeFile(una, LEGACY_KEY);
     expect(openFiles(solo)).toHaveLength(1);
     expect(solo.cerrados).toEqual([solo.archivos.find((f) => f.clave !== solo.activo)!.clave]);
+  });
+
+  it('duplicar un proyecto genera claves nuevas y quita la marca de guía (M86)', () => {
+    const base = legacyWorkspace(1);
+    const b = addFile(base, 'util.py');
+    const src = {
+      ...b.ws,
+      nombre: 'Guía 1',
+      banco: { id: 'prog1', raiz: 'https://ejemplo.edu.ar/' },
+      guia: { id: 'g1', nombre: 'Guía 1' },
+      entrega: { fecha: 123, sha256: { e1: 'abc' } },
+      cerrados: [b.file.clave],
+      archivos: b.ws.archivos.map((f, i) =>
+        i === 0
+          ? {
+              ...f,
+              ejercicio: { banco: 'prog1', id: 'e1', inicial: '', pistas: 1 },
+              pruebas: 'casos: []\n',
+              entradas: [{ nombre: 'uno', texto: '1\n' }],
+            }
+          : f,
+      ),
+    };
+    let n = 0;
+    const { workspace: copy, keyMap } = duplicateWorkspace(src, 'Guía 1 (copia)', 999, () => `k${++n}`);
+    expect(copy.id).not.toBe(src.id);
+    expect(copy.nombre).toBe('Guía 1 (copia)');
+    expect(copy.guia).toBeUndefined();
+    expect(copy.banco).toBeUndefined();
+    expect(copy.entrega).toBeUndefined();
+    expect(copy.archivos.map((f) => f.nombre)).toEqual(['programa.py', 'util.py']);
+    for (const f of copy.archivos) {
+      expect(src.archivos.some((o) => o.clave === f.clave)).toBe(false);
+      expect(f.ejercicio).toBeUndefined();
+    }
+    expect(copy.archivos[0]!.pruebas).toBe('casos: []\n');
+    expect(copy.archivos[0]!.entradas).toEqual([{ nombre: 'uno', texto: '1\n' }]);
+    expect(copy.archivos[0]!.entradas).not.toBe(src.archivos[0]!.entradas);
+    expect(copy.activo).toBe(keyMap.get(src.activo));
+    expect(copy.cerrados).toEqual([keyMap.get(b.file.clave)]);
+    expect(isWorkspace(copy)).toBe(true);
   });
 });
 

@@ -324,6 +324,31 @@ describe('proyectos con varios archivos', () => {
     await page.waitForFunction((n) => ![...document.querySelectorAll('#explorer-files .efile')].some((e) => e.textContent === n), copiaName);
     expect(errors).toEqual([]);
   });
+
+  it('duplicar un proyecto copia archivos e independencia respecto del original (M86)', async () => {
+    await setText('orig = 123\n');
+    await synced();
+    const origName = await page.locator('#explorer-project').innerText();
+    await page.click('#project-btn');
+    await page.locator('#help-dialog[open]').waitFor();
+    await page.locator('#help-dialog button', { hasText: 'Duplicar' }).first().click();
+    await page.locator('#ask-dialog[open] #ask-field').waitFor();
+    await page.fill('#ask-field', 'Proyecto duplicado');
+    await page.click('#ask-ok');
+    await page.waitForFunction(() => document.getElementById('explorer-project')!.textContent === 'Proyecto duplicado');
+    await synced();
+    expect(await text()).toBe('orig = 123\n');
+    // Editar en la copia no modifica el original.
+    await setText('copia = 456\n');
+    await synced();
+    await page.click('#project-btn');
+    await page.locator('#help-dialog[open]').waitFor();
+    await page.locator('#help-dialog li', { hasText: origName }).locator('button', { hasText: 'Abrir' }).click();
+    await page.waitForFunction((n) => document.getElementById('explorer-project')!.textContent === n, origName);
+    await synced();
+    expect(await text()).toBe('orig = 123\n');
+    expect(errors).toEqual([]);
+  });
 });
 
 describe('migración', () => {

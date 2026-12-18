@@ -17,6 +17,7 @@ import {
   addFile,
   closeTab,
   copyName,
+  duplicateWorkspace,
   fileNameError,
   LEGACY_KEY,
   legacyWorkspace,
@@ -540,6 +541,10 @@ export async function showProjects() {
         helpDialog.close();
         void renameWorkspace(cur);
       }),
+      btn('Duplicar', () => {
+        helpDialog.close();
+        void duplicateWorkspaceAction(cur);
+      }, busy()),
       btn('Eliminar', () => {
         helpDialog.close();
         void deleteWorkspace(cur);
@@ -561,6 +566,31 @@ export async function showProjects() {
 }
 
 const projectNameError = (v: string) => (!v.trim() ? 'Escribí un nombre.' : v.length > 60 ? 'El nombre es demasiado largo.' : null);
+
+/** M86: duplica un proyecto (archivos, layouts y pruebas) con claves nuevas, sin marca de guía. */
+async function duplicateWorkspaceAction(src: Workspace) {
+  if (!canSwitch()) return;
+  if (src.id === workspace.id) {
+    await saveNow();
+    saveLayoutNow();
+  }
+  const nombre = await askText('Duplicar proyecto', 'Nombre de la copia:', `${src.nombre} (copia)`, projectNameError);
+  if (!nombre) return;
+  const { workspace: copy, keyMap } = duplicateWorkspace(src, nombre.trim());
+  for (const [oldKey, nk] of keyMap) {
+    const isShown = oldKey === shownKey;
+    const saved = isShown ? null : await storage?.loadProject(oldKey).catch(() => null);
+    const text = isShown ? view.state.doc.toString() : (fileStates.get(oldKey)?.doc.toString() ?? saved?.text ?? '');
+    const meta = isShown
+      ? { external, consigna, consignaUrl }
+      : (fileMeta.get(oldKey) ?? { external: saved?.external ?? false, consigna: saved?.consigna ?? '', consignaUrl: saved?.consignaUrl ?? '' });
+    await storage?.saveText(nk, text, meta.external, meta.consigna, meta.consignaUrl).catch(() => {});
+    const layout = isShown ? { positions: ctl.layout() } : await storage?.loadLayout(oldKey).catch(() => null);
+    if (layout) await storage?.saveLayout(nk, layout).catch(() => {});
+  }
+  await storage?.saveWorkspace(copy).catch(() => {});
+  await openWorkspace(copy);
+}
 
 export async function createWorkspace() {
   if (!canSwitch()) return;

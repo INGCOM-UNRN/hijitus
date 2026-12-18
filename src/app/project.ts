@@ -345,3 +345,36 @@ export function zipName(ws: Workspace): string {
     .toLowerCase();
   return `${base || 'proyecto'}.zip`;
 }
+
+/**
+ * M86: duplica un proyecto con id y claves nuevas para cada archivo (no comparte
+ * nada con el original). Si era un proyecto de guía o banco, la copia queda como
+ * un proyecto común (sin `guia`, `banco`, `entrega` ni `ejercicio`).
+ */
+export function duplicateWorkspace(
+  src: Workspace,
+  nombre: string,
+  now = Date.now(),
+  genKey: () => string = newKey,
+): { workspace: Workspace; keyMap: Map<string, string> } {
+  const keyMap = new Map<string, string>();
+  const archivos: FileEntry[] = src.archivos.map((f) => {
+    const clave = genKey();
+    keyMap.set(f.clave, clave);
+    const copy: FileEntry = { nombre: f.nombre, clave };
+    if (f.pruebas !== undefined) copy.pruebas = f.pruebas;
+    if (f.entradas !== undefined) copy.entradas = f.entradas.map((e) => ({ ...e }));
+    return copy;
+  });
+  const activo = keyMap.get(src.activo) ?? archivos[0]!.clave;
+  const cerrados = src.cerrados?.map((c) => keyMap.get(c)).filter((c): c is string => c !== undefined);
+  const ws: Workspace = {
+    id: genKey(),
+    nombre: nombre.trim() || `${src.nombre} (copia)`,
+    archivos,
+    activo,
+    abierto: now,
+    ...(cerrados?.length ? { cerrados } : {}),
+  };
+  return { workspace: ws, keyMap };
+}

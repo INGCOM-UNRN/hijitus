@@ -1302,7 +1302,7 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
 
 ### Calidad de vida: archivos y proyectos
 
-#### M86 · Duplicar un proyecto
+#### M86 · Duplicar un proyecto ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** —
 - **Qué:** en el diálogo de proyectos, «Duplicar» copia el proyecto con sus archivos, layouts y pruebas
@@ -1312,7 +1312,10 @@ Las ediciones desde el lienzo siguen el camino de siempre: `printModule` y una t
   - la copia tiene claves nuevas y no comparte nada con el original;
   - un proyecto de guía duplicado no se marca como la guía (no cuenta para la entrega);
   - lo prueban una unitaria y una e2e.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `duplicateWorkspace` en `src/app/project.ts` genera un `id` y claves nuevas por archivo, copia `pruebas` y `entradas` y omite `guia`, `banco`, `entrega` y `ejercicio`.
+  - En `files.ts`, el diálogo de Proyectos suma el botón «Duplicar» (`duplicateWorkspaceAction`), que copia textos, metadatos y layouts en IndexedDB y abre la copia.
+  - Lo prueban `test/project.test.ts` (M86) y `test/e2e/files.e2e.test.ts` (M86).
 
 #### M87 · Arrastrar un `.py` o un `.zip` a la ventana
 
