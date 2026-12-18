@@ -19,6 +19,8 @@ export type MenuItem =
       shortcut?: string;
       /** Descripción para Ayuda › Atajos de teclado (M97), si el nombre no alcanza. */
       ayuda?: string;
+      /** Botón asociado en la interfaz (M120): recibe `title` y `aria-keyshortcuts` desde `shortcut`. */
+      button?: HTMLElement;
       action: () => void;
       enabled?: () => boolean;
       /** Si está, el ítem es una casilla (`menuitemcheckbox`). */

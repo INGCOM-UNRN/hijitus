@@ -276,6 +276,12 @@ export function initRun() {
         buttons.casos.click();
         return;
       }
+      if (k === 'F5' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        // M120: Depurar paso a paso.
+        e.preventDefault();
+        if (!buttons.debug.disabled) buttons.debug.click();
+        return;
+      }
       if (k === 'F5' && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
         // M76: repetir la última ejecución con la misma entrada.
         e.preventDefault();

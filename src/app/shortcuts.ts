@@ -102,3 +102,23 @@ export function keyParts(s: string): KeyPart[] {
   });
   return out;
 }
+
+/** Convierte un atajo humano («Ctrl+Shift+F5») al formato `aria-keyshortcuts` («Control+Shift+F5»). */
+export function ariaKeyShortcut(shortcut: string): string {
+  return shortcut
+    .split(/ o | \/ /)
+    .map((combo) =>
+      combo
+        .trim()
+        .split(/\+(?=.)/)
+        .map((k) => (k === 'Ctrl' ? 'Control' : k === '+' ? 'Plus' : k))
+        .join('+'),
+    )
+    .join(' ');
+}
+
+/** Quita un sufijo de atajo entre paréntesis al final de un `title` y aplica el formato «Base (Atajo)». */
+export function buttonTitleWithShortcut(base: string, shortcut: string): string {
+  const clean = base.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  return `${clean} (${shortcut})`;
+}

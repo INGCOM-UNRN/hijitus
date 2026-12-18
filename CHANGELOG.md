@@ -8,6 +8,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **interfaz**: todos los botones con atajo derivan su `title` («Acción (Atajo)») y `aria-keyshortcuts` del modelo de menús, y Depurar paso a paso suma el atajo Ctrl+F5
+
 - **interfaz**: los errores inesperados de la interfaz (`error` y `unhandledrejection`) se muestran en la barra de estado y en Avisos con «Copiar detalles» (versión, navegador, modo y pila, sin el código del alumno)
 
 - **interfaz**: aviso discreto «hijitus se actualizó a X.Y.Z · Qué cambió» una sola vez al cambiar de versión, con las secciones del CHANGELOG renderizadas en un diálogo

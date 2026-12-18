@@ -674,4 +674,27 @@ describe('barra de menús y herramientas', () => {
     await page.keyboard.press('Escape');
     expect(errors).toEqual([]);
   });
+
+  it('todos los botones con ítem de menú coinciden en title y aria-keyshortcuts, y Ctrl+F5 depura (M120)', async () => {
+    const btns = await page.evaluate(
+      () => (window as any).__hijitus.menuButtons() as { label: string; shortcut: string; title: string; ariaKeyshortcuts: string | null }[],
+    );
+    expect(btns.length).toBeGreaterThanOrEqual(12);
+    for (const b of btns) {
+      expect(b.title.endsWith(`(${b.shortcut})`), `${b.label}: title="${b.title}"`).toBe(true);
+      const expectedAria = b.shortcut.replaceAll('Ctrl', 'Control');
+      expect(b.ariaKeyshortcuts, `${b.label}: aria-keyshortcuts`).toBe(expectedAria);
+    }
+    // Depurar tiene atajo Ctrl+F5 y arranca la depuración sin recargar.
+    expect(await page.locator('#btn-debug').getAttribute('title')).toBe('Depurar paso a paso (Ctrl+F5)');
+    expect(await page.locator('#btn-debug').getAttribute('aria-keyshortcuts')).toBe('Control+F5');
+    await setText('a = 1\nb = 2\n');
+    await page.waitForFunction(() => !(document.getElementById('btn-debug') as HTMLButtonElement).disabled, null, { timeout: 60_000 });
+    await page.evaluate(() => (window as any).__hijitus.setBreakpoint(2, true));
+    await page.keyboard.press('Control+F5');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'paused', null, { timeout: 60_000 });
+    await page.click('#btn-stop');
+    await page.waitForFunction(() => (window as any).__hijitus.runner().current === 'idle', null, { timeout: 60_000 });
+    expect(errors).toEqual([]);
+  }, 90_000);
 });

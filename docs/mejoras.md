@@ -1959,7 +1959,7 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - Tanto la barra como cada entrada en Avisos (`statusui.ts`) muestran el botón «Copiar detalles».
   - Lo prueba `ide.e2e` (M119) mediante `__hijitus.triggerUiError`.
 
-#### M120 · Todos los botones dicen su atajo
+#### M120 · Todos los botones dicen su atajo ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 6 · **Depende de:** M97
 - **Qué:** los `title` de la barra de herramientas están escritos a mano, así que un atajo que cambie
@@ -1976,7 +1976,10 @@ toda la página, no de una vista. Lo que ya está resuelto por otra ficha se cit
   - una prueba recorre los botones con ítem de menú y verifica que el `title` y `aria-keyshortcuts`
     coinciden con el atajo del menú;
   - lo prueba `ide.e2e`.
-- **Estado:** pendiente
+- **Estado:** hecha.
+  - `viaButton` y los ítems de `menuModel` vinculan cada botón en `MenuItem.button`; `syncButtonShortcuts` aplica `title` con formato «Acción (Atajo)» y `aria-keyshortcuts` (`ariaKeyShortcut` en `shortcuts.ts`) desde `menuModel`.
+  - Depurar paso a paso lleva el atajo `Ctrl+F5` (atendido en captura en `ejecucion.ts`, verificado con `preventDefault` en Chrome y Firefox).
+  - Lo prueba `ide.e2e` (M120).
 
 #### M121 · Deshacer los cambios de la disposición
 

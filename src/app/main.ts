@@ -44,7 +44,7 @@ import { initNovedades } from './novedades.js';
 import { applyShareHash, initGuias } from './guias.js';
 import { initHistorial } from './historial.js';
 import { initProbar, pruebasEditor } from './probar.js';
-import { applyLayoutProfile, initMenus, showAbout } from './menus.js';
+import { applyLayoutProfile, initMenus, menuModel, showAbout } from './menus.js';
 
 // ------------------------------------------------------------------ errores inesperados de la UI (M119)
 
@@ -252,6 +252,21 @@ if (import.meta.env.DEV || __HIJITUS_HOOK__) {
     isExternal: () => external,
     status,
     triggerUiError: (msg: string) => window.dispatchEvent(new ErrorEvent('error', { message: msg, error: new Error(msg) })),
+    menuButtons: () =>
+      menuModel.flatMap((m) =>
+        m.items.flatMap((it) =>
+          it !== 'sep' && it.button && it.shortcut
+            ? [
+                {
+                  label: it.label,
+                  shortcut: it.shortcut,
+                  title: it.button.title,
+                  ariaKeyshortcuts: it.button.getAttribute('aria-keyshortcuts'),
+                },
+              ]
+            : [],
+        ),
+      ),
     setTheme: (t: Theme) => setPrefs({ tema: t === 'dark' ? 'oscuro' : 'claro' }),
     setBreakpoint: (line: number, on = true, cond?: string) => setBreakpoint(view, line, on, cond),
     breakpoints: () => breakpointLines(view.state),

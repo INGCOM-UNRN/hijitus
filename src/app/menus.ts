@@ -10,7 +10,7 @@ import { exportBlocksPng, exportBlocksSvg } from './exportblocks.js';
 import { showHelp, showShortcuts } from './dialogs.js';
 import { formatPython } from './format.js';
 import { buildMenubar, type Menu } from './menubar.js';
-import { shortcutHelp } from './shortcuts.js';
+import { ariaKeyShortcut, buttonTitleWithShortcut, shortcutHelp } from './shortcuts.js';
 import { openPalette, openQuickOpen } from './commands.js';
 import { cambiarTamano, proyectorActivo, toggleProyector } from './vista.js';
 import { activeFile, neighbor, openFiles } from './project.js';
@@ -73,8 +73,21 @@ export function applyLayoutProfile(id: LayoutProfileId) {
   status([{ text: `${p.label} — ${p.description}.` }]);
 }
 
-/** Ítem de menú que repite un botón: mismo efecto y mismo estado habilitado. */
-const viaButton = (b: HTMLButtonElement) => ({ action: () => b.click(), enabled: () => !b.disabled });
+/** Ítem de menú que repite un botón: mismo efecto, mismo estado habilitado y mismo atajo (M120). */
+const viaButton = (b: HTMLButtonElement) => ({ button: b, action: () => b.click(), enabled: () => !b.disabled });
+
+/** Aplica a cada botón vinculado su `title` («Acción (Atajo)») y `aria-keyshortcuts` desde `menuModel` (M120). */
+function syncButtonShortcuts(menus: readonly Menu[]) {
+  for (const m of menus) {
+    for (const it of m.items) {
+      if (it === 'sep' || !it.button || !it.shortcut) continue;
+      const base = it.button.dataset.baseTitle ?? (it.button.title || it.label);
+      it.button.dataset.baseTitle = base;
+      it.button.title = buttonTitleWithShortcut(base, it.shortcut);
+      it.button.setAttribute('aria-keyshortcuts', ariaKeyShortcut(it.shortcut));
+    }
+  }
+}
 
 /** Los menús, para la ayuda de atajos (M97) y la paleta de comandos (M96). */
 export let menuModel: Menu[] = [];
@@ -159,7 +172,7 @@ export function initMenus() {
       label: 'Archivo',
       items: [
         { label: 'Nuevo archivo…', shortcut: 'Ctrl+Alt+N', ayuda: 'Nuevo archivo', action: () => void newFile(), enabled: () => !busy() },
-        { label: 'Abrir .py…', shortcut: 'Ctrl+O', ayuda: 'Abrir uno o varios .py (se agregan al proyecto)', action: () => openInput.click(), enabled: () => !busy() },
+        { label: 'Abrir .py…', shortcut: 'Ctrl+O', ayuda: 'Abrir uno o varios .py (se agregan al proyecto)', button: openInput.closest('label')!, action: () => openInput.click(), enabled: () => !busy() },
         { label: 'Renombrar archivo…', shortcut: 'F2', ayuda: 'Renombrar el archivo (en el texto, F2 renombra la variable del cursor)', action: () => void renameActive(), enabled: () => !busy() },
         { label: 'Cerrar la pestaña', action: () => void closeFileTab(), enabled: () => !busy() && openFiles(workspace).length > 1 },
         { label: 'Duplicar archivo', action: () => void duplicateActive(), enabled: () => !busy() },
@@ -212,13 +225,13 @@ export function initMenus() {
       items: [
         { label: 'Paleta de comandos…', shortcut: 'Ctrl+Shift+P o F1', ayuda: 'Paleta de comandos: buscar y ejecutar cualquier acción de los menús', action: showPalette },
         { label: 'Abrir rápido…', shortcut: 'Ctrl+P', ayuda: 'Buscar y abrir un archivo del proyecto o un proyecto reciente (escribí > para comandos)', action: () => void showQuickOpen() },
-        { label: 'Configuración…', shortcut: 'Ctrl+,', ayuda: 'Configuración: tema, letra, sangría, límite de tiempo y la terminal', action: () => void showPrefs() },
+        { label: 'Configuración…', shortcut: 'Ctrl+,', ayuda: 'Configuración: tema, letra, sangría, límite de tiempo y la terminal', button: document.getElementById('ab-config')!, action: () => void showPrefs() },
         { label: 'Agrandar la letra', shortcut: 'Ctrl+=', ayuda: 'Agrandar la letra del código, los bloques, la terminal y las variables', action: () => cambiarTamano(1) },
         { label: 'Achicar la letra', shortcut: 'Ctrl+-', ayuda: 'Achicar la letra', action: () => cambiarTamano(-1) },
         { label: 'Tamaño de letra normal', shortcut: 'Ctrl+0', action: () => cambiarTamano(0) },
         { label: 'Modo proyector', action: toggleProyector, checked: proyectorActivo },
         { label: 'Tema oscuro', action: toggleTheme, checked: () => theme === 'dark' },
-        { label: 'Archivos del proyecto', shortcut: 'Ctrl+B', ayuda: 'Mostrar u ocultar el explorador de archivos', action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
+        { label: 'Archivos del proyecto', shortcut: 'Ctrl+B', ayuda: 'Mostrar u ocultar el explorador de archivos', button: explorerToggle, action: () => explorerToggle.click(), checked: () => explorerEl.hidden === false },
         { label: 'Ir al explorador', shortcut: 'Ctrl+Shift+E', ayuda: 'Pasar el foco a los archivos del proyecto', action: focusExplorer },
         { label: 'Terminal', shortcut: 'Ctrl+J', ayuda: 'Mostrar u ocultar la terminal', action: () => togglePanel('terminal'), checked: () => dock.isShown('terminal') },
         { label: 'Vista de memoria', action: () => memToggle.click(), checked: () => memToggle.getAttribute('aria-pressed') === 'true' },
@@ -241,14 +254,14 @@ export function initMenus() {
         { label: 'Alternar texto y bloques', shortcut: 'Ctrl+Alt+B', ayuda: 'Pasar del texto al bloque de la línea, y del bloque a su línea', action: () => toggleTextBlocks() },
         { label: 'Enfocar la función actual', action: () => focusCurrentFunction() },
         { label: 'Expandir todo', action: () => expandAll() },
-        { label: 'Limpiar la terminal', shortcut: 'Ctrl+L', action: () => r.clearConsole() },
+        { label: 'Limpiar la terminal', shortcut: 'Ctrl+L', button: document.getElementById('console-clear')!, action: () => r.clearConsole() },
       ],
     },
     {
       label: 'Ejecutar',
       items: [
         { label: 'Ejecutar / Continuar', shortcut: 'F5', ayuda: 'Ejecutar, o Continuar en una pausa', ...viaButton(buttons.run) },
-        { label: 'Depurar paso a paso', ...viaButton(buttons.debug) },
+        { label: 'Depurar paso a paso', shortcut: 'Ctrl+F5', ...viaButton(buttons.debug) },
         { label: 'Probar casos', shortcut: 'Ctrl+Shift+Enter', ...viaButton(buttons.casos), enabled: () => !buttons.casos.disabled && !buttons.casos.hidden },
         'sep',
         { label: 'Paso', shortcut: 'F10', ...viaButton(buttons.over) },
@@ -257,12 +270,12 @@ export function initMenus() {
         'sep',
         { label: 'Terminar', shortcut: 'Shift+F5', ayuda: 'Terminar la ejecución', ...viaButton(buttons.stop) },
         { label: 'Ir a la línea actual', shortcut: 'Alt+F5', ayuda: 'En una pausa, mostrar la línea y el bloque donde está detenido el programa', ...viaButton(buttons.here) },
-        { label: 'Paso atrás (solo la vista)', shortcut: 'Ctrl+Shift+F10', action: () => void runner?.stepBack(), enabled: () => runner?.current === 'paused' },
+        { label: 'Paso atrás (solo la vista)', shortcut: 'Ctrl+Shift+F10', button: document.getElementById('btn-back')!, action: () => void runner?.stepBack(), enabled: () => runner?.current === 'paused' },
         { label: 'Paso adelante (solo la vista)', shortcut: 'Ctrl+Shift+F11', action: () => void runner?.stepForward(), enabled: () => runner?.current === 'paused' },
         { label: 'Poner o quitar breakpoint', shortcut: 'F9', ayuda: 'Poner o quitar el breakpoint de la línea del cursor, o del bloque seleccionado', action: () => void toggleBreakpointHere(true) },
         { label: 'Breakpoint con condición…', action: () => void editConditionHere(true) },
         { label: 'Ejecutar hasta el cursor', shortcut: 'Ctrl+F10', ayuda: 'Ejecutar hasta la sentencia del cursor (o del bloque con el foco): depura sin pausar hasta ahí', action: () => void runToHere(true) },
-        { label: 'Repetir con la misma entrada', shortcut: 'Ctrl+Shift+F5', ayuda: 'Ejecutar otra vez con la misma entrada de la última ejecución', action: () => void runner?.repeatLast() },
+        { label: 'Repetir con la misma entrada', shortcut: 'Ctrl+Shift+F5', ayuda: 'Ejecutar otra vez con la misma entrada de la última ejecución', button: document.getElementById('console-repeat')!, action: () => void runner?.repeatLast() },
         'sep',
         { label: 'Ejecutar sin aislar (el archivo es mío)', action: () => void setExternal(false), enabled: () => external && !busy() },
       ],
@@ -280,6 +293,7 @@ export function initMenus() {
   ];
   menuModel = menus;
   buildMenubar(document.getElementById('menubar')!, menus);
+  syncButtonShortcuts(menus);
 
   // La versión en la barra de estado (AGENTS.md, «Versiones y lanzamientos»).
   {

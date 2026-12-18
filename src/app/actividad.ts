@@ -19,6 +19,7 @@
 import { dock } from './ctx.js';
 import type { PanelId } from './docklayout.js';
 import { showPrefs } from './prefsui.js';
+import { ariaKeyShortcut } from './shortcuts.js';
 import { setExplorerCompact } from './tabs.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -97,6 +98,7 @@ function applyInsignia(id: PanelId) {
   const front = open && dock.isShown(id);
   const sc = PANEL_SHORTCUT[id];
   b.title = `${title}${ins?.etiqueta ? ` (${ins.etiqueta})` : ''}: ${!open ? 'abrir' : front ? 'cerrar' : 'traer al frente'}${sc ? ` (${sc})` : ''}`;
+  if (sc) b.setAttribute('aria-keyshortcuts', ariaKeyShortcut(sc));
 }
 
 /** Un botón por panel. */
