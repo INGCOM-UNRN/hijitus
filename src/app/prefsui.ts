@@ -64,6 +64,8 @@ export async function showPrefs() {
   memoria.id = 'pref-memoria';
   const limpiar = checkbox(prefs().limpiarConsola);
   limpiar.id = 'pref-limpiar';
+  const avisos = checkbox(prefs().avisosEstaticos);
+  avisos.id = 'pref-avisos-estaticos';
   const tamano = el('select');
   tamano.id = 'pref-tamano';
   const tamanos: number[] = [...TAMANOS];
@@ -82,6 +84,7 @@ export async function showPrefs() {
     vistaMemoria: memoria.checked,
     limpiarConsola: limpiar.checked,
     tamanoLetra: Number(tamano.value),
+    avisosEstaticos: avisos.checked,
   });
   const fill = (p: Prefs) => {
     tema.value = p.tema;
@@ -89,6 +92,7 @@ export async function showPrefs() {
     precargada.checked = p.entradaPrecargada;
     memoria.checked = p.vistaMemoria;
     limpiar.checked = p.limpiarConsola;
+    avisos.checked = p.avisosEstaticos;
     if (![...tamano.options].some((o) => o.value === String(p.tamanoLetra))) tamano.append(new Option(`${p.tamanoLetra} %`, String(p.tamanoLetra)));
     tamano.value = String(p.tamanoLetra);
   };
@@ -136,7 +140,10 @@ export async function showPrefs() {
       row('Tamaño de letra', tamano, 'Del código, los bloques, la terminal y las variables. También con Ctrl+= y Ctrl+-; el zoom del navegador va aparte.'),
       row('Modo proyector', proyector, 'Solo código, bloques y terminal, con alto contraste. Vale hasta que lo saques; no se exporta.'),
     ]),
-    section('Editor', [row('Sangría de los archivos nuevos', sangria, 'Un archivo que ya tiene bloques sangrados conserva la suya.')]),
+    section('Editor', [
+      row('Sangría de los archivos nuevos', sangria, 'Un archivo que ya tiene bloques sangrados conserva la suya.'),
+      row('Avisos estáticos suaves', avisos, 'Subraya variables sin usar, código inalcanzable y nombres que ocultan funciones de Python.'),
+    ]),
     section('Ejecución', [
       row('Límite de tiempo', limiteSel, 'Corta un programa que corre sin parar (no cuenta la espera de input() ni las pausas). Vale para esta sesión; no se exporta.'),
       row('Entrada precargada', precargada),

@@ -56,6 +56,11 @@ export class PyParser {
     this.last = { text, tree };
     return tree;
   }
+
+  /** Último árbol de `parseIncremental`, si existe (pertenece al parser, no liberar). */
+  currentTree(): { text: string; tree: Tree } | null {
+    return this.last;
+  }
 }
 
 interface Point {

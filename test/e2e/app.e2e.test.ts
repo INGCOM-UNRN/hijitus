@@ -769,4 +769,39 @@ describe('IDE en el navegador', () => {
     expect(await page.evaluate(() => (window as any).__hijitus.ws.isReadOnly())).toBe(false);
     expect(consoleErrors).toEqual([]);
   });
+
+  it('avisos estáticos suaves en editor y bloques, silenciables desde Configuración (M139)', async () => {
+    await page.evaluate(() => {
+      const v = (window as any).__hijitus.view;
+      v.dispatch({
+        changes: {
+          from: 0,
+          to: v.state.doc.length,
+          insert: 'def f():\n    sobra = 1\n    list = [2]\n    return list\n    muerto = 3\n',
+        },
+      });
+    });
+    await settle();
+    const kinds = await page.evaluate(() => [...document.querySelectorAll('.cm-soft-warn')].map((el) => el.getAttribute('data-warn-kind')));
+    expect(kinds).toContain('unused-var');
+    expect(kinds).toContain('shadow-builtin');
+    expect(kinds).toContain('unreachable');
+    expect(await page.locator('#blocks .hijitus-soft-warn').count()).toBeGreaterThanOrEqual(2);
+
+    // Silenciar desde Configuración: desaparecen en texto y bloques.
+    await page.click('#ab-config');
+    await page.waitForSelector('#pref-avisos-estaticos');
+    await page.uncheck('#pref-avisos-estaticos');
+    await page.click('dialog[open] button[type="submit"]');
+    await page.waitForFunction(() => document.querySelectorAll('.cm-soft-warn').length === 0, null, { timeout: 3000 });
+    expect(await page.locator('#blocks .hijitus-soft-warn').count()).toBe(0);
+
+    // Volver a activar para no alterar las demás pruebas.
+    await page.click('#ab-config');
+    await page.waitForSelector('#pref-avisos-estaticos');
+    await page.check('#pref-avisos-estaticos');
+    await page.click('dialog[open] button[type="submit"]');
+    await page.waitForFunction(() => document.querySelectorAll('.cm-soft-warn').length > 0, null, { timeout: 3000 });
+    expect(consoleErrors).toEqual([]);
+  });
 });

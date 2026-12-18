@@ -25,7 +25,7 @@ import { getLayoutProfile, detectLayoutProfile } from './layoutprofiles.js';
 import { initPrefs, showPrefs } from './prefsui.js';
 import { initTheme, type Theme } from './theme.js';
 import { setPrefs } from './prefstore.js';
-import { editorExtensions, initEditor, refreshIndentWarn, refreshNames, reserved } from './editor.js';
+import { editorExtensions, initEditor, refreshIndentWarn, refreshNames, refreshSoftWarnings, reserved } from './editor.js';
 import { createBlocksWorkspace, flash, foldsAfterRender, initCanvas, refreshBreakpointMarks } from './canvas.js';
 import { initCanvasKeys } from './canvaskeys.js';
 import { initBlockCmds } from './blockcmds.js';
@@ -179,6 +179,7 @@ const ctl = new SyncController(
     flash,
     afterTextSync() {
       refreshIndentWarn();
+      refreshSoftWarnings();
       queueMicrotask(() => view.dispatch({ effects: refreshNames.of(null) }));
     },
     layoutChanged: () => scheduleLayoutSave(),

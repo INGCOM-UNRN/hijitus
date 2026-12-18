@@ -67,7 +67,15 @@ describe('loadPrefs', () => {
 });
 
 describe('exportar e importar', () => {
-  const mine: Prefs = { tema: 'oscuro', entradaPrecargada: true, vistaMemoria: false, sangria: 'tab', limpiarConsola: false, tamanoLetra: 150 };
+  const mine: Prefs = {
+    tema: 'oscuro',
+    entradaPrecargada: true,
+    vistaMemoria: false,
+    sangria: 'tab',
+    limpiarConsola: false,
+    tamanoLetra: 150,
+    avisosEstaticos: false,
+  };
 
   it('lo exportado se importa igual', () => {
     const text = exportPrefs(mine);

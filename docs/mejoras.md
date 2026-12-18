@@ -2211,7 +2211,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
   los bloques (e2e).
 - **Estado:** pendiente
 
-#### M139 · Avisos estáticos suaves en línea (variables sin usar, código muerto, sombreado)
+#### M139 · Avisos estáticos suaves en línea (variables sin usar, código muerto, sombreado) ✅
 
 - **Prioridad / esfuerzo:** alta · M · **Ola:** 8 · **Depende de:** —
 - **Qué:** subrayado suave (informativo, no bloquea Ejecutar) en el editor y en los bloques para
@@ -2220,7 +2220,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 - **Dónde:** `src/sync/lint.ts`, `src/app/editor.ts`, `src/app/canvas.ts`.
 - **Hecho cuando:** detecta los tres casos con pruebas unitarias en `test/` y se puede silenciar desde
   Preferencias (e2e).
-- **Estado:** pendiente
+- **Estado:** hecha. `softLint` en `src/sync/lint.ts` detecta variables sin usar (`unused-var`), código inalcanzable (`unreachable`) y sombreado de builtins (`shadow-builtin`). Se muestran con subrayado suave (`.cm-soft-warn`) + tooltip en `editor.ts` y contorno punteado (`.hijitus-soft-warn`) en bloques, configurables desde Configuración (`avisosEstaticos` en `prefs.ts` / `prefsui.ts`). Probado en `test/softlint.test.ts` y `test/e2e/app.e2e.test.ts`.
 
 #### M140 · Correcciones rápidas (*quick fixes*) en errores comunes
 

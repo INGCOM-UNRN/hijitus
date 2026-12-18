@@ -21,6 +21,8 @@ export interface Prefs {
   limpiarConsola: boolean;
   /** Tamaño de letra, en porcentaje (M98). */
   tamanoLetra: number;
+  /** Avisos estáticos suaves en editor y bloques (M139). */
+  avisosEstaticos: boolean;
 }
 
 /** Los tamaños de letra que recorren Ctrl+= y Ctrl+- (M98). */
@@ -41,6 +43,7 @@ export const DEFAULT_PREFS: Readonly<Prefs> = {
   sangria: '4',
   limpiarConsola: true,
   tamanoLetra: 100,
+  avisosEstaticos: true,
 };
 
 /** Las claves sueltas de antes de M99, que `loadPrefs` migra y borra. */
@@ -60,6 +63,7 @@ const VALID: { [K in keyof Prefs]: (v: unknown) => v is Prefs[K] } = {
   sangria: oneOf<Sangria>('4', '2', 'tab'),
   limpiarConsola: isBool,
   tamanoLetra: isTamano,
+  avisosEstaticos: isBool,
 };
 
 const KEYS = Object.keys(VALID) as (keyof Prefs)[];

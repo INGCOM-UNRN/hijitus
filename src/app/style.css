@@ -1645,6 +1645,32 @@ footer .warn {
   stroke-width: 3px;
 }
 
+/* Avisos estáticos suaves (M139): subrayado informativo en texto y contorno punteado en bloques. */
+.cm-soft-warn {
+  text-decoration: underline dotted var(--warn, #b45309) 2px;
+  text-underline-offset: 3px;
+}
+:root[data-theme='dark'] .cm-soft-warn {
+  text-decoration-color: #f59e0b;
+}
+.cm-soft-warn-tip {
+  font: 12px/1.4 system-ui, sans-serif;
+  max-width: 34ch;
+  padding: 0.35rem 0.55rem;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.hijitus-soft-warn > .blocklyPath {
+  stroke: var(--warn, #b45309);
+  stroke-width: 2.5px;
+  stroke-dasharray: 5 3;
+}
+:root[data-theme='dark'] .hijitus-soft-warn > .blocklyPath {
+  stroke: #f59e0b;
+}
+
 /*
  * Destello del bloque que cambió por una edición en el texto (M06): su
  * contorno se enciende y se apaga. Sin movimiento, la marca queda fija

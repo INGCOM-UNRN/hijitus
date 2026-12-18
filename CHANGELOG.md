@@ -12,6 +12,8 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ### Agregado
 
+- **editor**: avisos estáticos suaves (silenciables desde Configuración) en texto y bloques para variables sin usar, código inalcanzable tras `return`/`break`/`continue`/`raise` y nombres que ocultan funciones incorporadas de Python
+
 - **seguridad**: Content-Security-Policy estricta sin `'unsafe-inline'` en `script-src` para la página principal (vía `<meta>`, Service Worker y `hijitus-serve`) y para el iframe aislado (`public/hijitus-sandbox.js`)
 
 - **archivos**: la pestaña del archivo muestra ● (con texto accesible «sin guardar») mientras hay cambios pendientes de guardarse en el navegador

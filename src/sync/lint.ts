@@ -12,7 +12,7 @@
  * - Enteros decimales con ceros a la izquierda (`012`).
  */
 import type { Node, Tree } from 'web-tree-sitter';
-import type { Range } from './model.js';
+import { allStmts, type Module, type Range } from './model.js';
 
 export interface SyntaxIssue {
   range: Range;
@@ -172,4 +172,343 @@ function nodeIssues(root: Node, text: string): SyntaxIssue[] {
 /** Errores de sintaxis que Tree-sitter no marca, en orden de aparición. */
 export function extraSyntaxIssues(tree: Tree, text: string): SyntaxIssue[] {
   return [...indentationIssues(text), ...nodeIssues(tree.rootNode, text)].sort((a, b) => a.range.from - b.range.from);
+}
+
+// ------------------------------------------------------------------ avisos estáticos suaves (M139)
+
+export type SoftWarningKind = 'unused-var' | 'unreachable' | 'shadow-builtin';
+
+export interface SoftWarning {
+  kind: SoftWarningKind;
+  range: Range;
+  message: string;
+  name?: string;
+  stmtId?: string;
+}
+
+/** Builtins frecuentes de Python que no conviene tapar con variables o funciones propias. */
+export const SHADOWED_BUILTINS = new Set([
+  'abs',
+  'all',
+  'any',
+  'bool',
+  'chr',
+  'dict',
+  'dir',
+  'enumerate',
+  'filter',
+  'float',
+  'id',
+  'input',
+  'int',
+  'len',
+  'list',
+  'map',
+  'max',
+  'min',
+  'next',
+  'open',
+  'ord',
+  'pow',
+  'print',
+  'range',
+  'reversed',
+  'round',
+  'set',
+  'slice',
+  'sorted',
+  'str',
+  'sum',
+  'tuple',
+  'type',
+  'zip',
+]);
+
+const TERMINATORS = new Set(['return_statement', 'break_statement', 'continue_statement', 'raise_statement']);
+const TERMINATOR_LABEL: Record<string, string> = {
+  return_statement: 'return',
+  break_statement: 'break',
+  continue_statement: 'continue',
+  raise_statement: 'raise',
+};
+
+/** Extrae los nodos `identifier` que se ligan en un patrón destino (asignación, `for`, `as`). */
+function collectTargetIds(node: Node | null, out: Node[]): void {
+  if (!node) return;
+  switch (node.type) {
+    case 'identifier':
+      out.push(node);
+      return;
+    case 'pattern_list':
+    case 'tuple_pattern':
+    case 'list_pattern':
+    case 'parenthesized_expression':
+    case 'list_splat_pattern':
+    case 'typed_parameter':
+    case 'default_parameter':
+    case 'typed_default_parameter':
+      for (const c of node.namedChildren) {
+        if (node.type === 'typed_parameter' && c === node.childForFieldName('type')) continue;
+        if ((node.type === 'default_parameter' || node.type === 'typed_default_parameter') && c === node.childForFieldName('value')) continue;
+        if (node.type === 'typed_default_parameter' && c === node.childForFieldName('type')) continue;
+        collectTargetIds(c, out);
+      }
+      return;
+    case 'as_pattern_target':
+      collectTargetIds(node.namedChildren[0] ?? null, out);
+      return;
+    default:
+      return;
+  }
+}
+
+interface ScopeRecord {
+  node: Node;
+  isModule: boolean;
+  /** Primera asignación de cada variable local (para `unused-var`). */
+  assigned: Map<string, Node>;
+  /** Nombres declarados `global` o `nonlocal` en este ámbito. */
+  nonLocal: Set<string>;
+  /** Nombres leídos en este ámbito o en ámbitos hijos. */
+  reads: Set<string>;
+  children: ScopeRecord[];
+}
+
+function isReadIdentifier(id: Node): boolean {
+  const p = id.parent;
+  if (!p) return true;
+  if (p.type === 'attribute' && p.childForFieldName('attribute')?.id === id.id) return false;
+  if (p.type === 'keyword_argument' && p.childForFieldName('name')?.id === id.id) return false;
+  if ((p.type === 'function_definition' || p.type === 'class_definition') && p.childForFieldName('name')?.id === id.id) return false;
+  if (p.type === 'dotted_name' || p.type === 'aliased_import') return false;
+  if (p.type === 'global_statement' || p.type === 'nonlocal_statement') return false;
+  if (p.type === 'except_clause' && p.namedChildren.some((c) => c.id === id.id && c.previousSibling?.text === 'as')) return false;
+  if (p.type === 'parameters' || p.type === 'default_parameter' || p.type === 'typed_parameter' || p.type === 'typed_default_parameter' || p.type === 'list_splat_pattern' || p.type === 'dictionary_splat_pattern') {
+    if (p.childForFieldName('value')?.id === id.id || p.childForFieldName('type')?.id === id.id) return true;
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Avisos estáticos suaves (M139): no impiden ejecutar.
+ * Detecta código inalcanzable, sombreado de builtins y variables asignadas sin usar.
+ */
+export function softLint(tree: Tree, _text: string, model?: Module): SoftWarning[] {
+  const out: SoftWarning[] = [];
+  const root = tree.rootNode;
+  if (root.hasError) return out;
+
+  const targetIdSet = new Set<number>();
+  const shadowSeen = new Set<number>();
+
+  const noteShadow = (id: Node) => {
+    if (shadowSeen.has(id.id)) return;
+    if (!SHADOWED_BUILTINS.has(id.text)) return;
+    shadowSeen.add(id.id);
+    out.push({
+      kind: 'shadow-builtin',
+      range: { from: id.startIndex, to: id.endIndex },
+      name: id.text,
+      message: `«${id.text}» oculta una función incorporada de Python. Conviene usar otro nombre.`,
+    });
+  };
+
+  // 1) Código inalcanzable en bloques y módulo.
+  const checkBlock = (container: Node) => {
+    let term: string | null = null;
+    for (const child of container.namedChildren) {
+      if (child.type === 'comment') continue;
+      if (term) {
+        out.push({
+          kind: 'unreachable',
+          range: { from: child.startIndex, to: child.endIndex },
+          message: `Código inalcanzable: esta sentencia está después de «${term}» y nunca se va a ejecutar.`,
+        });
+        continue;
+      }
+      if (TERMINATORS.has(child.type)) term = TERMINATOR_LABEL[child.type] ?? child.type;
+    }
+  };
+
+  // 2) Recorrido de ámbitos para sombreado de builtins y variables asignadas sin leer.
+  const makeScope = (node: Node, isModule: boolean): ScopeRecord => ({
+    node,
+    isModule,
+    assigned: new Map(),
+    nonLocal: new Set(),
+    reads: new Set(),
+    children: [],
+  });
+
+  const rootScope = makeScope(root, true);
+
+  const walk = (node: Node, scope: ScopeRecord) => {
+    if (node.type === 'module' || node.type === 'block') checkBlock(node);
+
+    if (node.type === 'function_definition') {
+      const nameNode = node.childForFieldName('name');
+      if (nameNode) noteShadow(nameNode);
+      const childScope = makeScope(node, false);
+      scope.children.push(childScope);
+      const params = node.childForFieldName('parameters');
+      if (params) {
+        const paramIds: Node[] = [];
+        for (const p of params.namedChildren) collectTargetIds(p, paramIds);
+        for (const pid of paramIds) {
+          targetIdSet.add(pid.id);
+          noteShadow(pid);
+        }
+        // Valores por defecto y anotaciones de parámetros se evalúan en el ámbito externo.
+        for (const p of params.namedChildren) {
+          const val = p.childForFieldName('value');
+          if (val) walk(val, scope);
+          const tp = p.childForFieldName('type');
+          if (tp) walk(tp, scope);
+        }
+      }
+      const ret = node.childForFieldName('return_type');
+      if (ret) walk(ret, scope);
+      const body = node.childForFieldName('body');
+      if (body) walk(body, childScope);
+      return;
+    }
+
+    if (node.type === 'class_definition') {
+      const nameNode = node.childForFieldName('name');
+      if (nameNode) noteShadow(nameNode);
+      const supers = node.childForFieldName('superclasses');
+      if (supers) walk(supers, scope);
+      const body = node.childForFieldName('body');
+      if (body) {
+        // En el cuerpo de una clase las definiciones son atributos de clase, no variables sueltas.
+        const classScope = makeScope(node, false);
+        scope.children.push(classScope);
+        walk(body, classScope);
+      }
+      return;
+    }
+
+    if (node.type === 'global_statement' || node.type === 'nonlocal_statement') {
+      for (const c of node.namedChildren) {
+        if (c.type === 'identifier') scope.nonLocal.add(c.text);
+      }
+      return;
+    }
+
+    if (node.type === 'assignment') {
+      const left = node.childForFieldName('left');
+      const right = node.childForFieldName('right');
+      const tp = node.childForFieldName('type');
+      const ids: Node[] = [];
+      collectTargetIds(left, ids);
+      for (const id of ids) {
+        targetIdSet.add(id.id);
+        noteShadow(id);
+        if (!scope.assigned.has(id.text)) scope.assigned.set(id.text, id);
+      }
+      if (tp) walk(tp, scope);
+      if (right) walk(right, scope);
+      // Si el lado izquierdo tiene subscripciones o atributos (ej. a[i] = 1), recorrerlos para lecturas.
+      if (left && left.type !== 'identifier') walk(left, scope);
+      return;
+    }
+
+    if (node.type === 'for_statement') {
+      const left = node.childForFieldName('left');
+      const right = node.childForFieldName('right');
+      const ids: Node[] = [];
+      collectTargetIds(left, ids);
+      for (const id of ids) {
+        targetIdSet.add(id.id);
+        noteShadow(id);
+        if (!scope.assigned.has(id.text)) scope.assigned.set(id.text, id);
+      }
+      if (right) walk(right, scope);
+      const body = node.childForFieldName('body');
+      if (body) walk(body, scope);
+      const alt = node.childForFieldName('alternative');
+      if (alt) walk(alt, scope);
+      return;
+    }
+
+    if (node.type === 'as_pattern') {
+      const target = node.childForFieldName('alias');
+      const ids: Node[] = [];
+      collectTargetIds(target, ids);
+      for (const id of ids) {
+        targetIdSet.add(id.id);
+        noteShadow(id);
+        if (!scope.assigned.has(id.text)) scope.assigned.set(id.text, id);
+      }
+      for (const c of node.namedChildren) {
+        if (c.id !== target?.id) walk(c, scope);
+      }
+      return;
+    }
+
+    if (node.type === 'identifier' && !targetIdSet.has(node.id) && isReadIdentifier(node)) {
+      scope.reads.add(node.text);
+      return;
+    }
+
+    for (const c of node.namedChildren) walk(c, scope);
+  };
+
+  walk(root, rootScope);
+
+  // Propagar lecturas desde ámbitos hijos hacia padres (para cierres y variables de módulo usadas en funciones).
+  const collectAllReads = (s: ScopeRecord): Set<string> => {
+    const all = new Set(s.reads);
+    for (const ch of s.children) {
+      for (const r of collectAllReads(ch)) all.add(r);
+    }
+    return all;
+  };
+
+  const emitUnused = (s: ScopeRecord) => {
+    // No reportar atributos de clase como variables no usadas.
+    if (s.node.type !== 'class_definition') {
+      const used = collectAllReads(s);
+      for (const [name, idNode] of s.assigned) {
+        if (name.startsWith('_')) continue;
+        if (s.nonLocal.has(name)) continue;
+        // En el módulo, ignorar constantes en MAYÚSCULAS (suelen exportarse o configurarse arriba).
+        if (s.isModule && /^[A-Z][A-Z0-9_]*$/.test(name)) continue;
+        if (!used.has(name)) {
+          out.push({
+            kind: 'unused-var',
+            range: { from: idNode.startIndex, to: idNode.endIndex },
+            name,
+            message: `La variable «${name}» se asigna pero nunca se usa.`,
+          });
+        }
+      }
+    }
+    for (const ch of s.children) emitUnused(ch);
+  };
+
+  emitUnused(rootScope);
+
+  // Asociar stmtId si se pasó el modelo.
+  if (model) {
+    const stmts = allStmts(model.body);
+    for (const w of out) {
+      let bestId: string | undefined;
+      let bestLen = Infinity;
+      for (const s of stmts) {
+        if (!s.range) continue;
+        if (s.range.from <= w.range.from && w.range.to <= s.range.to) {
+          const len = s.range.to - s.range.from;
+          if (len < bestLen) {
+            bestLen = len;
+            bestId = s.id;
+          }
+        }
+      }
+      if (bestId) w.stmtId = bestId;
+    }
+  }
+
+  return out.sort((a, b) => a.range.from - b.range.from);
 }

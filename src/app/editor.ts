@@ -7,11 +7,13 @@ import * as Blockly from 'blockly/core';
 import { basicSetup, EditorView } from 'codemirror';
 import { python } from './pylang';
 import { HOLE, holesIn, reservedHoles } from './reserved';
-import { Compartment, type EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
+import { Compartment, type EditorState, Prec, StateEffect, StateField, type Extension } from '@codemirror/state';
 import { accessibleDark } from './darktheme.js';
 import { Decoration, hoverTooltip, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { foldEffect, indentUnit as cmIndentUnit, syntaxTree, unfoldEffect } from '@codemirror/language';
 import { allStmts, type Module } from '../sync/model.js';
+import { softLint, type SoftWarning } from '../sync/lint.js';
+import { onPrefsChange, prefs } from './prefstore.js';
 import { fromBlocks, stmtIdOf, syncMarks } from './sync/controller.js';
 import { byId, ctl, status, view, ws } from './ctx.js';
 import { askText } from './dialogs.js';
@@ -435,6 +437,110 @@ export const textCommands: Extension = [
 /** `___` escrito a mano: aviso de identificador reservado (§2.5). */
 export const reserved = reservedHoles((tr) => tr.annotation(fromBlocks) === true);
 
+// ------------------------------------------------------------------ avisos estáticos suaves (M139)
+
+const setSoftWarnings = StateEffect.define<SoftWarning[]>();
+
+const softWarningState = StateField.define<{ list: SoftWarning[]; decos: DecorationSet }>({
+  create: () => ({ list: [], decos: Decoration.none }),
+  update(val, tr) {
+    let list = val.list;
+    let decos = val.decos.map(tr.changes);
+    if (tr.docChanged) {
+      list = list
+        .map((w) => ({ ...w, range: { from: tr.changes.mapPos(w.range.from), to: tr.changes.mapPos(w.range.to) } }))
+        .filter((w) => w.range.from < w.range.to);
+    }
+    for (const e of tr.effects) {
+      if (!e.is(setSoftWarnings)) continue;
+      list = e.value;
+      const len = tr.state.doc.length;
+      const marks = list
+        .map((w) => {
+          const from = Math.max(0, Math.min(w.range.from, len));
+          const to = Math.max(from, Math.min(Math.max(w.range.to, from + 1), len));
+          return from < to
+            ? Decoration.mark({ class: 'cm-soft-warn', attributes: { 'data-warn-kind': w.kind, title: w.message } }).range(from, to)
+            : null;
+        })
+        .filter((m): m is NonNullable<typeof m> => m !== null);
+      decos = Decoration.set(marks, true);
+    }
+    return { list, decos };
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.decos),
+});
+
+const softWarningHover = hoverTooltip((v, pos) => {
+  const hits = v.state.field(softWarningState).list.filter((w) => w.range.from <= pos && pos <= w.range.to);
+  if (!hits.length) return null;
+  const first = hits[0]!;
+  return {
+    pos: first.range.from,
+    end: first.range.to,
+    above: true,
+    create: () => {
+      const dom = document.createElement('div');
+      dom.className = 'cm-soft-warn-tip';
+      for (const h of hits) {
+        const p = document.createElement('div');
+        p.textContent = h.message;
+        dom.append(p);
+      }
+      return { dom };
+    },
+  };
+});
+
+let softWarnedBlocks: Blockly.BlockSvg[] = [];
+
+function markSoftBlockWarnings(warnings: SoftWarning[]) {
+  for (const b of softWarnedBlocks) {
+    const svg = b.getSvgRoot();
+    svg?.classList.remove('hijitus-soft-warn');
+    svg?.removeAttribute('data-soft-warn');
+  }
+  softWarnedBlocks = [];
+  if (!warnings.length) return;
+  const byStmt = new Map<string, string[]>();
+  for (const w of warnings) {
+    if (!w.stmtId) continue;
+    const arr = byStmt.get(w.stmtId) ?? [];
+    arr.push(w.message);
+    byStmt.set(w.stmtId, arr);
+  }
+  for (const [id, msgs] of byStmt) {
+    const b = ws.getBlockById(id) as Blockly.BlockSvg | null;
+    const svg = b?.getSvgRoot();
+    if (!b || !svg) continue;
+    svg.classList.add('hijitus-soft-warn');
+    svg.setAttribute('data-soft-warn', msgs.join(' '));
+    softWarnedBlocks.push(b);
+  }
+}
+
+export function currentSoftWarnings(): SoftWarning[] {
+  return view.state.field(softWarningState).list;
+}
+
+export function refreshSoftWarnings() {
+  if (!prefs().avisosEstaticos) {
+    if (view.state.field(softWarningState).list.length) view.dispatch({ effects: setSoftWarnings.of([]) });
+    markSoftBlockWarnings([]);
+    return;
+  }
+  const cur = ctl.parser?.currentTree();
+  const text = view.state.doc.toString();
+  if (!cur || cur.text !== text || cur.tree.rootNode.hasError) {
+    if (view.state.field(softWarningState).list.length) view.dispatch({ effects: setSoftWarnings.of([]) });
+    markSoftBlockWarnings([]);
+    return;
+  }
+  const warnings = softLint(cur.tree, text, ctl.model);
+  view.dispatch({ effects: setSoftWarnings.of(warnings) });
+  markSoftBlockWarnings(warnings);
+}
+
 const syncFromEditor: Extension = EditorView.updateListener.of((u) => {
   if (u.docChanged) scheduleSave();
   if (u.docChanged) runner?.noteChanges(u.changes);
@@ -465,6 +571,8 @@ export function editorExtensions(): Extension[] {
     python(),
     indentCompartment.of(editorIndentUnit()),
     syncMarks,
+    softWarningState,
+    softWarningHover,
     reserved,
     runMarks,
     syncFromEditor,
@@ -474,7 +582,8 @@ export function editorExtensions(): Extension[] {
   ];
 }
 
-/** Conecta lo que no es una extensión: el botón del aviso de sangría. */
+/** Conecta lo que no es una extensión: el botón del aviso de sangría y los avisos estáticos. */
 export function initEditor() {
   indentWarnButton.addEventListener('click', convertIndent);
+  onPrefsChange(() => refreshSoftWarnings());
 }
