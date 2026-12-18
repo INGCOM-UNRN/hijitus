@@ -3,7 +3,7 @@
  * en package.json, pyproject.toml y el changelog, y la regla de la próxima.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -60,5 +60,19 @@ print(cl.siguiente(sys.argv[2], lista))`,
     expect(siguiente('1.2.3', [['fix: a', 'BREAKING CHANGE: el zip cambia']])).toBe('2.0.0');
     expect(siguiente('0.1.0', [['feat(share)!: otro formato de enlace']])).toBe('0.2.0');
     expect(siguiente('0.1.0', [['fix: a']])).toBe('0.1.1');
+  });
+});
+
+describe('SPEC §6.3 (M16)', () => {
+  it('cada casilla marcada nombra al menos un archivo de prueba que existe', () => {
+    const spec = read('SPEC.md');
+    const sec = spec.split('### 6.3 Criterios de aceptación')[1]?.split('\n## ')[0] ?? '';
+    const checked = [...sec.matchAll(/^- \[x\] (.+)$/gm)].map((m) => m[1]!);
+    expect(checked.length).toBeGreaterThanOrEqual(6);
+    for (const line of checked) {
+      const refs = [...line.matchAll(/`((?:test|\.github\/workflows)\/[^`]+)`/g)].map((m) => m[1]!);
+      expect(refs.length, `casilla sin archivo de prueba: ${line}`).toBeGreaterThan(0);
+      for (const ref of refs) expect(existsSync(path.join(root, ref)), `no existe ${ref}`).toBe(true);
+    }
   });
 });

@@ -283,7 +283,7 @@ falta).
     cubiertos con pruebas nuevas.
 - **Estado:** pendiente
 
-#### M16 · Casillas de SPEC §6.3
+#### M16 · Casillas de SPEC §6.3 ✅
 
 - **Prioridad / esfuerzo:** media · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** marcar los criterios de aceptación cumplidos, cada uno con el enlace a su prueba.
@@ -292,7 +292,7 @@ falta).
   - cada casilla marcada nombra el archivo de prueba que la sostiene;
   - una prueba falla si una casilla marcada nombra un archivo que no existe;
   - las que no se cumplen (corpus real, estados de §2.5) dicen qué falta.
-- **Estado:** pendiente
+- **Estado:** hecha. Marcadas las 6 casillas cumplidas en `SPEC.md` §6.3 (incluyendo estados incompletos, ahora cubiertos fila por fila en `test/e2e/estados.e2e.test.ts`); la de corpus real queda sin marcar indicando qué falta (M38). `test/version.test.ts` verifica que cada casilla marcada nombra archivos existentes.
 
 ### Arquitectura
 

@@ -333,13 +333,13 @@ Los objetivos de carga se ajustan tras medir el tamaño real de la versión de P
 
 ### 6.3 Criterios de aceptación
 
-- [ ] **Corpus de round-trip:** al menos 300 programas (ejercicios reales del curso, programas con comentarios en todas las posiciones de §2.3, programas con construcciones fuera del subconjunto). Las cuatro propiedades de §1.2 se cumplen en el 100%.
-- [ ] **Pruebas basadas en propiedades:** generador de programas aleatorios dentro del subconjunto; 10.000 casos por corrida de CI sin fallas.
-- [ ] **Conformidad de parsers:** Tree-sitter y CPython coinciden en aceptar o rechazar cada archivo del corpus, más un set de casos límite de sintaxis.
-- [ ] **Trazas de referencia del depurador:** para 50 programas (incluyendo líneas con caracteres no-ASCII como tildes, `ñ` y emojis antes de expresiones o subexpresiones fallidas), la secuencia esperada de pausas (posición, ID de bloque, razón) bajo cada comando coincide exactamente.
-- [ ] **Estados incompletos:** cada fila de §2.5 tiene una prueba de interfaz automatizada.
-- [ ] **Matriz de modos:** CI corre la suite en navegador sin interfaz con y sin aislamiento entre orígenes y sin Service Worker.
-- [ ] **Seguridad:** prueba que un programa con `import js` o rutas indirectas (`sys.modules`, introspección vía `object.__subclasses__()`) no puede leer IndexedDB ni hacer `fetch` al abrir entregas externas en modo aislado.
+- [ ] **Corpus de round-trip:** al menos 300 programas (ejercicios reales del curso, programas con comentarios en todas las posiciones de §2.3, programas con construcciones fuera del subconjunto). Las cuatro propiedades de §1.2 se cumplen en el 100%. *(Pendiente: `test/roundtrip.test.ts` cubre 59 programas a mano y 300 sintéticos; faltan los 300 ejercicios reales del curso, M38.)*
+- [x] **Pruebas basadas en propiedades:** generador de programas aleatorios dentro del subconjunto; 10.000 casos por corrida de CI sin fallas (`test/property.test.ts`, `.github/workflows/ci.yml`).
+- [x] **Conformidad de parsers:** Tree-sitter y CPython coinciden en aceptar o rechazar cada archivo del corpus, más un set de casos límite de sintaxis (`test/conformance.test.ts`).
+- [x] **Trazas de referencia del depurador:** para 50 programas (incluyendo líneas con caracteres no-ASCII como tildes, `ñ` y emojis antes de expresiones o subexpresiones fallidas), la secuencia esperada de pausas (posición, ID de bloque, razón) bajo cada comando coincide exactamente (`test/e2e/traces.e2e.test.ts`).
+- [x] **Estados incompletos:** cada fila de §2.5 tiene una prueba de interfaz automatizada (`test/e2e/estados.e2e.test.ts`).
+- [x] **Matriz de modos:** CI corre la suite en navegador sin interfaz con y sin aislamiento entre orígenes y sin Service Worker (`test/e2e/modes.e2e.test.ts`, `.github/workflows/ci.yml`).
+- [x] **Seguridad:** prueba que un programa con `import js` o rutas indirectas (`sys.modules`, introspección vía `object.__subclasses__()`) no puede leer IndexedDB ni hacer `fetch` al abrir entregas externas en modo aislado (`test/e2e/security.e2e.test.ts`).
 
 ## 7. Fases y decisiones abiertas
 
