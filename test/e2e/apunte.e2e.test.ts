@@ -353,4 +353,32 @@ describe('panel Apunte', () => {
     await page.click('#apunte-bookmarks-drawer .apunte-nota-del');
     await page.waitForFunction(() => document.getElementById('apunte-bookmarks-btn')?.textContent === 'Marcadores');
   });
+
+  it('exporta notas y pasajes resaltados del Apunte como Markdown (M198)', async () => {
+    const fs = await import('node:fs');
+    await page.click('#tab-apunte');
+    await page.selectOption('#apunte-select', 'lazos');
+    await page.waitForFunction(() => document.querySelector('#apunte-body h1')?.textContent === '3. Lazos');
+
+    await page.click('#apunte-highlight-btn');
+    await page.waitForSelector('#apunte-nota-pasaje');
+    await page.fill('#apunte-nota-pasaje', 'repite código');
+    await page.fill('#apunte-nota-texto', 'Nota exportable M198');
+    await page.click('dialog[open] button[type="submit"]');
+    await page.waitForSelector('#apunte-body mark.apunte-hl');
+
+    await page.click('#apunte-notas-btn');
+    await page.waitForSelector('#apunte-notas-export');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#apunte-notas-export')]);
+    expect(dl.suggestedFilename()).toBe('notas-apunte.md');
+    const md = fs.readFileSync(await dl.path(), 'utf8');
+    expect(md).toContain('# Notas y resaltados del Apunte');
+    expect(md).toContain('## 3. Lazos');
+    expect(md).toContain('> repite código');
+    expect(md).toContain('Nota exportable M198');
+
+    // Limpiar la nota creada
+    await page.click('#apunte-notas-drawer .apunte-nota-del');
+    await page.waitForFunction(() => document.getElementById('apunte-notas-btn')?.textContent === 'Notas');
+  });
 });

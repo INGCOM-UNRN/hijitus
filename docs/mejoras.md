@@ -2818,7 +2818,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
   de CodeMirror (e2e).
 - **Estado:** pendiente
 
-#### M198 · Exportar notas y pasajes resaltados del Apunte
+#### M198 · Exportar notas y pasajes resaltados del Apunte ✅
 
 - **Prioridad / esfuerzo:** baja · S · **Ola:** 8 · **Depende de:** M193
 - **Qué:** descargar todas las notas personales y pasajes resaltados como un archivo `.md` ordenado por
@@ -2826,7 +2826,7 @@ sobre la arquitectura real de hijitus y sin superponerse con M01–M122.
 - **Dónde:** `src/app/apunte_ui.ts`.
 - **Hecho cuando:** genera un Markdown limpio con encabezados por capítulo y citas, probado en unitaria
   y e2e.
-- **Estado:** pendiente
+- **Estado:** hecha. `exportApunteNotasMarkdown` en `src/app/apunte_study.ts` y botón `#apunte-notas-export` («Exportar .md») en el cajón de notas de `src/app/apunte_ui.ts`, descargando `notas-apunte.md` ordenado por el índice del Apunte. Probado en `test/apunte-study.test.ts` y `test/e2e/apunte.e2e.test.ts`.
 
 #### M199 · Enlace entre el capítulo del Apunte y los ejercicios de la guía
 

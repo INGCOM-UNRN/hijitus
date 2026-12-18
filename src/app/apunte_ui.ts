@@ -12,6 +12,7 @@ import { renderApuntePagina, type ApunteExerciseState } from './apunte_render.js
 import {
   addNota,
   applyHighlights,
+  exportApunteNotasMarkdown,
   isApunteMarcador,
   isApunteNota,
   removeMarcador,
@@ -40,6 +41,7 @@ import {
   activate,
   canSwitch,
   createFile,
+  downloadBlob,
   fileMeta,
   fileStates,
   fileText,
@@ -217,6 +219,18 @@ function renderNotasDrawer() {
   const actions = document.createElement('div');
   actions.className = 'apunte-drawer-actions';
   actions.id = 'apunte-notas-actions';
+  const exportBtn = document.createElement('button');
+  exportBtn.type = 'button';
+  exportBtn.id = 'apunte-notas-export';
+  exportBtn.className = 'apunte-nav-btn';
+  exportBtn.textContent = 'Exportar .md';
+  exportBtn.disabled = apunteNotas.length === 0;
+  exportBtn.addEventListener('click', () => {
+    const order = indiceCache?.paginas.map((p) => p.slug) ?? [];
+    const md = exportApunteNotasMarkdown(apunteNotas, order);
+    downloadBlob(new Blob([md], { type: 'text/markdown;charset=utf-8' }), 'notas-apunte.md');
+  });
+  actions.append(exportBtn);
   header.append(h, actions);
   drawer.append(header);
 
