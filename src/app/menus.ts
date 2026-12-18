@@ -149,6 +149,7 @@ export function initMenus() {
       const change = minimalChange(text, formatted);
       // Es una edición normal: se puede deshacer y se sincroniza con los bloques.
       if (change) view.dispatch({ changes: change, userEvent: 'format' });
+      else status([{ text: 'Sin cambios: el programa ya estaba formateado.' }]);
     } catch (err) {
       status([{ text: `No se puede formatear: el programa tiene errores de sintaxis. (${String(err).split('\n')[0]})`, cls: 'error' }]);
     } finally {

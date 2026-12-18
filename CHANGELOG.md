@@ -6,6 +6,10 @@ versiones según [SemVer](https://semver.org/lang/es/) (ver AGENTS.md, «Version
 
 ## [Sin publicar]
 
+### Corregido
+
+- **editor**: formatear un programa que ya estaba formateado avisa «Sin cambios: el programa ya estaba formateado.» en lugar de dejar la barra de estado en «Formateando…»
+
 ### Agregado
 
 - **archivos**: la pestaña del archivo muestra ● (con texto accesible «sin guardar») mientras hay cambios pendientes de guardarse en el navegador

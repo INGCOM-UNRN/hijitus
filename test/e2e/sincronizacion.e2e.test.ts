@@ -224,6 +224,58 @@ function blockOp(kind: string, r: number[]): Promise<string | null> {
           b.setDisabledReason(false, DIS);
           return `enganchar ${desc(b)} → ${desc(t)}`;
         }
+        case 'crear': {
+          // M03: crear un bloque desde la paleta (como al soltarlo en el lienzo).
+          const kindNew = pick(['py_pass', 'py_assign']);
+          const state =
+            kindNew === 'py_pass'
+              ? { type: 'py_pass', x: 40, y: bottom() + 60 }
+              : {
+                  type: 'py_assign',
+                  x: 40,
+                  y: bottom() + 60,
+                  extraState: { n: 1 },
+                  fields: { T0: `p_${Math.floor(r[k++ % r.length]! * 90) + 10}` },
+                  inputs: { VALUE: { block: { type: 'py_number', fields: { RAW: String(Math.floor(r[k++ % r.length]! * 99)) } } } },
+                };
+          const nb = B.serialization.blocks.append(state, ws);
+          return `crear ${desc(nb)}`;
+        }
+        case 'opaco': {
+          // M03: editar el código de un bloque opaco.
+          const opaques = ws.getAllBlocks(false).filter((x: any) => x.isEnabled() && (x.type === 'py_opaque_stmt' || x.type === 'py_opaque_expr'));
+          const b = pick(opaques);
+          if (!b) return null;
+          const next = b.type === 'py_opaque_stmt' ? `pass  # op ${Math.floor(r[k++ % r.length]! * 99)}` : `(${Math.floor(r[k++ % r.length]! * 99)} + 1)`;
+          b.setFieldValue(next, 'TEXT');
+          return `opaco ${desc(b)} = ${next}`;
+        }
+        case 'renombrar': {
+          // M03: renombrar una variable desde el menú del bloque.
+          const menuOf = (b: any) => {
+            const opts: any[] = [];
+            b.customContextMenu(opts);
+            return opts;
+          };
+          const b = pick(ws.getAllBlocks(false).filter((x: any) => x.isEnabled() && menuOf(x).some((o) => o.text?.startsWith('Renombrar '))));
+          if (!b) return null;
+          const opt = menuOf(b).find((o: any) => o.text?.startsWith('Renombrar '));
+          opt.callback();
+          const field = document.getElementById('ask-field') as HTMLInputElement | null;
+          if (!field) return null;
+          const nuevo = `ren_${Math.floor(r[k++ % r.length]! * 900) + 100}`;
+          field.value = nuevo;
+          (document.getElementById('ask-ok') as HTMLButtonElement).click();
+          return `renombrar ${desc(b)} → ${nuevo}`;
+        }
+        case 'colapsar': {
+          // M03: colapsar o expandir una sentencia compuesta.
+          const comp = stmts.filter((x: any) => ['py_if', 'py_for', 'py_while', 'py_def', 'py_try', 'py_class'].includes(x.type));
+          const b = pick(comp);
+          if (!b) return null;
+          b.setCollapsed(!b.isCollapsed());
+          return `colapsar ${desc(b)} (${b.isCollapsed() ? 'si' : 'no'})`;
+        }
       }
       return null;
     },
@@ -282,11 +334,29 @@ const files = [
     .map((f) => `sintetico/${f}`),
 ].filter((f) => !process.env.E2E_SYNC_FILE || f.includes(process.env.E2E_SYNC_FILE));
 
-const BLOCK_OPS = ['campo', 'campo', 'mover', 'mover', 'duplicar', 'borrar', 'deshabilitar', 'soltar', 'enganchar', 'envolver', 'desenvolver'];
+const BLOCK_OPS = [
+  'campo',
+  'campo',
+  'mover',
+  'mover',
+  'duplicar',
+  'borrar',
+  'deshabilitar',
+  'soltar',
+  'enganchar',
+  'envolver',
+  'desenvolver',
+  'crear',
+  'opaco',
+  'renombrar',
+  'colapsar',
+  'formatear',
+  'pegar',
+];
 /** Las que no borran sentencias habilitadas: conservan sus IDs. */
-const KEEP_IDS = new Set(['campo', 'mover', 'envolver']);
-/** Las que editan el texto desde el menú del bloque (M65, M66): esperan la sincronización texto → bloques. */
-const TEXT_EDITS = new Set(['envolver', 'desenvolver']);
+const KEEP_IDS = new Set(['campo', 'mover', 'envolver', 'colapsar']);
+/** Las que editan el texto desde el menú del bloque (M65, M66, M03): esperan la sincronización texto → bloques. */
+const TEXT_EDITS = new Set(['envolver', 'desenvolver', 'renombrar', 'formatear', 'pegar']);
 
 describe('regresiones encontradas por las ediciones aleatorias', () => {
   const snapshotOk = async () => {
@@ -383,6 +453,16 @@ describe('regresiones encontradas por las ediciones aleatorias', () => {
     const o = await snapshotOk();
     expect(o.text).toContain('# [borrador] a = 1\n\n\n# [borrador] def f():\n# [borrador]     return 2\n\n\n# [borrador] b = 2\n');
   });
+
+  it('formatear un programa ya formateado no deja la barra en «Formateando…» (M03)', async () => {
+    await setDoc('x = 1\n');
+    await settle(450);
+    await page.click('#format');
+    await page.waitForFunction(() => document.getElementById('format')?.getAttribute('aria-busy') !== 'true', null, { timeout: 30_000 });
+    await settle(300);
+    const o = await snapshotOk();
+    expect(o.status).toBe('Sin cambios: el programa ya estaba formateado.');
+  });
 });
 
 describe(`sincronización con ediciones aleatorias (semilla ${SEED}, ${OPS} por programa)`, () => {
@@ -390,6 +470,7 @@ describe(`sincronización con ediciones aleatorias (semilla ${SEED}, ${OPS} por 
     'cada paso deja texto válido, bloques iguales al texto, la impresión sin cachés igual, y los IDs estables',
     async () => {
       let probados = 0;
+      const opCounts = new Map<string, number>();
       progress(`semilla ${SEED}: ${files.length} programas, ${OPS} operaciones cada uno`);
       for (const [n, f] of files.entries()) {
         const t0 = Date.now();
@@ -424,10 +505,39 @@ describe(`sincronización con ediciones aleatorias (semilla ${SEED}, ${OPS} por 
             }
           } else {
             kind = BLOCK_OPS[Math.floor(rand() * BLOCK_OPS.length)]!;
-            done = await blockOp(kind, [rand(), rand(), rand()]);
-            if (done) await settle(TEXT_EDITS.has(kind) ? 450 : 150);
+            if (kind === 'formatear') {
+              const ok = await page.evaluate(() => {
+                const btn = document.getElementById('format') as HTMLButtonElement | null;
+                if (!btn || btn.disabled) return false;
+                btn.click();
+                return true;
+              });
+              done = ok ? 'formatear (ruff)' : null;
+              if (done) {
+                await page.waitForFunction(() => document.getElementById('format')?.getAttribute('aria-busy') !== 'true', null, { timeout: 30_000 });
+                await settle(450);
+              }
+            } else if (kind === 'pegar') {
+              const snippet = 'pegado_ok = 1\n';
+              done = await page.evaluate((snip) => {
+                const h = (window as any).__hijitus;
+                const doc = h.view.state.doc.toString();
+                const at = doc.length;
+                const prefix = doc.endsWith('\n') || doc === '' ? '' : '\n';
+                h.view.dispatch({ changes: { from: at, to: at, insert: prefix }, selection: { anchor: at + prefix.length } });
+                const dt = new DataTransfer();
+                dt.setData('text/plain', snip);
+                h.view.contentDOM.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+                return 'pegar texto';
+              }, snippet);
+              if (done) await settle(450);
+            } else {
+              done = await blockOp(kind, [rand(), rand(), rand()]);
+              if (done) await settle(TEXT_EDITS.has(kind) ? 450 : 150);
+            }
           }
           if (!done) continue;
+          opCounts.set(kind, (opCounts.get(kind) ?? 0) + 1);
           log.push(done);
           now = await observe();
           if (now.text === prev.text) {
@@ -435,7 +545,7 @@ describe(`sincronización con ediciones aleatorias (semilla ${SEED}, ${OPS} por 
             log[log.length - 1] += ' (sin cambio)';
           } else applied++;
           expect(now.readOnly, where()).toBe(false);
-          expect(now.status, where()).toMatch(/^Sincronizado/);
+          expect(now.status, where()).toMatch(/^(Sincronizado|Sin cambios: el programa ya estaba formateado)/);
           expect(compiles(now.text), where()).toBe(true);
           expect(now.snap.blocks, where()).toBe(now.snap.text);
           expect(now.reprint, where()).toBe(now.text);
@@ -469,6 +579,11 @@ describe(`sincronización con ediciones aleatorias (semilla ${SEED}, ${OPS} por 
       }
       progress(`semilla ${SEED}: terminó, ${probados} programas probados`);
       expect(probados).toBeGreaterThan(20);
+      if (!process.env.E2E_SYNC_FILE) {
+        for (const op of ['crear', 'opaco', 'renombrar', 'colapsar', 'formatear', 'pegar']) {
+          expect(opCounts.get(op) ?? 0, `operación M03 «${op}» no apareció`).toBeGreaterThan(0);
+        }
+      }
       expect(pageErrors).toEqual([]);
     },
     // Con E2E_SYNC_ALL=1 son unos 350 programas.

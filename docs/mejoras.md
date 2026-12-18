@@ -70,7 +70,7 @@ falta).
   - no abre un issue repetido si ya hay uno abierto con la misma etiqueta.
 - **Estado:** hecha. `.github/workflows/sync-semanal.yml` corre todos los lunes (`0 6 * * 1`) y por `workflow_dispatch` con semilla aleatoria (o manual) y `E2E_SYNC_ALL=1` en Chrome; si falla, verifica si ya hay un issue abierto con etiqueta `sync-generativa` antes de abrir uno nuevo con la semilla, el comando para reproducir y el mensaje del fallo.
 
-#### M03 · Más operaciones en la prueba generativa
+#### M03 · Más operaciones en la prueba generativa ✅
 
 - **Prioridad / esfuerzo:** alta · S · **Ola:** 1 · **Depende de:** —
 - **Qué:** sumar operaciones al generador: crear un bloque desde la paleta, editar el código de un
@@ -80,7 +80,7 @@ falta).
   - cada operación nueva aparece en al menos una de cada cinco corridas con la semilla por defecto;
   - los bugs que aparezcan quedan corregidos, cada uno con su caso fijo en «regresiones»;
   - la corrida por defecto sigue debajo de 5 minutos en Chrome.
-- **Estado:** pendiente
+- **Estado:** hecha. Sumadas `crear`, `opaco`, `renombrar`, `colapsar`, `formatear` y `pegar` a `test/e2e/sincronizacion.e2e.test.ts` (con aserción de que todas aparecen en la corrida por defecto; duración medida: 4m 34s en Chrome). Encontró un bug en `menus.ts` (formatear un programa ya formateado dejaba la barra de estado en «Formateando…»), corregido con su caso fijo en «regresiones».
 
 #### M04 · Menos sentencias opacas ✅
 
@@ -296,7 +296,7 @@ falta).
 
 ### Arquitectura
 
-#### M17 · Separar `main.ts`  ✅?
+#### M17 · Separar `main.ts` ✅
 
 - **Prioridad / esfuerzo:** alta · L · **Ola:** 2 · **Depende de:** M09
 - **Qué:** sacar de `main.ts` (3.000 líneas) al menos:
